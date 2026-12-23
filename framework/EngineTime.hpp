@@ -14,6 +14,7 @@ namespace EngineTime
         inline double runtimeSeconds = 0.0;
         inline double frameRate = 0.0;
         inline int frameCount = 0;
+        inline bool fpsUpdated = false;
     }
 
     inline void init()
@@ -26,6 +27,7 @@ namespace EngineTime
         Internal::runtimeSeconds = 0.0;
         Internal::frameRate = 0.0;
         Internal::frameCount = 0;
+        Internal::fpsUpdated = false;
     }
 
     // Call once per frame. Returns true when a new FPS sample is ready.
@@ -37,7 +39,8 @@ namespace EngineTime
 
         ++Internal::frameCount;
         const double sampleSeconds = Internal::fpsTimer.elapsed(now);
-        if (sampleSeconds < 1.0)
+        Internal::fpsUpdated = sampleSeconds >= 1.0;
+        if (!Internal::fpsUpdated)
             return false;
 
         Internal::frameRate = Internal::frameCount / sampleSeconds;
@@ -59,5 +62,10 @@ namespace EngineTime
     inline double fps()
     {
         return Internal::frameRate;
+    }
+
+    inline bool fpsUpdated()
+    {
+        return Internal::fpsUpdated;
     }
 }
