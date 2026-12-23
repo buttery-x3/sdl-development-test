@@ -10,10 +10,14 @@ add_executable(sandbox main.cpp)
 
 target_compile_options(sandbox PRIVATE -Wall -Wextra)
 
+set(font "assets/fonts/IBMPlexMono-Regular.ttf")
+
 if(EMSCRIPTEN)
-    # Web: use Emscripten's SDL3 port.
-    target_compile_options(sandbox PRIVATE --use-port=sdl3)
-    target_link_options(sandbox PRIVATE --use-port=sdl3)
+    target_compile_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf)
+    target_link_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf
+        --embed-file "${CMAKE_CURRENT_SOURCE_DIR}/${font}@/${font}"
+    )
+    set_property(TARGET sandbox APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${font}")
 	target_link_options(sandbox PRIVATE
 		--shell-file "${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
 	)
@@ -24,7 +28,8 @@ if(EMSCRIPTEN)
     # Generate an HTML page alongside JavaScript and WebAssembly.
     set_target_properties(sandbox PROPERTIES SUFFIX ".html")
 else()
-    # Native: use our installed SDL3 library.
     find_package(SDL3 REQUIRED)
-    target_link_libraries(sandbox PRIVATE SDL3::SDL3)
+    find_package(SDL3_ttf REQUIRED)
+    target_link_libraries(sandbox PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+    configure_file("${font}" "${font}" COPYONLY)
 endif()
