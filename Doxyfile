@@ -1,0 +1,33 @@
+# Run from the repository root with "doxygen Doxyfile".
+PROJECT_NAME           = "Toaster Sandbox"
+PROJECT_BRIEF          = "SDL framework and example application"
+OUTPUT_DIRECTORY       = Docs
+
+# Keep build products and third-party headers outside the API reference.
+INPUT                  = framework app main.cpp
+RECURSIVE              = YES
+FILE_PATTERNS          = *.hpp *.cpp
+STRIP_FROM_PATH        = .
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+
+# Report all documentation issues before returning a failing exit status.
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = api
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+SEARCHENGINE           = YES
+SOURCE_BROWSER         = YES
+REFERENCES_RELATION    = YES
+REFERENCED_BY_RELATION = YES
+
+# Use Doxygen's built-in inheritance diagrams.
+HAVE_DOT               = NO
+CLASS_GRAPH            = YES

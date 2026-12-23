@@ -1,3 +1,8 @@
+/**
+ * @file
+ * @brief An in-app panel with a title bar and a separate content area.
+ * @ingroup ui
+ */
 #pragma once
 
 #include "Label.hpp"
@@ -5,17 +10,31 @@
 
 namespace UI
 {
+    /**
+     * @brief An in-app panel with a title bar and a separate content area.
+     * @ingroup ui
+     */
     class Window : public Panel
     {
     public:
+        /// Settings used to build the title and content panels at construction.
         struct Options
         {
+            /// Outer rectangle in renderer units, including the 42-unit title bar.
             SDL_FRect bounds;
+            /// Null-terminated UTF-8 title copied into the title label.
             const char* title;
+            /// Borrowed text engine that must outlive the window.
             TTF_TextEngine* engine;
+            /// Borrowed title font that must outlive the window.
             TTF_Font* font;
         };
 
+        /**
+         * @brief Build a title bar and transparent content panel from the initial bounds.
+         * @param options Geometry, title and shared text resources.
+         * @see valid()
+         */
         explicit Window(Options options)
             : Panel({.bounds = options.bounds}),
               titleBar(createChild<Panel>({
@@ -33,11 +52,21 @@ namespace UI
                   .background = {0, 0, 0, 0}
               })) {}
 
+        /**
+         * @brief Access the panel beneath the title bar.
+         * @return Borrowed panel owned by this window. Child coordinates start below the title.
+         */
         Panel& content() { return contentPanel; }
+
+        /**
+         * @brief Check title creation.
+         * @return True when the title label has a text object.
+         */
         bool valid() const { return titleLabel.valid(); }
 
     private:
         static constexpr float titleHeight = 42;
+        // The widget tree owns these objects. Declaration order lets the label use its bar.
         Panel& titleBar;
         Label& titleLabel;
         Panel& contentPanel;

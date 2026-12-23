@@ -1,3 +1,24 @@
+/**
+ * @file
+ * @brief SDL callbacks that drive the configured application and shared services.
+ * @ingroup core
+ */
+
+/**
+ * @mainpage Toaster Sandbox API
+ *
+ * Start with @ref Framework::Application to see which hooks an app can override.
+ * Follow @ref SDL_AppIterate to trace one frame from timing through presentation.
+ *
+ * @section topics Browse by topic
+ * - @ref core — configure the host and follow startup, events and shutdown.
+ * - @ref timing — measure an interval or read frame statistics.
+ * - @ref graphics — access the shared renderer and text engine.
+ * - @ref ui — build a widget tree and arrange its children.
+ * - @ref sandbox — see how the example app uses these systems together.
+ */
+
+/// Ask SDL to drive the application through the four callbacks below.
 #define SDL_MAIN_USE_CALLBACKS 1
 
 #include <SDL3/SDL.h>
@@ -10,6 +31,16 @@
 static App app;
 static Framework::AppConfig config;
 
+/** @addtogroup core
+ *  @{
+ */
+
+/**
+ * @brief Initialise SDL, apply app settings and start the first frame interval.
+ * @param[out] appstate Borrowed app pointer set when application initialisation begins.
+ * @retval SDL_APP_CONTINUE Startup succeeded.
+ * @retval SDL_APP_FAILURE SDL, graphics or application initialisation failed.
+ */
 SDL_AppResult SDL_AppInit(void** appstate, int, char**)
 {
     if (!SDL_Init(SDL_INIT_VIDEO))
@@ -30,10 +61,16 @@ SDL_AppResult SDL_AppInit(void** appstate, int, char**)
     if (!app.init())
         return SDL_APP_FAILURE;
 
+    // Exclude font loading and UI construction from the first frame interval.
     EngineTime::init();
     return SDL_APP_CONTINUE;
 }
 
+/**
+ * @brief Handle quit requests and forward other input to the application.
+ * @param event Borrowed SDL event valid for this callback.
+ * @return SDL_APP_SUCCESS on quit or SDL_APP_CONTINUE to keep running.
+ */
 SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
 {
     if (event->type == SDL_EVENT_QUIT)
@@ -43,6 +80,10 @@ SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
     return SDL_APP_CONTINUE;
 }
 
+/**
+ * @brief Sample time, update application state, clear, draw and present one frame.
+ * @return SDL_APP_CONTINUE to request another iteration.
+ */
 SDL_AppResult SDL_AppIterate(void*)
 {
     EngineTime::update();
@@ -58,6 +99,10 @@ SDL_AppResult SDL_AppIterate(void*)
     return SDL_APP_CONTINUE;
 }
 
+/**
+ * @brief Release app resources before the shared rendering services they depend on.
+ * @param appstate Pointer set by SDL_AppInit, or null if startup stopped before app.init().
+ */
 void SDL_AppQuit(void* appstate, SDL_AppResult)
 {
     if (appstate)
@@ -65,3 +110,5 @@ void SDL_AppQuit(void* appstate, SDL_AppResult)
 
     Graphics::shutdown();
 }
+
+/** @} */

@@ -1,23 +1,72 @@
+/**
+ * @file
+ * @brief Lifecycle hooks called by the SDL entry point.
+ * @ingroup core
+ */
 #pragma once
 
 #include "AppConfig.hpp"
 #include <SDL3/SDL_events.h>
 
+/**
+ * @defgroup core Application lifecycle
+ * @brief Configure the host window and participate in startup, input, frames and shutdown.
+ */
 namespace Framework
 {
+    /**
+     * @brief Base class for the application driven by main.cpp.
+     * @ingroup core
+     *
+     * Override configure() and the hooks your application needs. SDL can deliver
+     * several events between frames. Each frame calls update() before render().
+     *
+     * @code
+     * class Demo : public Framework::Application
+     * {
+     * public:
+     *     Framework::AppConfig configure() const override
+     *     {
+     *         return {.title = "Demo", .width = 960, .height = 540};
+     *     }
+     * };
+     * @endcode
+     */
     class Application
     {
     public:
+        /// Allows destruction through a base pointer.
         virtual ~Application() = default;
 
-        // Called before the window and rendering resources exist.
+        /**
+         * @brief Choose startup settings before graphics resources exist.
+         * @return Configuration used to create the window and clear each frame.
+         */
         virtual AppConfig configure() const = 0;
+
+        /**
+         * @brief Create application resources after graphics initialisation.
+         * @retval true Start frame processing.
+         * @retval false Abort startup and run shutdown() to release partial state.
+         */
         virtual bool init() { return true; }
+
+        /**
+         * @brief Handle one event forwarded by the SDL entry point.
+         * The event is borrowed for this call. The host handles quit events.
+         */
         virtual void handleEvent(const SDL_Event&) {}
+
+        /// Update application state once per frame after EngineTime::update().
         virtual void update() {}
+
+        /// Draw the application between the host's clear and present calls.
         virtual void render() {}
 
-        // Also called if init() fails partway through.
+        /**
+         * @brief Release application resources while graphics services are available.
+         * @note Called even when init() returns false. Allow for partially created resources.
+         */
         virtual void shutdown() {}
     };
 }

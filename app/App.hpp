@@ -1,3 +1,8 @@
+/**
+ * @file
+ * @brief Sandbox implementation of the application lifecycle.
+ * @ingroup sandbox
+ */
 #pragma once
 
 #include "../framework/Application.hpp"
@@ -8,9 +13,21 @@
 #include <memory>
 #include <string>
 
+/** @defgroup sandbox Toaster Sandbox
+ *  @brief Example application using the framework.
+ */
+
+/**
+ * @brief Exercises nested UI layout, frame diagnostics and mouse dragging.
+ * @ingroup sandbox
+ */
 class App : public Framework::Application
 {
 public:
+    /**
+     * @brief Choose the sandbox display settings before graphics startup.
+     * @return Window title, initial size, VSync preference and clear colour.
+     */
     Framework::AppConfig configure() const override
     {
         return {
@@ -22,6 +39,10 @@ public:
         };
     }
 
+    /**
+     * @brief Load the sandbox font and build the sample window hierarchy.
+     * @return True on success. On failure the host calls shutdown() to release partial state.
+     */
     bool init() override
     {
         std::string fontPath = "assets/fonts/IBMPlexMono-Regular.ttf";
@@ -50,6 +71,7 @@ public:
         }
 
         auto& content = sampleWindow->content();
+        // The content panel already accounts for the title bar. Padding belongs to the column.
         auto& column = content.createChild<UI::Container>({
             .bounds = {0, 0, content.bounds.w, content.bounds.h},
             .direction = UI::Direction::Vertical,
@@ -80,6 +102,7 @@ public:
             .spacing = 12
         });
 
+        // Three 68-unit panels and two 12-unit gaps fill the 228-unit row.
         for (int i = 0; i < 3; ++i)
         {
             row.createChild<UI::Panel>({
@@ -96,6 +119,10 @@ public:
         return true;
     }
 
+    /**
+     * @brief Start, move or finish a left-button drag of the orange square.
+     * @param event Borrowed SDL event forwarded by the host.
+     */
     void handleEvent(const SDL_Event& event) override
     {
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
@@ -104,6 +131,7 @@ public:
             if (SDL_PointInRectFloat(&mouse, &rectangle))
             {
                 dragging = true;
+                // Preserve the point where the pointer grabbed the square.
                 grabOffset = {mouse.x - rectangle.x, mouse.y - rectangle.y};
             }
         }
@@ -118,6 +146,7 @@ public:
         }
     }
 
+    /// Log timing once per completed FPS sample, converting seconds to milliseconds.
     void update() override
     {
         if (EngineTime::fpsUpdated())
@@ -128,6 +157,7 @@ public:
         }
     }
 
+    /// Draw the window first so the square appears above it during a drag.
     void render() override
     {
         SDL_Renderer* renderer = Graphics::renderer();
@@ -137,6 +167,7 @@ public:
         SDL_RenderFillRect(renderer, &rectangle);
     }
 
+    /// Destroy the window and its labels before releasing the font they borrow.
     void shutdown() override
     {
         sampleWindow.reset();

@@ -24,11 +24,13 @@
         oncontextmenu="event.preventDefault()"></canvas>
 
     <script>
+        // Bind SDL to this canvas before the generated Emscripten runtime starts.
         var Module = {
             canvas: document.getElementById("canvas")
         };
     </script>
 
+    <!-- Emscripten replaces this placeholder with the application loader at link time. -->
     {{{ SCRIPT }}}
 </body>
 </html>

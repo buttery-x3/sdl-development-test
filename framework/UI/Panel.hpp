@@ -1,26 +1,44 @@
+/**
+ * @file
+ * @brief A rectangular background with freely positioned children.
+ * @ingroup ui
+ */
 #pragma once
 
 #include "Widget.hpp"
 
 namespace UI
 {
+    /**
+     * @brief A rectangular background with freely positioned children.
+     * @ingroup ui
+     */
     class Panel : public Widget
     {
     public:
+        /// Initial geometry and fill for a panel.
         struct Options
         {
+            /// Local position and dimensions in renderer units.
             SDL_FRect bounds;
+            /// RGBA fill. Alpha affects the panel background alone.
             SDL_Color background = {40, 50, 65, 255};
         };
 
+        /**
+         * @brief Create a panel using the supplied fill and geometry.
+         * @param options Initial panel settings.
+         */
         explicit Panel(Options options)
             : Widget(options.bounds), background(options.background) {}
 
+        /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
         SDL_Color background;
 
     private:
         void draw(SDL_Renderer* renderer, const SDL_FRect& area) const override
         {
+            // Restore the caller's blend mode after drawing translucent backgrounds.
             SDL_BlendMode previousMode = SDL_BLENDMODE_NONE;
             SDL_GetRenderDrawBlendMode(renderer, &previousMode);
             SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND);

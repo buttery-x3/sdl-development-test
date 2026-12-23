@@ -167,6 +167,21 @@ Open http://localhost:8080/sandbox.html in a browser.
 
 The web application should be served over HTTP rather than opened directly from the filesystem.
 
+## API documentation
+
+Install [Doxygen](https://www.doxygen.nl/download.html) and put `doxygen` on your PATH. The reference was tested with Doxygen 1.17.0. From the repository root, run these commands in PowerShell to generate the site and open it in your default browser.
+
+```powershell
+doxygen Doxyfile
+Invoke-Item .\Docs\api\index.html
+```
+
+If you have already configured the native CMake build, `cmake --build build --target docs` runs the same generator. Documentation is an optional target.
+
+Start with **Browse by topic** on the home page, or search for a symbol such as `createChild`. The site works locally without a web server.
+
+After editing comments in `framework/`, `app/` or `main.cpp`, regenerate and refresh the page. Doxygen reports documentation warnings with file and line numbers and returns a failing exit code if any occur. Commit the source comments and `Doxyfile`. Git ignores the generated `Docs/api/` directory.
+
 ## VS Code
 
 Recommended extensions:

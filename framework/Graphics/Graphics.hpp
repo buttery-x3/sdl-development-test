@@ -1,22 +1,64 @@
+/**
+ * @file
+ * @brief SDL window, renderer and text engine lifetime.
+ * @ingroup graphics
+ */
 #pragma once
 
 #include "../AppConfig.hpp"
 #include <SDL3/SDL.h>
 #include <SDL3_ttf/SDL_ttf.h>
 
+/** @defgroup graphics Graphics
+ *  @brief Shared rendering resources for the application and UI.
+ */
+
+/**
+ * @brief Owns the SDL window, renderer and SDL_ttf text engine.
+ * @ingroup graphics
+ * @note Accessors borrow resources between successful init() and shutdown().
+ */
 namespace Graphics
 {
+    /** @brief Resource handles retained for cleanup, including partial initialisation.
+     *  @ingroup graphics
+     */
     namespace Internal
     {
-        inline SDL_Window* window = nullptr;
-        inline SDL_Renderer* renderer = nullptr;
-        inline TTF_TextEngine* textEngine = nullptr;
+        inline SDL_Window* window = nullptr;         ///< Host window owned by Graphics.
+        inline SDL_Renderer* renderer = nullptr;     ///< Renderer tied to the host window.
+        inline TTF_TextEngine* textEngine = nullptr; ///< Release before its renderer.
     }
 
+    /** @addtogroup graphics
+     *  @{
+     */
+
+    /**
+     * @brief Access the host window.
+     * @return Borrowed SDL window or nullptr when unavailable.
+     */
     inline SDL_Window* window() { return Internal::window; }
+
+    /**
+     * @brief Access the renderer used to draw the current frame.
+     * @return Borrowed renderer or nullptr when unavailable.
+     */
     inline SDL_Renderer* renderer() { return Internal::renderer; }
+
+    /**
+     * @brief Access the text engine attached to the shared renderer.
+     * @return Borrowed text engine or nullptr when unavailable.
+     */
     inline TTF_TextEngine* textEngine() { return Internal::textEngine; }
 
+    /**
+     * @brief Create the host window, renderer and text engine.
+     * @param config Window settings and requested VSync mode.
+     * @pre SDL video is initialised.
+     * @return False on resource creation failure. Unsupported VSync only logs a warning.
+     * @see shutdown()
+     */
     inline bool init(const Framework::AppConfig& config)
     {
         if (!SDL_CreateWindowAndRenderer(config.title.c_str(), config.width, config.height,
@@ -33,6 +75,10 @@ namespace Graphics
         return textEngine() != nullptr;
     }
 
+    /**
+     * @brief Release graphics resources in reverse order, including after failed startup.
+     * @pre The application has released its text objects and fonts.
+     */
     inline void shutdown()
     {
         if (textEngine())
@@ -48,4 +94,5 @@ namespace Graphics
         Internal::renderer = nullptr;
         Internal::window = nullptr;
     }
+    /** @} */
 }

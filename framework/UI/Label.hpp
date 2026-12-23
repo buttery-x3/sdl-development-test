@@ -1,3 +1,8 @@
+/**
+ * @file
+ * @brief A widget that owns one SDL_ttf text object and borrows its font and engine.
+ * @ingroup ui
+ */
 #pragma once
 
 #include "Widget.hpp"
@@ -6,23 +11,46 @@
 
 namespace UI
 {
+    /**
+     * @brief A widget that owns one SDL_ttf text object and borrows its font and engine.
+     * @ingroup ui
+     */
     class Label : public Widget
     {
     public:
+        /// Text and rendering resources required to construct a label.
         struct Options
         {
+            /// Local origin and layout size. Text draws at its natural size without clipping.
             SDL_FRect bounds;
+            /// Text engine for the target renderer. Must outlive the label.
             TTF_TextEngine* engine;
+            /// Loaded font that must outlive the label.
             TTF_Font* font;
+            /// Null-terminated UTF-8 string copied during construction.
             const char* text;
         };
 
+        /**
+         * @brief Create persistent text for the supplied font and renderer.
+         * @param options Initial label settings.
+         * @see valid()
+         */
         explicit Label(Options options)
             : Widget(options.bounds),
               text(TTF_CreateText(options.engine, options.font, options.text, 0), TTF_DestroyText) {}
 
+        /**
+         * @brief Check whether SDL_ttf created the text object.
+         * @return True when the label has a text object.
+         */
         bool valid() const { return text != nullptr; }
 
+        /**
+         * @brief Replace the displayed string while keeping the current layout bounds.
+         * @param value Null-terminated UTF-8 text.
+         * @return False if the text object is missing or SDL_ttf rejects the update.
+         */
         bool setText(const char* value)
         {
             return text && TTF_SetTextString(text.get(), value, 0);
@@ -36,6 +64,7 @@ namespace UI
                 SDL_Log("Text drawing failed: %s", SDL_GetError());
         }
 
+        // SDL_ttf supplies the matching release function for TTF_CreateText.
         std::unique_ptr<TTF_Text, decltype(&TTF_DestroyText)> text;
     };
 }

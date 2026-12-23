@@ -1,33 +1,59 @@
+/**
+ * @file
+ * @brief An invisible widget that arranges its direct children in creation order.
+ * @ingroup ui
+ */
 #pragma once
 
 #include "Widget.hpp"
 
 namespace UI
 {
+    /**
+     * @brief Vertical advances downwards and Horizontal advances to the right.
+     * @ingroup ui
+     */
     enum class Direction { Vertical, Horizontal };
 
+    /**
+     * @brief An invisible widget that arranges its direct children in creation order.
+     * @ingroup ui
+     */
     class Container : public Widget
     {
     public:
+        /// Initial settings for a single row or column.
         struct Options
         {
+            /// Local rectangle. Children keep their own sizes and may extend beyond it.
             SDL_FRect bounds;
+            /// Stack vertically by default.
             Direction direction = Direction::Vertical;
+            /// Starting inset on both axes in renderer units.
             float padding = 0;
+            /// Gap between consecutive children in renderer units.
             float spacing = 0;
         };
 
+        /**
+         * @brief Create a layout that positions children during render().
+         * @param options Initial geometry, direction and gaps.
+         */
         explicit Container(Options options)
             : Widget(options.bounds), direction(options.direction),
               padding(options.padding), spacing(options.spacing) {}
 
+        /// Axis along which children advance.
         Direction direction;
+        /// Offset of the first child from the top-left corner on both axes.
         float padding;
+        /// Extra distance along the layout axis between adjacent children.
         float spacing;
 
     private:
         void layoutChildren() override
         {
+            // Recompute positions each frame so changes to child sizes affect later siblings.
             float x = padding;
             float y = padding;
 

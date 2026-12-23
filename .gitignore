@@ -1,4 +1,6 @@
 /build/
 /build-web/
+/Docs/api/
+/Doxyfile.bak
 /sandbox.exe
 /compile_commands.json
