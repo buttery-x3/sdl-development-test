@@ -101,6 +101,50 @@ namespace UI
         }
 
         /**
+         * @brief Route a press through ancestors, its target and back through ancestors.
+         * @param position Renderer coordinates, including the canvas origin.
+         * @param button SDL button number.
+         * @param clicks Consecutive click count supplied by SDL.
+         * @return Borrowed original target, or nullptr when nothing was hit.
+         * @warning Keep the canvas and route widgets alive until dispatch returns.
+         */
+        Widget* pointerDown(SDL_FPoint position, Uint8 button, Uint8 clicks = 1)
+        {
+            Widget* target = hitTest(position);
+            if (!target)
+                return nullptr;
+
+            // Snapshot the ownership path once. The invisible root never receives input.
+            std::vector<Widget*> ancestors;
+            for (auto* parent = target->parent; parent != &root; parent = parent->parent)
+                ancestors.push_back(parent);
+
+            position.x -= origin.x;
+            position.y -= origin.y;
+            PointerEvent event(PointerEventType::Down, target, position, button, clicks);
+            auto visit = [&](Widget* widget, EventPhase phase) {
+                const auto area = widget->canvasBounds();
+                event.current = widget;
+                event.stage = phase;
+                event.local = {position.x - area.x, position.y - area.y};
+                widget->dispatchPointerDown(event);
+                return !event.propagationStopped();
+            };
+
+            for (auto* widget : std::views::reverse(ancestors))
+                if (!visit(widget, EventPhase::Capture))
+                    return target;
+
+            if (!visit(target, EventPhase::Target))
+                return target;
+
+            for (auto* widget : ancestors)
+                if (!visit(widget, EventPhase::Bubble))
+                    break;
+            return target;
+        }
+
+        /**
          * @brief Lay out and draw the entire tree at the current origin.
          * @param renderer Borrowed SDL renderer shared with any label text engines.
          */

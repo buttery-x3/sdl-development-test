@@ -82,6 +82,18 @@ namespace Events
          */
         void emit(Args... args) const
         {
+            emitWhile([] { return true; }, std::forward<Args>(args)...);
+        }
+
+        /**
+         * @brief Emit in registration order until a condition becomes false.
+         * @tparam Predicate Callable returning a boolean with no arguments.
+         * @param keepGoing Read-only check performed before each listener.
+         * @param args Same values or shared references as emit().
+         */
+        template<typename Predicate>
+        void emitWhile(Predicate keepGoing, Args... args) const
+        {
             if (!registry)
                 return;
 
@@ -94,6 +106,8 @@ namespace Events
                 // Look up the next live ID afresh. Callbacks can erase any registration.
                 auto it = live->listeners.upper_bound(last);
                 if (it == live->listeners.end() || it->first >= limit)
+                    break;
+                if (!keepGoing())
                     break;
                 last = it->first;
                 auto listener = it->second;

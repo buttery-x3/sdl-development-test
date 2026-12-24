@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "PointerEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
 #include <string>
@@ -58,6 +59,21 @@ namespace UI
 
         /// Optional diagnostic name. Names need not be unique.
         std::string name;
+
+        /**
+         * @brief Connect application listeners here. Keep each returned Connection alive.
+         * @return This widget's signals, allocated on first use.
+         * @code
+         * press = panel.pointer().down.connect(this, &Editor::handlePress);
+         * @endcode
+         * @see onPointerDown
+         */
+        PointerEvents& pointer()
+        {
+            if (!pointerListeners)
+                pointerListeners = std::make_unique<PointerEvents>();
+            return *pointerListeners;
+        }
 
         /**
          * @brief Describe a target using its named ancestors in tree order.
@@ -161,6 +177,24 @@ namespace UI
 
     protected:
         /**
+         * @brief Override for a widget's own press behaviour, before pointer().down.
+         * @param event Direct hit only. Use pointer().down.connect() for application code.
+         */
+        virtual void onPointerDown(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Override to intercept descendant input before pointer().capture.
+         * @param event Travelling from the top-level ancestor toward the target.
+         */
+        virtual void onPointerEventCapture(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Override to handle descendant input before pointer().bubble.
+         * @param event Returning from the target toward the top-level ancestor.
+         */
+        virtual void onPointerEventBubble(PointerEvent& event) { (void)event; }
+
+        /**
          * @brief Initialise a widget's local rectangle.
          * @param bounds Initial position and dimensions in renderer units.
          * @param name Optional diagnostic name copied at construction.
@@ -199,6 +233,29 @@ namespace UI
 
     private:
         friend class Canvas;
+
+        void dispatchPointerDown(PointerEvent& event)
+        {
+            auto keepGoing = [&event] { return !event.immediatePropagationStopped(); };
+            switch (event.phase())
+            {
+                case EventPhase::Capture:
+                    onPointerEventCapture(event);
+                    if (pointerListeners)
+                        pointerListeners->capture.emitWhile(keepGoing, event);
+                    break;
+                case EventPhase::Target:
+                    onPointerDown(event);
+                    if (pointerListeners)
+                        pointerListeners->down.emitWhile(keepGoing, event);
+                    break;
+                case EventPhase::Bubble:
+                    onPointerEventBubble(event);
+                    if (pointerListeners)
+                        pointerListeners->bubble.emitWhile(keepGoing, event);
+                    break;
+            }
+        }
 
         void appendNames(std::string& path) const
         {
@@ -245,6 +302,7 @@ namespace UI
 
         Strata assignedStrata = Strata::Inherit;
         HitTestMode mode;
+        std::unique_ptr<PointerEvents> pointerListeners;
         // The owning parent outlives its children. A root has no parent.
         Widget* parent = nullptr;
         std::vector<std::unique_ptr<Widget>> children;

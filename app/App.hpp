@@ -15,6 +15,7 @@
 #include "../framework/UI/Window.hpp"
 #include <memory>
 #include <string>
+#include <vector>
 
 /** @defgroup sandbox Toaster Sandbox
  *  @brief Example application using the framework.
@@ -100,11 +101,32 @@ public:
             return false;
         }
 
-        column.createChild<UI::Panel>({
+        auto& blue = column.createChild<TracePanel>({
             .name = "BluePanel",
             .bounds = {0, 0, 228, 28},
             .background = {106, 193, 255, 255}
         });
+
+        traceAncestor(sampleWindow);
+        traceAncestor(content);
+        traceAncestor(column);
+        pointerConnections.push_back(blue.pointer().down.connect([](UI::PointerEvent& event) {
+            SDL_Log("Target  BluePanel listener A");
+            if (event.button == SDL_BUTTON_RIGHT)
+            {
+                SDL_Log("        stopPropagation");
+                event.stopPropagation();
+            }
+            else if (event.button == SDL_BUTTON_MIDDLE)
+            {
+                SDL_Log("        stopImmediatePropagation");
+                event.stopImmediatePropagation();
+            }
+        }));
+        pointerConnections.push_back(blue.pointer().down.connect([](UI::PointerEvent&) {
+            SDL_Log("Target  BluePanel listener B");
+        }));
+        SDL_Log("BluePanel: left = full route, right = stop after target, middle = stop immediately");
 
         auto& row = column.createChild<UI::Container>({
             .name = "Row",
@@ -182,7 +204,7 @@ public:
     }
 
     /**
-     * @brief Log left-click targets, switch window order with 1 and 2 or drag the orange square.
+     * @brief Route pointer presses, switch window order with 1 and 2 or drag the orange square.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
@@ -194,15 +216,15 @@ public:
             else if (event.key.key == SDLK_2)
                 canvas->sendToBack(*sandboxWindow);
         }
-        else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
+        else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
         {
             const SDL_FPoint mouse = {event.button.x, event.button.y};
-            if (auto* target = canvas->hitTest(mouse))
+            if (auto* target = canvas->pointerDown(mouse, event.button.button, event.button.clicks))
                 SDL_Log("Hit: %s", target->debugPath().c_str());
             else
                 SDL_Log("Hit: None");
 
-            if (SDL_PointInRectFloat(&mouse, &rectangle))
+            if (event.button.button == SDL_BUTTON_LEFT && SDL_PointInRectFloat(&mouse, &rectangle))
             {
                 dragging = true;
                 // Preserve the point where the pointer grabbed the square.
@@ -244,6 +266,7 @@ public:
     void shutdown() override
     {
         timingTask.reset();
+        pointerConnections.clear();
         sandboxWindow = nullptr;
         canvas.reset();
         if (font)
@@ -252,6 +275,31 @@ public:
     }
 
 private:
+    // The widget's own handler runs before the two application listeners.
+    class TracePanel : public UI::Panel
+    {
+    public:
+        using Panel::Panel;
+
+    private:
+        void onPointerDown(UI::PointerEvent& event) override
+        {
+            const auto local = event.localPosition();
+            SDL_Log("Target  %s virtual handler at (%.1f, %.1f)", name.c_str(), local.x, local.y);
+        }
+    };
+
+    void traceAncestor(UI::Widget& widget)
+    {
+        auto trace = [](UI::PointerEvent& event) {
+            const auto phase = event.phase() == UI::EventPhase::Capture ? "Capture" : "Bubble ";
+            SDL_Log("%s %s (target %s)", phase, event.currentTarget()->name.c_str(),
+                    event.target->name.c_str());
+        };
+        pointerConnections.push_back(widget.pointer().capture.connect(trace));
+        pointerConnections.push_back(widget.pointer().bubble.connect(trace));
+    }
+
     // Run once at startup. Local connections expire when this demo returns.
     void demoSignals()
     {
@@ -298,6 +346,7 @@ private:
     static constexpr const char* title = "Toaster Sandbox";
     TTF_Font* font = nullptr;
     std::unique_ptr<UI::Canvas> canvas;
+    std::vector<Events::Connection> pointerConnections;
     UI::Window* sandboxWindow = nullptr; // Borrowed from the canvas.
     SDL_FRect rectangle = {350, 250, 100, 100};
     bool dragging = false;
