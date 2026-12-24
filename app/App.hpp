@@ -10,6 +10,7 @@
 #include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
 #include "../framework/Scheduling/Scheduler.hpp"
+#include "../framework/UI/Button.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Container.hpp"
 #include "../framework/UI/Window.hpp"
@@ -101,17 +102,31 @@ public:
             return false;
         }
 
-        auto& blue = column.createChild<TracePanel>({
-            .name = "BluePanel",
+        auto& button = column.createChild<UI::Button>({
+            .name = "TestButton",
             .bounds = {0, 0, 228, 28},
-            .background = {106, 193, 255, 255}
+            .text = "Click me",
+            .engine = Graphics::textEngine(),
+            .font = font,
+            .style = {
+                .normal = {33, 98, 170, 255},
+                .hovered = {38, 119, 201, 255},
+                .pressed = {19, 65, 120, 255}
+            }
         });
+        if (!button.valid())
+        {
+            SDL_Log("Button caption creation failed: %s", SDL_GetError());
+            return false;
+        }
+        testButton = &button;
+        pointerConnections.push_back(button.clicked.connect(this, &App::onButtonClicked));
 
         traceAncestor(sampleWindow);
         traceAncestor(content);
         traceAncestor(column);
-        pointerConnections.push_back(blue.pointer().down.connect([](UI::PointerEvent& event) {
-            SDL_Log("Target  BluePanel listener A");
+        pointerConnections.push_back(button.pointer().down.connect([](UI::PointerEvent& event) {
+            SDL_Log("Target  TestButton listener A");
             if (event.button == SDL_BUTTON_RIGHT)
             {
                 SDL_Log("        stopPropagation");
@@ -123,10 +138,10 @@ public:
                 event.stopImmediatePropagation();
             }
         }));
-        pointerConnections.push_back(blue.pointer().down.connect([](UI::PointerEvent&) {
-            SDL_Log("Target  BluePanel listener B");
+        pointerConnections.push_back(button.pointer().down.connect([](UI::PointerEvent&) {
+            SDL_Log("Target  TestButton listener B");
         }));
-        SDL_Log("BluePanel: left = full route, right = stop after target, middle = stop immediately");
+        SDL_Log("TestButton: left = click, D = toggle enabled, right = stop propagation, middle = stop immediately");
 
         auto& row = column.createChild<UI::Container>({
             .name = "Row",
@@ -204,7 +219,7 @@ public:
     }
 
     /**
-     * @brief Route pointer presses, switch window order with 1 and 2 or drag the orange square.
+     * @brief Route pointer input, toggle the button with D and switch window order with 1 and 2.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
@@ -215,6 +230,11 @@ public:
                 canvas->bringToFront(*sandboxWindow);
             else if (event.key.key == SDLK_2)
                 canvas->sendToBack(*sandboxWindow);
+            else if (event.key.key == SDLK_D)
+            {
+                testButton->setEnabled(!testButton->isEnabled());
+                SDL_Log("TestButton: %s", testButton->isEnabled() ? "enabled" : "disabled");
+            }
         }
         else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
         {
@@ -231,14 +251,34 @@ public:
                 grabOffset = {mouse.x - rectangle.x, mouse.y - rectangle.y};
             }
         }
-        else if (event.type == SDL_EVENT_MOUSE_MOTION && dragging)
+        else if (event.type == SDL_EVENT_MOUSE_MOTION)
         {
-            rectangle.x = event.motion.x - grabOffset.x;
-            rectangle.y = event.motion.y - grabOffset.y;
+            canvas->pointerMove({event.motion.x, event.motion.y});
+            if (dragging)
+            {
+                rectangle.x = event.motion.x - grabOffset.x;
+                rectangle.y = event.motion.y - grabOffset.y;
+            }
         }
-        else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP && event.button.button == SDL_BUTTON_LEFT)
+        else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
         {
+            canvas->pointerUp({event.button.x, event.button.y}, event.button.button, event.button.clicks);
+            if (event.button.button == SDL_BUTTON_LEFT)
+                dragging = false;
+        }
+        else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
+            canvas->pointerLeave();
+        else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_HIDDEN)
+        {
+            canvas->cancelPointer();
             dragging = false;
+        }
+        else if (event.type == SDL_EVENT_WINDOW_MOUSE_ENTER ||
+                 (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && SDL_GetMouseFocus() == Graphics::window()))
+        {
+            SDL_FPoint mouse;
+            SDL_GetMouseState(&mouse.x, &mouse.y);
+            canvas->pointerMove(mouse);
         }
     }
 
@@ -267,6 +307,7 @@ public:
     {
         timingTask.reset();
         pointerConnections.clear();
+        testButton = nullptr;
         sandboxWindow = nullptr;
         canvas.reset();
         if (font)
@@ -275,23 +316,16 @@ public:
     }
 
 private:
-    // The widget's own handler runs before the two application listeners.
-    class TracePanel : public UI::Panel
+    void onButtonClicked(UI::Button& button)
     {
-    public:
-        using Panel::Panel;
-
-    private:
-        void onPointerDown(UI::PointerEvent& event) override
-        {
-            const auto local = event.localPosition();
-            SDL_Log("Target  %s virtual handler at (%.1f, %.1f)", name.c_str(), local.x, local.y);
-        }
-    };
+        SDL_Log("Clicked: %s", button.name.c_str());
+    }
 
     void traceAncestor(UI::Widget& widget)
     {
         auto trace = [](UI::PointerEvent& event) {
+            if (event.type != UI::PointerEventType::Down)
+                return;
             const auto phase = event.phase() == UI::EventPhase::Capture ? "Capture" : "Bubble ";
             SDL_Log("%s %s (target %s)", phase, event.currentTarget()->name.c_str(),
                     event.target->name.c_str());
@@ -348,6 +382,7 @@ private:
     std::unique_ptr<UI::Canvas> canvas;
     std::vector<Events::Connection> pointerConnections;
     UI::Window* sandboxWindow = nullptr; // Borrowed from the canvas.
+    UI::Button* testButton = nullptr; // Borrowed for the sandbox's D shortcut.
     SDL_FRect rectangle = {350, 250, 100, 100};
     bool dragging = false;
     SDL_FPoint grabOffset = {};

@@ -49,6 +49,18 @@ namespace UI
         bool valid() const { return text != nullptr; }
 
         /**
+         * @brief Measure the displayed text independently of the layout rectangle.
+         * @return Natural width and height in renderer units, or zero on failure.
+         */
+        SDL_FPoint textSize() const
+        {
+            int width, height;
+            if (!text || !TTF_GetTextSize(text.get(), &width, &height))
+                return {};
+            return {static_cast<float>(width), static_cast<float>(height)};
+        }
+
+        /**
          * @brief Replace the displayed string while keeping the current layout bounds.
          * @param value Null-terminated UTF-8 text.
          * @return False if the text object is missing or SDL_ttf rejects the update.

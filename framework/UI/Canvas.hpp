@@ -110,48 +110,58 @@ namespace UI
          */
         Widget* pointerDown(SDL_FPoint position, Uint8 button, Uint8 clicks = 1)
         {
-            Widget* target = hitTest(position);
-            if (!target)
-                return nullptr;
-
-            // Snapshot the ownership path once. The invisible root never receives input.
-            std::vector<Widget*> ancestors;
-            for (auto* parent = target->parent; parent != &root; parent = parent->parent)
-                ancestors.push_back(parent);
-
-            position.x -= origin.x;
-            position.y -= origin.y;
-            PointerEvent event(PointerEventType::Down, target, position, button, clicks);
-            auto visit = [&](Widget* widget, EventPhase phase) {
-                const auto area = widget->canvasBounds();
-                event.current = widget;
-                event.stage = phase;
-                event.local = {position.x - area.x, position.y - area.y};
-                widget->dispatchPointerDown(event);
-                return !event.propagationStopped();
-            };
-
-            for (auto* widget : std::views::reverse(ancestors))
-                if (!visit(widget, EventPhase::Capture))
-                    return target;
-
-            if (!visit(target, EventPhase::Target))
-                return target;
-
-            for (auto* widget : ancestors)
-                if (!visit(widget, EventPhase::Bubble))
-                    break;
-            return target;
+            updateHover(position);
+            return route(PointerEventType::Down, hoveredTarget, button, clicks);
         }
 
         /**
-         * @brief Lay out and draw the entire tree at the current origin.
+         * @brief Update physical hover and route motion through the capture owner or hit.
+         * @param position Renderer coordinates.
+         */
+        void pointerMove(SDL_FPoint position)
+        {
+            updateHover(position);
+            route(PointerEventType::Move, capture.owner ? capture.owner : hoveredTarget);
+        }
+
+        /**
+         * @brief Deliver a release and end capture for the matching button.
+         * @param position Renderer coordinates.
+         * @param button SDL button number.
+         * @param clicks Consecutive click count supplied by SDL.
+         */
+        void pointerUp(SDL_FPoint position, Uint8 button, Uint8 clicks = 1)
+        {
+            updateHover(position);
+            const bool matching = capture.owner && capture.button == button;
+            route(PointerEventType::Up, matching ? capture.owner : hoveredTarget, button, clicks);
+        }
+
+        /// Clear physical hover on window exit. A drag can still receive its release.
+        void pointerLeave()
+        {
+            pointerPresent = false;
+            changeHover(nullptr);
+        }
+
+        /// Clear hover and cancel any captured interaction on focus loss.
+        void cancelPointer()
+        {
+            pointerLeave();
+            cancelCapture();
+        }
+
+        /**
+         * @brief Lay out and draw the tree, refreshing hover even without mouse motion.
          * @param renderer Borrowed SDL renderer shared with any label text engines.
          */
         void render(SDL_Renderer* renderer)
         {
-            // Layout follows ownership even when a child draws behind its parent.
-            root.layoutTree();
+            if (pointerPresent)
+                updateHover(lastPosition);
+            else
+                root.layoutTree();
+            // Hover listeners may have reordered the tree.
             ensureDrawOrder();
             for (const auto& layer : layers)
                 for (const Widget* widget : layer)
@@ -159,6 +169,117 @@ namespace UI
         }
 
     private:
+        SDL_FPoint localPointer() const
+        {
+            return {lastPosition.x - origin.x, lastPosition.y - origin.y};
+        }
+
+        void updateHover(SDL_FPoint position)
+        {
+            pointerPresent = true;
+            lastPosition = position;
+            Widget* hit = hitTest(position);
+            if (capture.owner)
+            {
+                // Disabling a branch mid-drag must not strand a pressed widget.
+                for (auto* w = capture.owner; w != &root; w = w->parent)
+                {
+                    if (w->mode == HitTestMode::Disabled ||
+                        (w == capture.owner && w->mode != HitTestMode::Enabled))
+                    {
+                        cancelCapture();
+                        break;
+                    }
+                }
+            }
+            changeHover(hit);
+        }
+
+        void changeHover(Widget* hit)
+        {
+            if (hit == hoveredTarget)
+                return;
+
+            // The first already-hovered ancestor is shared by the old and new paths.
+            std::vector<Widget*> entering;
+            Widget* shared = hit;
+            while (shared && shared != &root && !shared->hovered)
+            {
+                entering.push_back(shared);
+                shared = shared->parent;
+            }
+            for (auto* w = hoveredTarget; w && w != &root && w != shared; w = w->parent)
+            {
+                w->hovered = false;
+                notifyDirect(PointerEventType::Leave, w);
+            }
+            hoveredTarget = hit;
+            for (auto* w : std::views::reverse(entering))
+            {
+                w->hovered = true;
+                notifyDirect(PointerEventType::Enter, w);
+            }
+        }
+
+        void cancelCapture()
+        {
+            if (!capture.owner)
+                return;
+            const auto previous = capture;
+            previous.owner->captured = false;
+            capture = {};
+            notifyDirect(PointerEventType::Cancel, previous.owner, previous.button);
+        }
+
+        void notifyDirect(PointerEventType type, Widget* widget, Uint8 button = 0)
+        {
+            PointerEvent event(capture, type, widget, localPointer(), button, 0);
+            visit(event, widget, EventPhase::Target);
+        }
+
+        bool visit(PointerEvent& event, Widget* widget, EventPhase phase)
+        {
+            const auto area = widget->canvasBounds();
+            event.current = widget;
+            event.stage = phase;
+            event.local = {event.position.x - area.x, event.position.y - area.y};
+            widget->dispatchPointerEvent(event);
+            return !event.propagationStopped();
+        }
+
+        Widget* route(PointerEventType type, Widget* target, Uint8 button = 0, Uint8 clicks = 0)
+        {
+            if (!target)
+                return nullptr;
+
+            std::vector<Widget*> ancestors;
+            for (auto* parent = target->parent; parent != &root; parent = parent->parent)
+                ancestors.push_back(parent);
+
+            PointerEvent event(capture, type, target, localPointer(), button, clicks);
+            const bool releasing = type == PointerEventType::Up && capture.owner == target &&
+                                   button == capture.button;
+            for (auto* widget : std::views::reverse(ancestors))
+            {
+                if (!visit(event, widget, EventPhase::Capture))
+                {
+                    // An intercepted release cannot leave the target pressed.
+                    if (releasing)
+                        cancelCapture();
+                    return target;
+                }
+            }
+
+            visit(event, target, EventPhase::Target);
+            if (releasing)
+                event.releasePointer();
+            if (!event.propagationStopped())
+                for (auto* widget : ancestors)
+                    if (!visit(event, widget, EventPhase::Bubble))
+                        break;
+            return target;
+        }
+
         // Reuse Widget's child ownership and traversal without drawing a background.
         class Root : public Widget
         {
@@ -227,6 +348,10 @@ namespace UI
         // Inherit is the final enum value and never needs a drawing bucket.
         static constexpr auto layerCount = static_cast<std::size_t>(Strata::Inherit);
         Root root;
+        SDL_FPoint lastPosition = {};
+        bool pointerPresent = false;
+        Widget* hoveredTarget = nullptr;
+        Internal::PointerCapture capture;
         std::array<std::vector<Widget*>, layerCount> layers;
         std::array<std::vector<Widget*>, layerCount> hitLayers;
         bool dirty = false;

@@ -91,6 +91,11 @@ namespace UI
         /// @return Local targeting mode before ancestor restrictions.
         HitTestMode hitTestMode() const { return mode; }
 
+        /// @return True while this widget or a descendant is the physical hit.
+        bool isHovered() const { return hovered; }
+        /// @return True while this widget owns movement and a pending release.
+        bool hasPointerCapture() const { return captured; }
+
         /**
          * @brief Change pointer targeting without changing visibility.
          * @param value Local mode. A disabled ancestor takes precedence.
@@ -183,6 +188,36 @@ namespace UI
         virtual void onPointerDown(PointerEvent& event) { (void)event; }
 
         /**
+         * @brief Handle a release, possibly outside the widget during capture.
+         * @param event Borrowed input delivered before pointer().up listeners.
+         */
+        virtual void onPointerUp(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Handle pointer motion directed to this widget.
+         * @param event Borrowed input delivered before pointer().move listeners.
+         */
+        virtual void onPointerMove(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Respond after this widget joins the hover path. Target only.
+         * @param event Borrowed input delivered before pointer().enter listeners.
+         */
+        virtual void onPointerEnter(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Respond after this widget leaves the hover path. Target only.
+         * @param event Borrowed input delivered before pointer().leave listeners.
+         */
+        virtual void onPointerLeave(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Clear interaction state after interrupted capture. Target only.
+         * @param event Borrowed input delivered before pointer().cancel listeners.
+         */
+        virtual void onPointerCancel(PointerEvent& event) { (void)event; }
+
+        /**
          * @brief Override to intercept descendant input before pointer().capture.
          * @param event Travelling from the top-level ancestor toward the target.
          */
@@ -233,27 +268,46 @@ namespace UI
 
     private:
         friend class Canvas;
+        friend class PointerEvent;
 
-        void dispatchPointerDown(PointerEvent& event)
+        void dispatchPointerEvent(PointerEvent& event)
         {
             auto keepGoing = [&event] { return !event.immediatePropagationStopped(); };
-            switch (event.phase())
+            // Access the optional listener collection only after the virtual handler.
+            auto notify = [&](auto signal) {
+                if (pointerListeners)
+                    (pointerListeners.get()->*signal).emitWhile(keepGoing, event);
+            };
+            if (event.phase() == EventPhase::Capture)
             {
-                case EventPhase::Capture:
-                    onPointerEventCapture(event);
-                    if (pointerListeners)
-                        pointerListeners->capture.emitWhile(keepGoing, event);
-                    break;
-                case EventPhase::Target:
+                onPointerEventCapture(event);
+                return notify(&PointerEvents::capture);
+            }
+            if (event.phase() == EventPhase::Bubble)
+            {
+                onPointerEventBubble(event);
+                return notify(&PointerEvents::bubble);
+            }
+            switch (event.type)
+            {
+                case PointerEventType::Down:
                     onPointerDown(event);
-                    if (pointerListeners)
-                        pointerListeners->down.emitWhile(keepGoing, event);
-                    break;
-                case EventPhase::Bubble:
-                    onPointerEventBubble(event);
-                    if (pointerListeners)
-                        pointerListeners->bubble.emitWhile(keepGoing, event);
-                    break;
+                    return notify(&PointerEvents::down);
+                case PointerEventType::Up:
+                    onPointerUp(event);
+                    return notify(&PointerEvents::up);
+                case PointerEventType::Move:
+                    onPointerMove(event);
+                    return notify(&PointerEvents::move);
+                case PointerEventType::Enter:
+                    onPointerEnter(event);
+                    return notify(&PointerEvents::enter);
+                case PointerEventType::Leave:
+                    onPointerLeave(event);
+                    return notify(&PointerEvents::leave);
+                case PointerEventType::Cancel:
+                    onPointerCancel(event);
+                    return notify(&PointerEvents::cancel);
             }
         }
 
@@ -302,10 +356,32 @@ namespace UI
 
         Strata assignedStrata = Strata::Inherit;
         HitTestMode mode;
+        bool hovered = false;
+        bool captured = false;
         std::unique_ptr<PointerEvents> pointerListeners;
         // The owning parent outlives its children. A root has no parent.
         Widget* parent = nullptr;
         std::vector<std::unique_ptr<Widget>> children;
     };
+
+    inline bool PointerEvent::capturePointer()
+    {
+        if (type != PointerEventType::Down || stage != EventPhase::Target)
+            return false;
+        if (capture.owner)
+            return capture.owner == current && capture.button == button;
+        capture = {current, button};
+        current->captured = true;
+        return true;
+    }
+
+    inline void PointerEvent::releasePointer()
+    {
+        if (capture.owner == current)
+        {
+            current->captured = false;
+            capture = {};
+        }
+    }
 }
  

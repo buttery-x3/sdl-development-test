@@ -13,7 +13,17 @@ namespace UI
     class Widget;
 
     /// Kind of input received by a pointer handler.
-    enum class PointerEventType { Down };
+    enum class PointerEventType { Down, Up, Move, Enter, Leave, Cancel };
+
+    namespace Internal
+    {
+        /// One mouse capture per canvas, tied to the button that started it.
+        struct PointerCapture
+        {
+            Widget* owner = nullptr; ///< Borrowed widget receiving captured input.
+            Uint8 button = 0;        ///< SDL button whose release ends capture.
+        };
+    }
 
     /// Ancestors on the way in, the hit widget, then ancestors on the way out.
     enum class EventPhase { Capture, Target, Bubble };
@@ -28,11 +38,11 @@ namespace UI
     public:
         /// Kind of input, shared across all phases.
         const PointerEventType type;
-        /// Original hit widget, unchanged throughout dispatch.
+        /// Routed widget, possibly the capture owner rather than the physical hit.
         Widget* const target;
         /// Position relative to the canvas origin.
         const SDL_FPoint position;
-        /// SDL button number, for example SDL_BUTTON_LEFT.
+        /// SDL button number, or zero for motion and hover changes.
         const Uint8 button;
         /// Number of consecutive clicks reported by SDL.
         const Uint8 clicks;
@@ -43,6 +53,14 @@ namespace UI
         Widget* currentTarget() const { return current; }
         /// @return Position relative to the current widget's top-left corner.
         SDL_FPoint localPosition() const { return local; }
+
+        /**
+         * @brief Claim movement and the matching release during a direct press.
+         * @return True on success. A different active capture cannot be stolen.
+         */
+        bool capturePointer();
+        /// End the current widget's capture early. Matching release also ends it automatically.
+        void releasePointer();
 
         /// Finish this widget's listeners, then skip the rest of the route.
         void stopPropagation() { stopped = true; }
@@ -55,10 +73,11 @@ namespace UI
 
     private:
         friend class Canvas;
-        PointerEvent(PointerEventType type, Widget* target, SDL_FPoint position,
+        PointerEvent(Internal::PointerCapture& capture, PointerEventType type, Widget* target, SDL_FPoint position,
                      Uint8 button, Uint8 clicks)
-            : type(type), target(target), position(position), button(button), clicks(clicks) {}
+            : type(type), target(target), position(position), button(button), clicks(clicks), capture(capture) {}
 
+        Internal::PointerCapture& capture;
         EventPhase stage = EventPhase::Target;
         Widget* current = nullptr;
         SDL_FPoint local = {};
@@ -74,6 +93,16 @@ namespace UI
     {
         /// Direct presses on this widget only.
         Events::Signal<PointerEvent&> down;
+        /// Release on this widget, including a captured release outside it.
+        Events::Signal<PointerEvent&> up;
+        /// Motion routed to this widget by hit testing or capture.
+        Events::Signal<PointerEvent&> move;
+        /// This widget joined the physical hover path. Target only.
+        Events::Signal<PointerEvent&> enter;
+        /// This widget left the physical hover path. Target only.
+        Events::Signal<PointerEvent&> leave;
+        /// Capture was interrupted. Clear pressed or drag state without activating.
+        Events::Signal<PointerEvent&> cancel;
         /// Observe or intercept descendant input before it reaches the target.
         Events::Signal<PointerEvent&> capture;
         /// React to descendant input after the target unless propagation stopped.
