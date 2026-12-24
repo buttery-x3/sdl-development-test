@@ -21,20 +21,53 @@
 namespace UI
 {
     /**
+     * @brief Canvas layers in back-to-front order. Inherit resolves to the
+     * nearest explicit ancestor layer, defaulting to Medium at the root.
+     * @ingroup ui
+     */
+    enum class Strata { Background, Low, Medium, High, Tooltip, Inherit };
+
+    /**
      * @brief Base for UI elements that own and render a tree of children.
      * @ingroup ui
      */
     class Widget
     {
     public:
+        /// Only a canvas may attach widget types that require a root position.
+        static constexpr bool canvasOnly = false;
+
         /// Destroy the widget and its owned descendants.
         virtual ~Widget() = default;
 
         /// Position relative to the parent and size in canvas units.
         SDL_FRect bounds;
 
+        /// @return The assigned layer, including Strata::Inherit.
+        Strata strata() const { return assignedStrata; }
+
+        /// @return The resolved layer used for drawing on the canvas.
+        Strata effectiveStrata() const
+        {
+            if (assignedStrata != Strata::Inherit)
+                return assignedStrata;
+            return parent ? parent->effectiveStrata() : Strata::Medium;
+        }
+
         /**
-         * @brief Construct a child and append it to the drawing order.
+         * @brief Override the parent layer in either direction.
+         * @param layer New layer, or Strata::Inherit to follow the parent again.
+         */
+        void setStrata(Strata layer)
+        {
+            if (assignedStrata == layer)
+                return;
+            assignedStrata = layer;
+            invalidateDrawOrder();
+        }
+
+        /**
+         * @brief Append a child in sibling order. Create windows with Canvas::create().
          * @tparam T Widget subclass constructible from its nested Options type.
          * @param options Initial configuration passed to the child.
          * @return A borrowed reference to the child owned by this widget.
@@ -49,12 +82,8 @@ namespace UI
         template<typename T>
         T& createChild(typename T::Options options)
         {
-            auto child = std::make_unique<T>(options);
-            child->parent = this;
-            // Moving the unique_ptr transfers ownership while the widget stays at the same address.
-            T& reference = *child;
-            children.push_back(std::move(child));
-            return reference;
+            static_assert(!T::canvasOnly, "Use Canvas::create() for top-level windows.");
+            return attach(std::make_unique<T>(options));
         }
 
         /**
@@ -74,18 +103,14 @@ namespace UI
         }
 
         /**
-         * @brief Arrange direct children, draw this widget, then render children in creation order.
+         * @brief Render a standalone subtree in creation order. Canvas::render() applies strata.
          * @param renderer Borrowed SDL renderer for the current frame.
          * @param origin Canvas origin in renderer coordinates, shared by the whole tree.
          */
         void render(SDL_Renderer* renderer, SDL_FPoint origin = {})
         {
             layoutChildren();
-            // Translate only the drawing rectangle. Ancestor offsets are already included.
-            SDL_FRect area = canvasBounds();
-            area.x += origin.x;
-            area.y += origin.y;
-            draw(renderer, area);
+            drawAt(renderer, origin);
             for (const auto& child : children)
                 child->render(renderer, origin);
         }
@@ -114,6 +139,41 @@ namespace UI
         virtual void draw(SDL_Renderer* renderer, const SDL_FRect& area) const = 0;
 
     private:
+        friend class Canvas;
+
+        template<typename T>
+        T& attach(std::unique_ptr<T> child)
+        {
+            child->parent = this;
+            T& reference = *child;
+            children.push_back(std::move(child));
+            invalidateDrawOrder();
+            return reference;
+        }
+
+        // A subtree built inside a constructor joins the canvas when its parent attaches.
+        virtual void invalidateDrawOrder()
+        {
+            if (parent)
+                parent->invalidateDrawOrder();
+        }
+
+        void layoutTree()
+        {
+            layoutChildren();
+            for (const auto& child : children)
+                child->layoutTree();
+        }
+
+        void drawAt(SDL_Renderer* renderer, SDL_FPoint origin) const
+        {
+            SDL_FRect area = canvasBounds();
+            area.x += origin.x;
+            area.y += origin.y;
+            draw(renderer, area);
+        }
+
+        Strata assignedStrata = Strata::Inherit;
         // The owning parent outlives its children. A root has no parent.
         Widget* parent = nullptr;
         std::vector<std::unique_ptr<Widget>> children;

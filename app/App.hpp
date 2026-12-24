@@ -63,7 +63,7 @@ public:
         canvas = std::make_unique<UI::Canvas>();
         canvas->origin = {0, 0};
         auto& sampleWindow = canvas->create<UI::Window>({
-            .bounds = {0, 0, 260, 236},
+            .bounds = {24, 24, 260, 236},
             .title = title,
             .engine = Graphics::textEngine(),
             .font = font
@@ -74,6 +74,7 @@ public:
             return false;
         }
 
+        sandboxWindow = &sampleWindow;
         auto& content = sampleWindow.content();
         // The content panel already accounts for the title bar. Padding belongs to the column.
         auto& column = content.createChild<UI::Container>({
@@ -115,10 +116,38 @@ public:
             });
         }
 
-        column.createChild<UI::Panel>({
+        // This strip keeps its layout slot but draws above both Medium windows.
+        auto& strip = column.createChild<UI::Panel>({
             .bounds = {0, 0, 228, 28},
-            .background = {106, 193, 255, 180}
+            .background = {255, 196, 78, 255}
         });
+        strip.setStrata(UI::Strata::High);
+
+        auto& layersWindow = canvas->create<UI::Window>({
+            .bounds = {204, 92, 340, 150},
+            .title = "Layer test",
+            .engine = Graphics::textEngine(),
+            .font = font
+        });
+
+        // Even though the shadow belongs to the second window, it draws behind both.
+        auto& shadow = layersWindow.createChild<UI::Panel>({
+            .bounds = {8, 8, layersWindow.bounds.w, layersWindow.bounds.h},
+            .background = {0, 0, 0, 150}
+        });
+        shadow.setStrata(UI::Strata::Low);
+
+        auto& instructions = layersWindow.content().createChild<UI::Label>({
+            .bounds = {96, 16, 228, 76},
+            .engine = Graphics::textEngine(),
+            .font = font,
+            .text = "1  Raise sandbox\n2  Raise layer test"
+        });
+        if (!layersWindow.valid() || !instructions.valid())
+        {
+            SDL_Log("Layer test text creation failed: %s", SDL_GetError());
+            return false;
+        }
 
         timingTask = Scheduling::registerTask(
             {.name = "Frame statistics", .phase = Scheduling::Phase::PostUpdate},
@@ -140,12 +169,19 @@ public:
     }
 
     /**
-     * @brief Start, move or finish a left-button drag of the orange square.
+     * @brief Switch window order with 1 and 2 or drag the orange square.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
     {
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat)
+        {
+            if (event.key.key == SDLK_1)
+                canvas->bringToFront(*sandboxWindow);
+            else if (event.key.key == SDLK_2)
+                canvas->sendToBack(*sandboxWindow);
+        }
+        else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
         {
             const SDL_FPoint mouse = {event.button.x, event.button.y};
             if (SDL_PointInRectFloat(&mouse, &rectangle))
@@ -190,6 +226,7 @@ public:
     void shutdown() override
     {
         timingTask.reset();
+        sandboxWindow = nullptr;
         canvas.reset();
         if (font)
             TTF_CloseFont(font);
@@ -212,6 +249,7 @@ private:
     static constexpr const char* title = "Toaster Sandbox";
     TTF_Font* font = nullptr;
     std::unique_ptr<UI::Canvas> canvas;
+    UI::Window* sandboxWindow = nullptr; // Borrowed from the canvas.
     SDL_FRect rectangle = {350, 250, 100, 100};
     bool dragging = false;
     SDL_FPoint grabOffset = {};

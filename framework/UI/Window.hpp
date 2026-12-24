@@ -16,7 +16,12 @@ namespace UI
      */
     class Window : public Panel
     {
+        friend class Canvas;
+
     public:
+        /// Windows share a canvas-wide sibling order.
+        static constexpr bool canvasOnly = true;
+
         /// Settings used to build the title and content panels at construction.
         struct Options
         {
@@ -30,6 +35,7 @@ namespace UI
             TTF_Font* font;
         };
 
+    protected:
         /**
          * @brief Build a title bar and transparent content panel from the initial bounds.
          * @param options Geometry, title and shared text resources.
@@ -52,6 +58,7 @@ namespace UI
                   .background = {0, 0, 0, 0}
               })) {}
 
+    public:
         /**
          * @brief Access the panel beneath the title bar.
          * @return Borrowed panel owned by this window. Child coordinates start below the title.
