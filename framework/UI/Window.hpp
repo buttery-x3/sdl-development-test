@@ -83,10 +83,11 @@ namespace UI
         bool valid() const { return titleLabel.valid(); }
 
     private:
+        /// Title bar height and content origin offset in canvas units.
         static constexpr float titleHeight = 42;
-        // The widget tree owns these objects. Declaration order lets the label use its bar.
-        Panel& titleBar;
-        Label& titleLabel;
-        Panel& contentPanel;
+        // Construct the bar before its label. All three children reject direct destruction.
+        Panel& titleBar;     ///< Borrowed top panel owned by this window.
+        Label& titleLabel;   ///< Borrowed caption owned by the title bar.
+        Panel& contentPanel; ///< Borrowed child that anchors application content below the bar.
     };
 }

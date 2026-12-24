@@ -19,11 +19,15 @@
  */
 namespace Events
 {
+    /** @brief Shared implementation of listener cancellation.
+     *  @ingroup events
+     */
     namespace Internal
     {
         /// Common cancellation interface so all signal signatures use the same Connection.
         struct Registry
         {
+            /// Release the concrete registry through its cancellation interface.
             virtual ~Registry() = default;
             /**
              * @brief Release a listener when its connection ends.
@@ -83,10 +87,17 @@ namespace Events
     private:
         template<typename... Args> friend class Signal;
 
+        /**
+         * @brief Bind a cancellation handle without extending the signal's lifetime.
+         * @param owner Signal registry that owns the new listener.
+         * @param id Listener key within that registry.
+         */
         Connection(const std::shared_ptr<Internal::Registry>& owner, std::uint64_t id)
             : registry(owner), id(id) {}
 
+        /// Expires when the signal releases its registry or this handle disconnects.
         std::weak_ptr<Internal::Registry> registry;
+        /// Listener key meaningful only while the weak registry reference is live.
         std::uint64_t id = 0;
     };
 }

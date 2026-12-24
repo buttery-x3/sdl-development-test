@@ -92,12 +92,14 @@ namespace UI
         }
 
     private:
+        /// Centre the caption at its natural size whenever layout runs.
         void layoutChildren() override
         {
             const auto size = label.textSize();
             label.bounds = {(bounds.w - size.x) / 2, (bounds.h - size.y) / 2, size.x, size.y};
         }
 
+        /// Resolve the fill from enabled, hover and press state. Disabled takes precedence.
         void refreshColour()
         {
             if (!enabled)
@@ -108,9 +110,15 @@ namespace UI
                 background = pressed ? style.pressed : style.hovered;
         }
 
+        /// Restore pressed feedback when a captured pointer returns inside.
         void onPointerEnter(PointerEvent&) override { refreshColour(); }
+        /// Remove hover feedback without cancelling a press that could return inside.
         void onPointerLeave(PointerEvent&) override { refreshColour(); }
 
+        /**
+         * @brief Begin a possible click only after acquiring left-button capture.
+         * @param event Direct press on this button.
+         */
         void onPointerDown(PointerEvent& event) override
         {
             if (enabled && event.button == SDL_BUTTON_LEFT && event.capturePointer())
@@ -120,6 +128,11 @@ namespace UI
             }
         }
 
+        /**
+         * @brief Finish a captured press and emit clicked only for a valid release inside.
+         * @param event Release routed to this button, possibly outside its bounds.
+         * @note Capture and pressed state are cleared before application listeners run.
+         */
         void onPointerUp(PointerEvent& event) override
         {
             if (event.button != SDL_BUTTON_LEFT || !hasPointerCapture())
@@ -134,15 +147,16 @@ namespace UI
                 clicked.emit(*this);
         }
 
+        /// Clear the interrupted press without activating the button.
         void onPointerCancel(PointerEvent&) override
         {
             pressed = false;
             refreshColour();
         }
 
-        ButtonStyle style;
-        bool enabled;
-        bool pressed = false;
-        Label& label;
+        ButtonStyle style; ///< Local copy of the four state colours.
+        bool enabled; ///< Controls activation independently of hit testing.
+        bool pressed = false; ///< Pending click, cleared on disable even if capture continues.
+        Label& label; ///< Borrowed caption owned by this button and protected from direct removal.
     };
 }

@@ -44,17 +44,23 @@ public:
     bool ready() const { return closeConnection.connected(); }
 
 private:
+    /// Request removal from the close button's listener while allowing the release to bubble.
     void close(UI::Button&)
     {
         if (destroy())
             SDL_Log("%s: destruction requested", name.c_str());
     }
 
+    /**
+     * @brief Trace the release that completes after the close callback requests destruction.
+     * @param event Descendant input returning through this still-live window.
+     */
     void onPointerEventBubble(UI::PointerEvent& event) override
     {
         if (event.type == UI::PointerEventType::Up && isPendingDestruction())
             SDL_Log("%s: pointer up bubbled after the close callback", name.c_str());
     }
 
+    /// Disconnects the close listener before the base widget releases its button.
     Events::Connection closeConnection;
 };

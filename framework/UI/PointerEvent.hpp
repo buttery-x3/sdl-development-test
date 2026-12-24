@@ -15,6 +15,9 @@ namespace UI
     /// Kind of input received by a pointer handler.
     enum class PointerEventType { Down, Up, Move, Enter, Leave, Cancel };
 
+    /** @brief Pointer state shared by a canvas and its active dispatch.
+     *  @ingroup ui
+     */
     namespace Internal
     {
         /// One mouse capture per canvas, tied to the button that started it.
@@ -73,16 +76,25 @@ namespace UI
 
     private:
         friend class Canvas;
+        /**
+         * @brief Create one event for Canvas to reuse along a synchronous route.
+         * @param capture Borrowed canvas capture state shared across events.
+         * @param type Input or transition being dispatched.
+         * @param target Destination selected before the route begins.
+         * @param position Pointer relative to the canvas origin.
+         * @param button SDL button number or zero for movement and hover.
+         * @param clicks SDL click count or zero for non-button events.
+         */
         PointerEvent(Internal::PointerCapture& capture, PointerEventType type, Widget* target, SDL_FPoint position,
                      Uint8 button, Uint8 clicks)
             : type(type), target(target), position(position), button(button), clicks(clicks), capture(capture) {}
 
-        Internal::PointerCapture& capture;
-        EventPhase stage = EventPhase::Target;
-        Widget* current = nullptr;
-        SDL_FPoint local = {};
-        bool stopped = false;
-        bool immediateStopped = false;
+        Internal::PointerCapture& capture; ///< Canvas-owned state changed by capturePointer() and releasePointer().
+        EventPhase stage = EventPhase::Target; ///< Phase selected for the current visit.
+        Widget* current = nullptr; ///< Borrowed recipient set before invoking its handlers.
+        SDL_FPoint local = {}; ///< Pointer relative to the current recipient.
+        bool stopped = false; ///< Skip further widgets after finishing this visit.
+        bool immediateStopped = false; ///< Also skip remaining listeners on this recipient.
     };
 
     /**

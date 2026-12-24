@@ -54,6 +54,8 @@ public:
     }
 
 private:
+    /// Floating-point divisor preserves fractional seconds in elapsed().
     static constexpr double nanosecondsPerSecond = 1'000'000'000.0;
+    /// SDL timestamp in nanoseconds at construction or the last interval boundary.
     Uint64 start = SDL_GetTicksNS();
 };

@@ -31,7 +31,9 @@ namespace Events
     public:
         /// Allocate listener storage only on the first successful connection.
         Signal() = default;
+        /// Prevent a second signal from sharing this listener list.
         Signal(const Signal&) = delete;
+        /// Keep existing connections tied to the original signal.
         Signal& operator=(const Signal&) = delete;
 
         /**
@@ -87,6 +89,8 @@ namespace Events
 
         /**
          * @brief Emit in registration order until a condition becomes false.
+         * Uses the same registration boundary as emit(). Each callback stays alive
+         * for its own call, even if it disconnects itself or destroys the signal.
          * @tparam Predicate Callable returning a boolean with no arguments.
          * @param keepGoing Read-only check performed before each listener.
          * @param args Same values or shared references as emit().
@@ -118,20 +122,30 @@ namespace Events
         }
 
     private:
+        /// One registration, retained independently while its callback executes.
         struct Listener
         {
+            /// Stored callable. Member registrations borrow their target.
             std::function<void(Args...)> callback;
             std::source_location registeredFrom; ///< Inspect at dispatch to find the connect() call.
         };
 
+        /// Ordered storage for one signal signature and instance.
         struct Registry : Internal::Registry
         {
+            /// Next key and exclusive upper limit for a new emission.
             std::uint64_t nextID = 1;
+            /// Live listeners ordered by registration, including any added during dispatch.
             std::map<std::uint64_t, std::shared_ptr<Listener>> listeners;
 
+            /**
+             * @brief Disconnect a listener without interrupting a call already in progress.
+             * @param id Key held by the disconnecting handle.
+             */
             void remove(std::uint64_t id) override { listeners.erase(id); }
         };
 
+        /// Created on first connection. Handles and dispatch observe it through weak pointers.
         std::shared_ptr<Registry> registry;
     };
 }

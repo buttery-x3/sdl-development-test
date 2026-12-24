@@ -94,5 +94,5 @@ namespace Graphics
         Internal::renderer = nullptr;
         Internal::window = nullptr;
     }
-    /** @} */
+	
 }

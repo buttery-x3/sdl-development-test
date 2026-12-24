@@ -41,6 +41,11 @@ namespace UI
         SDL_Color background;
 
     private:
+        /**
+         * @brief Fill the panel with alpha blending and restore the previous blend mode.
+         * @param renderer Borrowed renderer whose draw colour becomes the panel fill.
+         * @param area Resolved panel rectangle in renderer coordinates.
+         */
         void draw(SDL_Renderer* renderer, const SDL_FRect& area) const override
         {
             // Restore the caller's blend mode after drawing translucent backgrounds.

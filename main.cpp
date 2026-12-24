@@ -14,6 +14,7 @@
  * - @ref core — configure the host and follow startup, events and shutdown.
  * - @ref timing — measure an interval or read frame statistics.
  * - @ref scheduling — request member callbacks at explicit frame boundaries.
+ * - @ref events — connect listeners and send synchronous notifications.
  * - @ref graphics — access the shared renderer and text engine.
  * - @ref ui — build a widget tree and arrange its children.
  * - @ref sandbox — see how the example app uses these systems together.
@@ -30,7 +31,9 @@
 #include "framework/Graphics/Graphics.hpp"
 #include "framework/Scheduling/Scheduler.hpp"
 
+/// Stable application instance borrowed by SDL callbacks until shutdown.
 static App app;
+/// Startup settings retained for the host's per-frame clear colour.
 static Framework::AppConfig config;
 
 /** @addtogroup core
@@ -84,6 +87,8 @@ SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
 
 /**
  * @brief Sample time, update application state, clear, draw and present one frame.
+ * @note PreRender prepares the canvas lists. EndFrame runs deferred destruction
+ * after presentation, so borrowed widget references may expire before the next frame.
  * @return SDL_APP_CONTINUE to request another iteration.
  */
 SDL_AppResult SDL_AppIterate(void*)

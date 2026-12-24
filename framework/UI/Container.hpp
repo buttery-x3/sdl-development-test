@@ -56,6 +56,11 @@ namespace UI
         float spacing;
 
     private:
+        /**
+         * @brief Arrange live children in sibling order along the selected axis.
+         * Layout overwrites child positions while preserving sizes. Pending children
+         * occupy no space, even before the EndFrame sweep releases them.
+         */
         void layoutChildren() override
         {
             // Recompute positions each frame so changes to child sizes affect later siblings.
@@ -76,7 +81,7 @@ namespace UI
             }
         }
 
-        // A container only arranges its children.
+        /// Leave the layout area transparent. Children draw in their own strata.
         void draw(SDL_Renderer*, const SDL_FRect&) const override {}
     };
 }

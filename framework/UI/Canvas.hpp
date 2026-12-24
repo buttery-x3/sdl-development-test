@@ -40,8 +40,9 @@ namespace UI
                   {"Canvas destruction", Scheduling::Phase::EndFrame},
                   this, &Canvas::processDestruction)) {}
 
-        // The root and scheduler both refer to this canvas by address.
+        /// The root and registered tasks require a stable canvas address.
         Canvas(const Canvas&) = delete;
+        /// Prevent replacing a canvas while its callbacks refer to it.
         Canvas& operator=(const Canvas&) = delete;
 
         /// Renderer position corresponding to canvas coordinates (0, 0).
@@ -172,11 +173,18 @@ namespace UI
         }
 
     private:
+        /// @return Last known pointer position relative to the current canvas origin.
         SDL_FPoint localPointer() const
         {
             return {lastPosition.x - origin.x, lastPosition.y - origin.y};
         }
 
+        /**
+         * @brief Refresh the physical hit independently of pointer capture.
+         * @param position Pointer in renderer coordinates, reused on stationary frames.
+         * @note Input and render both call this. An ineligible capture is cancelled
+         * before hover transitions are delivered.
+         */
         void updateHover(SDL_FPoint position)
         {
             pointerPresent = true;
@@ -198,6 +206,12 @@ namespace UI
             changeHover(hit);
         }
 
+        /**
+         * @brief Deliver leaves from the old target up and enters down to the new one.
+         * @param hit Borrowed physical hit, or nullptr to clear the entire hover path.
+         * @note Shared ancestors stay hovered. Each changed widget receives a direct
+         * notification after its own flag changes, without capture or bubbling.
+         */
         void changeHover(Widget* hit)
         {
             if (hit == hoveredTarget)
@@ -227,6 +241,7 @@ namespace UI
             }
         }
 
+        /// Clear both capture records before notifying the previous owner of cancellation.
         void cancelCapture()
         {
             if (!capture.owner)
@@ -237,12 +252,25 @@ namespace UI
             notifyDirect(PointerEventType::Cancel, previous.owner, previous.button);
         }
 
+        /**
+         * @brief Send a target-only transition, including cleanup on pending widgets.
+         * @param type Enter, Leave or Cancel.
+         * @param widget Live recipient borrowed for this call.
+         * @param button Captured SDL button on cancellation, otherwise zero.
+         */
         void notifyDirect(PointerEventType type, Widget* widget, Uint8 button = 0)
         {
             PointerEvent event(capture, type, widget, localPointer(), button, 0);
             visit(event, widget, EventPhase::Target);
         }
 
+        /**
+         * @brief Set the recipient, phase and local coordinates before invoking handlers.
+         * @param event Shared event updated for this visit.
+         * @param widget Borrowed recipient on the current route.
+         * @param phase Handler group to invoke.
+         * @return True when propagation may continue to another widget.
+         */
         bool visit(PointerEvent& event, Widget* widget, EventPhase phase)
         {
             const auto area = widget->canvasBounds();
@@ -253,6 +281,16 @@ namespace UI
             return !event.propagationStopped();
         }
 
+        /**
+         * @brief Dispatch through ancestors, the target and back through ancestors.
+         * @param type Down, Move or Up.
+         * @param target Physical hit or capture owner, possibly null.
+         * @param button SDL button number, or zero for movement.
+         * @param clicks Consecutive click count, or zero for movement.
+         * @return Borrowed original target, or nullptr if absent or already pending.
+         * @note The route survives destroy() requests until dispatch finishes. An
+         * intercepted release cancels capture so the owner cannot remain pressed.
+         */
         Widget* route(PointerEventType type, Widget* target, Uint8 button = 0, Uint8 clicks = 0)
         {
             // Check once so an active route still finishes after a destroy() request.
@@ -287,23 +325,37 @@ namespace UI
             return target;
         }
 
-        // Reuse Widget's child ownership and traversal without drawing a background.
+        /// Invisible owner of top-level widgets and bridge to the canvas scheduler.
         class Root : public Widget
         {
         public:
+            /**
+             * @brief Anchor the ownership tree at local coordinate zero.
+             * @param owner Enclosing canvas that outlives this root.
+             */
             explicit Root(Canvas& owner) : Widget({0, 0, 0, 0}), owner(owner) {}
 
         private:
+            /// Supply the required draw hook without producing visible content.
             void draw(SDL_Renderer*, const SDL_FRect&) const override {}
+            /// Forward descendant changes to the canvas's coalesced rebuild.
             void invalidateDrawOrder() override { owner.invalidateDrawOrder(); }
+            /// @return True whether the EndFrame sweep was newly queued or already pending.
             bool requestSweep() override
             {
                 owner.destructionTask.request();
                 return true; // An already queued task covers this request too.
             }
-            Canvas& owner;
+            Canvas& owner; ///< Borrowed destination for tree-wide requests.
         };
 
+        /**
+         * @brief Sweep retired branches at EndFrame after input dispatch and rendering.
+         * Cancel affected capture, clear affected hover and refresh the borrowed
+         * draw and hit lists while all widget addresses are still valid.
+         * @warning Borrowed references into swept branches expire during this call.
+         * @see Widget::destroy()
+         */
         void processDestruction()
         {
             // Cleanup callbacks can retire another branch. Resolve both borrowed
@@ -322,6 +374,12 @@ namespace UI
             root.sweepDestroyedChildren();
         }
 
+        /**
+         * @brief Reposition one top-level branch without changing its strata.
+         * @param widget Candidate direct child of the invisible root.
+         * @param toFront True to draw last within each layer, false to draw first.
+         * @return False for a non-root child or an unchanged order.
+         */
         bool reorder(Widget& widget, bool toFront)
         {
             auto& roots = root.children;
@@ -339,13 +397,18 @@ namespace UI
             return true;
         }
 
+        /// Mark both lists stale and request one rebuild at the next PreRender phase.
         void invalidateDrawOrder()
         {
             dirty = true;
             rebuildTask.request();
         }
 
-        // Also covers changes made after PreRender or rendering outside the frame loop.
+        /**
+         * @brief Rebuild stale draw and hit lists in a single tree traversal.
+         * Input, rendering and destruction can require current lists before the
+         * scheduled PreRender callback runs. A later call with clean lists is cheap.
+         */
         void ensureDrawOrder()
         {
             if (!dirty)
@@ -359,6 +422,14 @@ namespace UI
             dirty = false;
         }
 
+        /**
+         * @brief Append live descendants in parent-first sibling order within each layer.
+         * @param parent Owner whose children should be visited.
+         * @param inherited Resolved layer used when a child inherits its strata.
+         * @param allowHits False if an ancestor disabled input for this entire branch.
+         * @note Retired branches enter neither list. A layer override cannot undo
+         * an ancestor's restriction on input.
+         */
         void collectChildren(const Widget& parent, Strata inherited, bool allowHits)
         {
             for (const auto& child : parent.children)
@@ -377,17 +448,19 @@ namespace UI
             }
         }
 
-        // Inherit is the final enum value and never needs a drawing bucket.
+        /// Number of concrete strata. The final Inherit value has no bucket.
         static constexpr auto layerCount = static_cast<std::size_t>(Strata::Inherit);
-        Root root;
-        SDL_FPoint lastPosition = {};
-        bool pointerPresent = false;
-        Widget* hoveredTarget = nullptr;
-        Internal::PointerCapture capture;
+        Root root; ///< Owns the entire tree and outlives both task registrations.
+        SDL_FPoint lastPosition = {}; ///< Renderer coordinates retained for stationary hover.
+        bool pointerPresent = false; ///< Whether rendering should refresh hover at lastPosition.
+        Widget* hoveredTarget = nullptr; ///< Borrowed physical hit, independent of capture.
+        Internal::PointerCapture capture; ///< Borrowed drag owner and initiating mouse button.
+        /// Borrowed widgets in back-to-front order, excluding pending branches after a rebuild.
         std::array<std::vector<Widget*>, layerCount> layers;
+        /// Eligible subset of layers, searched in reverse for the topmost hit.
         std::array<std::vector<Widget*>, layerCount> hitLayers;
-        bool dirty = false;
-        Scheduling::TaskRegistration rebuildTask;
-        Scheduling::TaskRegistration destructionTask;
+        bool dirty = false; ///< A hierarchy, order or eligibility change invalidated both lists.
+        Scheduling::TaskRegistration rebuildTask; ///< Coalesced PreRender refresh.
+        Scheduling::TaskRegistration destructionTask; ///< EndFrame sweep shared by all pending branches.
     };
 }

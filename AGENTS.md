@@ -38,12 +38,15 @@ When explicitly authorised to implement:
 ## Code documentation
 
 - Keep documentation in the source beside the declaration. Update affected comments and examples as part of each code change.
-- Give every framework component a conceptual Doxygen group. Reuse `core`, `timing`, `graphics` or `ui` where appropriate. The example app belongs to `sandbox`.
+- Give every framework component a conceptual Doxygen group. Reuse `core`, `timing`, `graphics`, `scheduling`, `events` or `ui` where appropriate. The example app belongs to `sandbox`.
 - Define each group once with `@defgroup` in its primary header. Use `@ingroup` on related files, namespaces and types. Group free functions with `@addtogroup` and a balanced `@{` / `@}` block. Members follow their owning type.
-- Use `/** ... */` with a concise `@brief` for public APIs and `///` for short member descriptions. Keep the first sentence useful in clangd hover and signature help.
+- Document every function at its declaration, including private and protected helpers, overrides, constructors and destructors. Use `/** ... */` with a concise `@brief` or `///` for short descriptions. Keep the first sentence useful in clangd hover and signature help.
+- Describe member variables, including private state, with `///` or trailing `///<` comments. Clarify ownership, validity, units and what updates or invalidates cached state where relevant.
+- For complex functions, explain assumptions, execution order, side effects and lifetime boundaries. Identify who calls the function when that matters, especially for scheduled work and event dispatch.
 - Document named arguments with `@param name`, template arguments with `@tparam T`, and results with `@return` or `@retval`. Match declaration names exactly. Explain units, coordinate spaces, defaults, failure cases and ownership or lifetime rules where relevant.
 - Include small, current `@code` examples for important usage patterns. Use `@pre`, `@warning` and `@see` where a caller needs them.
 - Use ordinary `//` comments for implementation decisions such as ordering, resource cleanup and non-obvious calculations. Avoid narrating self-explanatory statements.
+- Keep `EXTRACT_PRIVATE = NO` for the generated API reference. Review private comments in source as well, since the normal Doxygen build skips private members.
 - Check group membership, parameter names and examples when reviewing changes. Keep documentation work scoped to the code involved.
 
 The objective is not simply to produce working software, but to develop software together while maintaining the user's understanding and involvement.

@@ -293,6 +293,13 @@ namespace UI
         friend class Canvas;
         friend class PointerEvent;
 
+        /**
+         * @brief Run this phase's virtual handler before its registered listeners.
+         * @param event Borrowed event prepared by Canvas for this widget and phase.
+         * @note Immediate cancellation stops listeners here. Canvas checks ordinary
+         * propagation cancellation after this widget finishes.
+         * @see pointer()
+         */
         void dispatchPointerEvent(PointerEvent& event)
         {
             auto keepGoing = [&event] { return !event.immediatePropagationStopped(); };
@@ -334,6 +341,10 @@ namespace UI
             }
         }
 
+        /**
+         * @brief Append non-empty names from the root down to this widget.
+         * @param[in,out] path Diagnostic path accumulated by debugPath().
+         */
         void appendNames(std::string& path) const
         {
             if (parent)
@@ -345,6 +356,12 @@ namespace UI
             path += name;
         }
 
+        /**
+         * @brief Adopt a fully constructed widget and invalidate the canvas lists.
+         * @tparam T Concrete widget type.
+         * @param child Non-null widget whose ownership transfers to this parent.
+         * @return Borrowed reference valid until this branch is destroyed.
+         */
         template<typename T>
         T& attach(std::unique_ptr<T> child)
         {
@@ -355,19 +372,31 @@ namespace UI
             return reference;
         }
 
-        // A subtree built inside a constructor joins the canvas when its parent attaches.
+        /**
+         * @brief Forward a draw or hit order change to the canvas root.
+         * Detached subtrees have no canvas to notify until their parent attaches.
+         */
         virtual void invalidateDrawOrder()
         {
             if (parent)
                 parent->invalidateDrawOrder();
         }
 
-        // Only a canvas root can schedule removal. Standalone trees have no sweep.
+        /**
+         * @brief Ask the owning canvas to schedule an EndFrame sweep.
+         * @return True if a sweep covers the request, false for a detached tree.
+         */
         virtual bool requestSweep()
         {
             return parent && parent->requestSweep();
         }
 
+        /**
+         * @brief Remove marked children before visiting the surviving branches.
+         * @pre Canvas has finished dispatch and cleared references to retired widgets.
+         * @warning Erasing an owner invalidates borrowed references to its entire subtree.
+         * @see destroy()
+         */
         void sweepDestroyedChildren()
         {
             // Erasing an owning pointer also destroys all children beneath it.
@@ -376,6 +405,7 @@ namespace UI
                 child->sweepDestroyedChildren();
         }
 
+        /// Position each live parent's children before laying out their descendants.
         void layoutTree()
         {
             if (pendingDestruction)
@@ -385,6 +415,11 @@ namespace UI
                 child->layoutTree();
         }
 
+        /**
+         * @brief Draw only this widget at its resolved position after layout.
+         * @param renderer Borrowed renderer for the current pass.
+         * @param origin Canvas origin in renderer coordinates.
+         */
         void drawAt(SDL_Renderer* renderer, SDL_FPoint origin) const
         {
             SDL_FRect area = canvasBounds();
@@ -393,15 +428,17 @@ namespace UI
             draw(renderer, area);
         }
 
-        Strata assignedStrata = Strata::Inherit;
-        HitTestMode mode;
-        const bool allowDirectDestruction;
-        bool pendingDestruction = false;
-        bool hovered = false;
-        bool captured = false;
+        Strata assignedStrata = Strata::Inherit; ///< Local choice before resolving inheritance.
+        HitTestMode mode; ///< Local policy before ancestor restrictions.
+        const bool allowDirectDestruction; ///< Protects required children from independent removal.
+        bool pendingDestruction = false; ///< Direct mark. Ancestor marks also retire this widget.
+        bool hovered = false; ///< Updated before enter and leave callbacks.
+        bool captured = false; ///< Mirrors this widget's ownership of canvas pointer capture.
+        /// Allocated on first pointer() access. Virtual handlers work without this collection.
         std::unique_ptr<PointerEvents> pointerListeners;
-        // The owning parent outlives its children. A root has no parent.
+        /// Borrowed owning parent, null for a standalone widget or canvas root.
         Widget* parent = nullptr;
+        /// Exclusively owned children in sibling order. Moving a pointer preserves its widget's address.
         std::vector<std::unique_ptr<Widget>> children;
     };
 

@@ -41,7 +41,10 @@ namespace Scheduling
 
     /** @} */
 
-    /// Scheduler-owned records and FIFO queues of non-owning task IDs.
+    /**
+     * @brief Scheduler-owned records and FIFO queues of non-owning task IDs.
+     * @ingroup scheduling
+     */
     namespace Internal
     {
         /// A fresh ID prevents a stale request from targeting a replacement task.
@@ -134,8 +137,13 @@ namespace Scheduling
         }
 
     private:
+        /// Registry key held until reset or transfer. Zero means no registration.
         Internal::TaskID id = 0;
 
+        /**
+         * @brief Take responsibility for cancelling a newly registered task.
+         * @param id Live registry key assigned by registerTask().
+         */
         explicit TaskRegistration(Internal::TaskID id) : id(id) {}
 
         template<typename T>
@@ -172,6 +180,8 @@ namespace Scheduling
 
     /**
      * @brief Run live tasks in request order, once per queued ID.
+     * Requests made during this phase wait for its next execution. A registration
+     * cancelled before its turn leaves a stale ID that dispatch safely skips.
      * @param phase Frame boundary reached by the host.
      * @pre Only the main loop dispatches phases. Callbacks can request or cancel work.
      */
@@ -196,5 +206,4 @@ namespace Scheduling
         }
     }
 
-    /** @} */
 }

@@ -320,6 +320,10 @@ public:
     }
 
 private:
+    /**
+     * @brief Create a numbered window in the sandbox cascade on button activation.
+     * The canvas owns the new window. Failed setup schedules removal at EndFrame.
+     */
     void spawnWindow(UI::Button&)
     {
         // Repeat the cascade so each new close button stays inside the sandbox.
@@ -336,6 +340,10 @@ private:
             window.destroy();
     }
 
+    /**
+     * @brief Log descendant presses during both capture and bubbling.
+     * @param widget Ancestor whose listeners are retained in pointerConnections.
+     */
     void traceAncestor(UI::Widget& widget)
     {
         auto trace = [](UI::PointerEvent& event) {
@@ -349,7 +357,7 @@ private:
         pointerConnections.push_back(widget.pointer().bubble.connect(trace));
     }
 
-    // Run once at startup. Local connections expire when this demo returns.
+    /// Demonstrate registration order, scope exit and cancellation during startup.
     void demoSignals()
     {
         Events::Signal<int> healthChanged;
@@ -375,31 +383,37 @@ private:
         healthChanged.emit(25);
     }
 
+    /**
+     * @brief Log a value from the startup signal demonstration.
+     * @param health Sample health value sent to the connected listeners.
+     */
     void showHealth(int health)
     {
         SDL_Log("Signal: health changed to %d", health);
     }
 
+    /// Print the most recent frame interval, FPS sample and runtime during PostUpdate.
     void logTiming()
     {
         SDL_Log("PostUpdate | Delta: %.2f ms | FPS: %.2f | Runtime: %.2f s",
                 EngineTime::deltaTime() * 1000.0, EngineTime::fps(), EngineTime::runtime());
     }
 
+    /// Report a scheduler regression if a cancelled startup task executes.
     void unexpectedCallback()
     {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cancelled task ran unexpectedly");
     }
 
-    Scheduling::TaskRegistration timingTask;
-    static constexpr const char* title = "Toaster Sandbox";
-    TTF_Font* font = nullptr;
-    std::unique_ptr<UI::Canvas> canvas;
-    unsigned windowCount = 0;
-    std::vector<Events::Connection> pointerConnections;
-    UI::Window* sandboxWindow = nullptr; // Borrowed from the canvas.
-    UI::Button* testButton = nullptr; // Borrowed for the sandbox's D shortcut.
-    SDL_FRect rectangle = {350, 250, 100, 100};
-    bool dragging = false;
-    SDL_FPoint grabOffset = {};
+    Scheduling::TaskRegistration timingTask; ///< Retains the PostUpdate logger until shutdown.
+    static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
+    TTF_Font* font = nullptr; ///< App-owned font closed after the canvas releases all labels.
+    std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.
+    unsigned windowCount = 0; ///< Running spawn number, including windows already closed.
+    std::vector<Events::Connection> pointerConnections; ///< Persistent sandbox listeners cleared before canvas teardown.
+    UI::Window* sandboxWindow = nullptr; ///< Borrowed persistent window for the stacking shortcuts.
+    UI::Button* testButton = nullptr; ///< Borrowed spawn button toggled by the D shortcut.
+    SDL_FRect rectangle = {350, 250, 100, 100}; ///< Orange square in renderer coordinates outside the widget tree.
+    bool dragging = false; ///< True during a left-button drag of the orange square.
+    SDL_FPoint grabOffset = {}; ///< Pointer displacement from the square's top-left corner at press time.
 };
