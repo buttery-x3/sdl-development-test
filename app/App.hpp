@@ -14,6 +14,7 @@
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Container.hpp"
 #include "../framework/UI/Window.hpp"
+#include "TestWindow.hpp"
 #include <memory>
 #include <string>
 #include <vector>
@@ -68,6 +69,7 @@ public:
         auto& sampleWindow = canvas->create<UI::Window>({
             .name = "ToasterSandbox",
             .bounds = {24, 24, 260, 236},
+            .allowDirectDestruction = false,
             .title = title,
             .engine = Graphics::textEngine(),
             .font = font
@@ -84,6 +86,7 @@ public:
         auto& column = content.createChild<UI::Container>({
             .name = "Column",
             .bounds = {0, 0, content.bounds.w, content.bounds.h},
+            .allowDirectDestruction = false,
             .direction = UI::Direction::Vertical,
             .padding = 16,
             .spacing = 8
@@ -103,9 +106,10 @@ public:
         }
 
         auto& button = column.createChild<UI::Button>({
-            .name = "TestButton",
+            .name = "SpawnButton",
             .bounds = {0, 0, 228, 28},
-            .text = "Click me",
+            .allowDirectDestruction = false,
+            .text = "Spawn Window",
             .engine = Graphics::textEngine(),
             .font = font,
             .style = {
@@ -120,13 +124,13 @@ public:
             return false;
         }
         testButton = &button;
-        pointerConnections.push_back(button.clicked.connect(this, &App::onButtonClicked));
+        pointerConnections.push_back(button.clicked.connect(this, &App::spawnWindow));
 
         traceAncestor(sampleWindow);
         traceAncestor(content);
         traceAncestor(column);
         pointerConnections.push_back(button.pointer().down.connect([](UI::PointerEvent& event) {
-            SDL_Log("Target  TestButton listener A");
+            SDL_Log("Target  SpawnButton listener A");
             if (event.button == SDL_BUTTON_RIGHT)
             {
                 SDL_Log("        stopPropagation");
@@ -139,9 +143,9 @@ public:
             }
         }));
         pointerConnections.push_back(button.pointer().down.connect([](UI::PointerEvent&) {
-            SDL_Log("Target  TestButton listener B");
+            SDL_Log("Target  SpawnButton listener B");
         }));
-        SDL_Log("TestButton: left = click, D = toggle enabled, right = stop propagation, middle = stop immediately");
+        SDL_Log("SpawnButton: left = spawn, D = toggle enabled, right = stop propagation, middle = stop immediately");
 
         auto& row = column.createChild<UI::Container>({
             .name = "Row",
@@ -170,7 +174,7 @@ public:
 
         auto& layersWindow = canvas->create<UI::Window>({
             .name = "LayerTest",
-            .bounds = {204, 92, 340, 150},
+            .bounds = {236, 92, 340, 150},
             .title = "Layer test",
             .engine = Graphics::textEngine(),
             .font = font
@@ -233,7 +237,7 @@ public:
             else if (event.key.key == SDLK_D)
             {
                 testButton->setEnabled(!testButton->isEnabled());
-                SDL_Log("TestButton: %s", testButton->isEnabled() ? "enabled" : "disabled");
+                SDL_Log("SpawnButton: %s", testButton->isEnabled() ? "enabled" : "disabled");
             }
         }
         else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
@@ -316,9 +320,20 @@ public:
     }
 
 private:
-    void onButtonClicked(UI::Button& button)
+    void spawnWindow(UI::Button&)
     {
-        SDL_Log("Clicked: %s", button.name.c_str());
+        // Repeat the cascade so each new close button stays inside the sandbox.
+        const float offset = 28.0f * (windowCount % 5);
+        const auto titleText = "Test Window " + std::to_string(++windowCount);
+        auto& window = canvas->create<TestWindow>({
+            .name = titleText,
+            .bounds = {268 + offset, 360 + offset, 240, 110},
+            .title = titleText.c_str(),
+            .engine = Graphics::textEngine(),
+            .font = font
+        });
+        if (!window.ready())
+            window.destroy();
     }
 
     void traceAncestor(UI::Widget& widget)
@@ -380,6 +395,7 @@ private:
     static constexpr const char* title = "Toaster Sandbox";
     TTF_Font* font = nullptr;
     std::unique_ptr<UI::Canvas> canvas;
+    unsigned windowCount = 0;
     std::vector<Events::Connection> pointerConnections;
     UI::Window* sandboxWindow = nullptr; // Borrowed from the canvas.
     UI::Button* testButton = nullptr; // Borrowed for the sandbox's D shortcut.

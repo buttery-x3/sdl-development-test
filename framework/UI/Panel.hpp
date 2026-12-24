@@ -23,6 +23,8 @@ namespace UI
             std::string_view name = {};
             /// Local position and dimensions in renderer units.
             SDL_FRect bounds;
+            /// Allow destroy() on this widget. Parent destruction always removes it.
+            bool allowDirectDestruction = true;
             /// RGBA fill. Alpha affects the panel background alone.
             SDL_Color background = {40, 50, 65, 255};
         };
@@ -32,7 +34,8 @@ namespace UI
          * @param options Initial panel settings.
          */
         explicit Panel(Options options)
-            : Widget(options.bounds, options.name), background(options.background) {}
+            : Widget(options.bounds, options.name, HitTestMode::Enabled, options.allowDirectDestruction),
+              background(options.background) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
         SDL_Color background;

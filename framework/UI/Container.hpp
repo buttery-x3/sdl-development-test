@@ -29,6 +29,8 @@ namespace UI
             std::string_view name = {};
             /// Local rectangle. Children keep their own sizes and may extend beyond it.
             SDL_FRect bounds;
+            /// Allow destroy() on this widget. Parent destruction always removes it.
+            bool allowDirectDestruction = true;
             /// Stack vertically by default.
             Direction direction = Direction::Vertical;
             /// Starting inset on both axes in renderer units.
@@ -42,7 +44,8 @@ namespace UI
          * @param options Initial geometry, direction and gaps.
          */
         explicit Container(Options options)
-            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly), direction(options.direction),
+            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly, options.allowDirectDestruction),
+              direction(options.direction),
               padding(options.padding), spacing(options.spacing) {}
 
         /// Axis along which children advance.
@@ -61,6 +64,8 @@ namespace UI
 
             for (const auto& child : childWidgets())
             {
+                if (child->isPendingDestruction())
+                    continue;
                 child->bounds.x = x;
                 child->bounds.y = y;
 

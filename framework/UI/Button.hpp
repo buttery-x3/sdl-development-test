@@ -43,6 +43,8 @@ namespace UI
         {
             std::string_view name = {}; ///< Optional diagnostic name.
             SDL_FRect bounds;           ///< Rectangle relative to the parent.
+            /// Allow destroy() on this widget. Parent destruction always removes it.
+            bool allowDirectDestruction = true;
             const char* text;           ///< UTF-8 caption copied during construction.
             TTF_TextEngine* engine;     ///< Borrowed engine that must outlive the button.
             TTF_Font* font;             ///< Borrowed font that must outlive the button.
@@ -56,10 +58,12 @@ namespace UI
          * @see valid()
          */
         explicit Button(Options options)
-            : Panel({.name = options.name, .bounds = options.bounds}),
+            : Panel({.name = options.name, .bounds = options.bounds,
+                     .allowDirectDestruction = options.allowDirectDestruction}),
               style(options.style), enabled(options.enabled),
               label(createChild<Label>({
-                  .name = "Caption", .bounds = {}, .engine = options.engine,
+                  .name = "Caption", .bounds = {}, .allowDirectDestruction = false,
+                  .engine = options.engine,
                   .font = options.font, .text = options.text
               }))
         {

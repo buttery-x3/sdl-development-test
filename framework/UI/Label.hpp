@@ -25,6 +25,8 @@ namespace UI
             std::string_view name = {};
             /// Local origin and layout size. Text draws at its natural size without clipping.
             SDL_FRect bounds;
+            /// Allow destroy() on this widget. Parent destruction always removes it.
+            bool allowDirectDestruction = true;
             /// Text engine for the target renderer. Must outlive the label.
             TTF_TextEngine* engine;
             /// Loaded font that must outlive the label.
@@ -39,7 +41,7 @@ namespace UI
          * @see valid()
          */
         explicit Label(Options options)
-            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly),
+            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly, options.allowDirectDestruction),
               text(TTF_CreateText(options.engine, options.font, options.text, 0), TTF_DestroyText) {}
 
         /**

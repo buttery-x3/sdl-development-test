@@ -29,6 +29,8 @@ namespace UI
             std::string_view name = {};
             /// Outer rectangle in renderer units, including the 42-unit title bar.
             SDL_FRect bounds;
+            /// Allow destroy() on this widget. Parent destruction always removes it.
+            bool allowDirectDestruction = true;
             /// Null-terminated UTF-8 title copied into the title label.
             const char* title;
             /// Borrowed text engine that must outlive the window.
@@ -44,15 +46,18 @@ namespace UI
          * @see valid()
          */
         explicit Window(Options options)
-            : Panel({.name = options.name, .bounds = options.bounds}),
+            : Panel({.name = options.name, .bounds = options.bounds,
+                     .allowDirectDestruction = options.allowDirectDestruction}),
               titleBar(createChild<Panel>({
                   .name = "TitleBar",
                   .bounds = {0, 0, bounds.w, titleHeight},
+                  .allowDirectDestruction = false,
                   .background = {39, 66, 106, 255}
               })),
               titleLabel(titleBar.createChild<Label>({
                   .name = "Title",
                   .bounds = {16, 8, bounds.w - 32, titleHeight - 16},
+                  .allowDirectDestruction = false,
                   .engine = options.engine,
                   .font = options.font,
                   .text = options.title
@@ -60,6 +65,7 @@ namespace UI
               contentPanel(createChild<Panel>({
                   .name = "Content",
                   .bounds = {0, titleHeight, bounds.w, bounds.h - titleHeight},
+                  .allowDirectDestruction = false,
                   .background = {0, 0, 0, 0}
               })) {}
 

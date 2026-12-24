@@ -30,12 +30,15 @@ namespace UI
     class Canvas
     {
     public:
-        /// Register one coalesced rebuild for both drawing and hit testing.
+        /// Register coalesced tasks for draw order and end-of-frame destruction.
         Canvas()
             : root(*this),
               rebuildTask(Scheduling::registerTask(
                   {"Canvas draw order", Scheduling::Phase::PreRender},
-                  this, &Canvas::ensureDrawOrder)) {}
+                  this, &Canvas::ensureDrawOrder)),
+              destructionTask(Scheduling::registerTask(
+                  {"Canvas destruction", Scheduling::Phase::EndFrame},
+                  this, &Canvas::processDestruction)) {}
 
         // The root and scheduler both refer to this canvas by address.
         Canvas(const Canvas&) = delete;
@@ -48,7 +51,7 @@ namespace UI
          * @brief Add a top-level widget to this canvas in drawing order.
          * @tparam T Widget subclass with an Options type.
          * @param options Initial settings with bounds relative to the canvas origin.
-         * @return A borrowed reference valid for the lifetime of the canvas.
+         * @return A borrowed reference valid until the widget is swept or the canvas is destroyed.
          */
         template<typename T>
         T& create(typename T::Options options)
@@ -184,7 +187,7 @@ namespace UI
                 // Disabling a branch mid-drag must not strand a pressed widget.
                 for (auto* w = capture.owner; w != &root; w = w->parent)
                 {
-                    if (w->mode == HitTestMode::Disabled ||
+                    if (w->pendingDestruction || w->mode == HitTestMode::Disabled ||
                         (w == capture.owner && w->mode != HitTestMode::Enabled))
                     {
                         cancelCapture();
@@ -213,9 +216,12 @@ namespace UI
                 w->hovered = false;
                 notifyDirect(PointerEventType::Leave, w);
             }
+            // Leave or cancel callbacks may have retired the proposed target.
             hoveredTarget = hit;
             for (auto* w : std::views::reverse(entering))
             {
+                if (w->isPendingDestruction())
+                    break;
                 w->hovered = true;
                 notifyDirect(PointerEventType::Enter, w);
             }
@@ -249,7 +255,8 @@ namespace UI
 
         Widget* route(PointerEventType type, Widget* target, Uint8 button = 0, Uint8 clicks = 0)
         {
-            if (!target)
+            // Check once so an active route still finishes after a destroy() request.
+            if (!target || target->isPendingDestruction())
                 return nullptr;
 
             std::vector<Widget*> ancestors;
@@ -289,8 +296,31 @@ namespace UI
         private:
             void draw(SDL_Renderer*, const SDL_FRect&) const override {}
             void invalidateDrawOrder() override { owner.invalidateDrawOrder(); }
+            bool requestSweep() override
+            {
+                owner.destructionTask.request();
+                return true; // An already queued task covers this request too.
+            }
             Canvas& owner;
         };
+
+        void processDestruction()
+        {
+            // Cleanup callbacks can retire another branch. Resolve both borrowed
+            // pointers before releasing any ownership, even without a render pass.
+            while (true)
+            {
+                if (capture.owner && capture.owner->isPendingDestruction())
+                    cancelCapture();
+                else if (hoveredTarget && hoveredTarget->isPendingDestruction())
+                    changeHover(nullptr);
+                else
+                    break;
+            }
+
+            ensureDrawOrder();
+            root.sweepDestroyedChildren();
+        }
 
         bool reorder(Widget& widget, bool toFront)
         {
@@ -333,6 +363,8 @@ namespace UI
         {
             for (const auto& child : parent.children)
             {
+                if (child->pendingDestruction)
+                    continue;
                 const Strata layer = child->strata() == Strata::Inherit ? inherited : child->strata();
                 const auto index = static_cast<std::size_t>(layer);
                 layers[index].push_back(child.get());
@@ -356,5 +388,6 @@ namespace UI
         std::array<std::vector<Widget*>, layerCount> hitLayers;
         bool dirty = false;
         Scheduling::TaskRegistration rebuildTask;
+        Scheduling::TaskRegistration destructionTask;
     };
 }

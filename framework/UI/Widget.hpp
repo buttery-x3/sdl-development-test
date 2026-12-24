@@ -54,6 +54,26 @@ namespace UI
         /// Destroy the widget and its owned descendants.
         virtual ~Widget() = default;
 
+        /**
+         * @brief Retire this canvas branch now and release it at EndFrame.
+         * @return True for a new request. Protected, detached and pending widgets return false.
+         * @warning Current dispatch can finish. Discard borrowed pointers before the sweep.
+         */
+        bool destroy()
+        {
+            if (!allowDirectDestruction || isPendingDestruction() || !requestSweep())
+                return false;
+            pendingDestruction = true;
+            invalidateDrawOrder();
+            return true;
+        }
+
+        /// @return True if this widget or an owning ancestor is awaiting destruction.
+        bool isPendingDestruction() const
+        {
+            return pendingDestruction || (parent && parent->isPendingDestruction());
+        }
+
         /// Position relative to the parent and size in canvas units.
         SDL_FRect bounds;
 
@@ -136,7 +156,7 @@ namespace UI
          * @tparam T Widget subclass constructible from its nested Options type.
          * @param options Initial configuration passed to the child.
          * @return A borrowed reference to the child owned by this widget.
-         * @warning Destroying an owning ancestor invalidates the reference.
+         * @warning Destruction of the child or an owning ancestor invalidates the reference.
          *
          * @code
          * UI::Panel parent({.bounds = {20, 20, 200, 100}});
@@ -174,6 +194,8 @@ namespace UI
          */
         void render(SDL_Renderer* renderer, SDL_FPoint origin = {})
         {
+            if (isPendingDestruction())
+                return;
             layoutChildren();
             drawAt(renderer, origin);
             for (const auto& child : children)
@@ -234,10 +256,11 @@ namespace UI
          * @param bounds Initial position and dimensions in renderer units.
          * @param name Optional diagnostic name copied at construction.
          * @param mode Initial pointer targeting mode.
+         * @param allowDirectDestruction False protects children required by their owner.
          */
         explicit Widget(SDL_FRect bounds, std::string_view name = {},
-                        HitTestMode mode = HitTestMode::Enabled)
-            : bounds(bounds), name(name), mode(mode) {}
+                        HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true)
+            : bounds(bounds), name(name), mode(mode), allowDirectDestruction(allowDirectDestruction) {}
 
         /**
          * @brief Override to provide a custom hit shape.
@@ -339,8 +362,24 @@ namespace UI
                 parent->invalidateDrawOrder();
         }
 
+        // Only a canvas root can schedule removal. Standalone trees have no sweep.
+        virtual bool requestSweep()
+        {
+            return parent && parent->requestSweep();
+        }
+
+        void sweepDestroyedChildren()
+        {
+            // Erasing an owning pointer also destroys all children beneath it.
+            std::erase_if(children, [](const auto& child) { return child->pendingDestruction; });
+            for (auto& child : children)
+                child->sweepDestroyedChildren();
+        }
+
         void layoutTree()
         {
+            if (pendingDestruction)
+                return;
             layoutChildren();
             for (const auto& child : children)
                 child->layoutTree();
@@ -356,6 +395,8 @@ namespace UI
 
         Strata assignedStrata = Strata::Inherit;
         HitTestMode mode;
+        const bool allowDirectDestruction;
+        bool pendingDestruction = false;
         bool hovered = false;
         bool captured = false;
         std::unique_ptr<PointerEvents> pointerListeners;
