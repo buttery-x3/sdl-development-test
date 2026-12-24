@@ -7,6 +7,7 @@
 
 #include "../framework/Application.hpp"
 #include "../framework/EngineTime.hpp"
+#include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
 #include "../framework/Scheduling/Scheduler.hpp"
 #include "../framework/UI/Canvas.hpp"
@@ -63,6 +64,7 @@ public:
         canvas = std::make_unique<UI::Canvas>();
         canvas->origin = {0, 0};
         auto& sampleWindow = canvas->create<UI::Window>({
+            .name = "ToasterSandbox",
             .bounds = {24, 24, 260, 236},
             .title = title,
             .engine = Graphics::textEngine(),
@@ -78,6 +80,7 @@ public:
         auto& content = sampleWindow.content();
         // The content panel already accounts for the title bar. Padding belongs to the column.
         auto& column = content.createChild<UI::Container>({
+            .name = "Column",
             .bounds = {0, 0, content.bounds.w, content.bounds.h},
             .direction = UI::Direction::Vertical,
             .padding = 16,
@@ -85,6 +88,7 @@ public:
         });
 
         auto& sampleLabel = column.createChild<UI::Label>({
+            .name = "Digits",
             .bounds = {0, 0, 228, 26},
             .engine = Graphics::textEngine(),
             .font = font,
@@ -97,11 +101,13 @@ public:
         }
 
         column.createChild<UI::Panel>({
+            .name = "BluePanel",
             .bounds = {0, 0, 228, 28},
             .background = {106, 193, 255, 255}
         });
 
         auto& row = column.createChild<UI::Container>({
+            .name = "Row",
             .bounds = {0, 0, 228, 56},
             .direction = UI::Direction::Horizontal,
             .spacing = 12
@@ -111,6 +117,7 @@ public:
         for (int i = 0; i < 3; ++i)
         {
             row.createChild<UI::Panel>({
+                .name = "Turquoise" + std::to_string(i + 1),
                 .bounds = {0, 0, 68, 56},
                 .background = {84, 209, 195, 255}
             });
@@ -118,12 +125,14 @@ public:
 
         // This strip keeps its layout slot but draws above both Medium windows.
         auto& strip = column.createChild<UI::Panel>({
+            .name = "GoldStrip",
             .bounds = {0, 0, 228, 28},
             .background = {255, 196, 78, 255}
         });
         strip.setStrata(UI::Strata::High);
 
         auto& layersWindow = canvas->create<UI::Window>({
+            .name = "LayerTest",
             .bounds = {204, 92, 340, 150},
             .title = "Layer test",
             .engine = Graphics::textEngine(),
@@ -132,12 +141,15 @@ public:
 
         // Even though the shadow belongs to the second window, it draws behind both.
         auto& shadow = layersWindow.createChild<UI::Panel>({
+            .name = "Shadow",
             .bounds = {8, 8, layersWindow.bounds.w, layersWindow.bounds.h},
             .background = {0, 0, 0, 150}
         });
         shadow.setStrata(UI::Strata::Low);
+        shadow.setHitTestMode(UI::HitTestMode::Disabled);
 
         auto& instructions = layersWindow.content().createChild<UI::Label>({
+            .name = "Instructions",
             .bounds = {96, 16, 228, 76},
             .engine = Graphics::textEngine(),
             .font = font,
@@ -165,11 +177,12 @@ public:
             temporary.request();
         }
         SDL_Log("Scheduler: temporary registration released before PostUpdate");
+        demoSignals();
         return true;
     }
 
     /**
-     * @brief Switch window order with 1 and 2 or drag the orange square.
+     * @brief Log left-click targets, switch window order with 1 and 2 or drag the orange square.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
@@ -184,6 +197,11 @@ public:
         else if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN && event.button.button == SDL_BUTTON_LEFT)
         {
             const SDL_FPoint mouse = {event.button.x, event.button.y};
+            if (auto* target = canvas->hitTest(mouse))
+                SDL_Log("Hit: %s", target->debugPath().c_str());
+            else
+                SDL_Log("Hit: None");
+
             if (SDL_PointInRectFloat(&mouse, &rectangle))
             {
                 dragging = true;
@@ -234,6 +252,37 @@ public:
     }
 
 private:
+    // Run once at startup. Local connections expire when this demo returns.
+    void demoSignals()
+    {
+        Events::Signal<int> healthChanged;
+        auto display = healthChanged.connect(this, &App::showHealth);
+        {
+            auto preview = healthChanged.connect([](int health) {
+                SDL_Log("Signal: preview shows %d", health);
+            });
+            healthChanged.emit(75);
+        }
+
+        SDL_Log("Signal: preview left scope");
+        healthChanged.emit(50);
+
+        Events::Connection pending;
+        auto cancel = healthChanged.connect([&pending](int) {
+            SDL_Log("Signal: cancelling the next listener before its turn");
+            pending.disconnect();
+        });
+        pending = healthChanged.connect([](int) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cancelled listener ran unexpectedly");
+        });
+        healthChanged.emit(25);
+    }
+
+    void showHealth(int health)
+    {
+        SDL_Log("Signal: health changed to %d", health);
+    }
+
     void logTiming()
     {
         SDL_Log("PostUpdate | Delta: %.2f ms | FPS: %.2f | Runtime: %.2f s",

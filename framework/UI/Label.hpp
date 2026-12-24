@@ -21,6 +21,8 @@ namespace UI
         /// Text and rendering resources required to construct a label.
         struct Options
         {
+            /// Optional diagnostic name copied into the widget.
+            std::string_view name = {};
             /// Local origin and layout size. Text draws at its natural size without clipping.
             SDL_FRect bounds;
             /// Text engine for the target renderer. Must outlive the label.
@@ -37,7 +39,7 @@ namespace UI
          * @see valid()
          */
         explicit Label(Options options)
-            : Widget(options.bounds),
+            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly),
               text(TTF_CreateText(options.engine, options.font, options.text, 0), TTF_DestroyText) {}
 
         /**

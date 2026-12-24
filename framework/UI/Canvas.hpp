@@ -9,6 +9,7 @@
 #include "../Scheduling/Scheduler.hpp"
 #include <algorithm>
 #include <array>
+#include <ranges>
 
 namespace UI
 {
@@ -29,7 +30,7 @@ namespace UI
     class Canvas
     {
     public:
-        /// Register one coalesced draw-order rebuild for this canvas.
+        /// Register one coalesced rebuild for both drawing and hit testing.
         Canvas()
             : root(*this),
               rebuildTask(Scheduling::registerTask(
@@ -74,6 +75,29 @@ namespace UI
         bool sendToBack(Widget& widget)
         {
             return reorder(widget, false);
+        }
+
+        /**
+         * @brief Find the frontmost eligible widget without dispatching events.
+         * @param position Point in renderer coordinates, including the canvas origin.
+         * @return Borrowed target or nullptr on a miss. Valid until the widget is destroyed.
+         * @code
+         * if (auto* target = canvas.hitTest({50, 60}))
+         *     SDL_Log("Hit: %s", target->debugPath().c_str());
+         * @endcode
+         */
+        Widget* hitTest(SDL_FPoint position)
+        {
+            // Input can arrive before the first render or after public bounds change.
+            root.layoutTree();
+            ensureDrawOrder();
+            position.x -= origin.x;
+            position.y -= origin.y;
+            for (const auto& layer : std::views::reverse(hitLayers))
+                for (Widget* widget : std::views::reverse(layer))
+                    if (widget->containsPoint(position))
+                        return widget;
+            return nullptr;
         }
 
         /**
@@ -134,17 +158,25 @@ namespace UI
 
             for (auto& layer : layers)
                 layer.clear();
-            collectChildren(root, Strata::Medium);
+            for (auto& layer : hitLayers)
+                layer.clear();
+            collectChildren(root, Strata::Medium, true);
             dirty = false;
         }
 
-        void collectChildren(const Widget& parent, Strata inherited)
+        void collectChildren(const Widget& parent, Strata inherited, bool allowHits)
         {
             for (const auto& child : parent.children)
             {
                 const Strata layer = child->strata() == Strata::Inherit ? inherited : child->strata();
-                layers[static_cast<std::size_t>(layer)].push_back(child.get());
-                collectChildren(*child, layer);
+                const auto index = static_cast<std::size_t>(layer);
+                layers[index].push_back(child.get());
+
+                const auto mode = child->hitTestMode();
+                if (allowHits && mode == HitTestMode::Enabled)
+                    hitLayers[index].push_back(child.get());
+                // Disabled branches still draw, including children on other layers.
+                collectChildren(*child, layer, allowHits && mode != HitTestMode::Disabled);
             }
         }
 
@@ -152,6 +184,7 @@ namespace UI
         static constexpr auto layerCount = static_cast<std::size_t>(Strata::Inherit);
         Root root;
         std::array<std::vector<Widget*>, layerCount> layers;
+        std::array<std::vector<Widget*>, layerCount> hitLayers;
         bool dirty = false;
         Scheduling::TaskRegistration rebuildTask;
     };

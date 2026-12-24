@@ -1,0 +1,123 @@
+/**
+ * @file
+ * @brief Ordered, synchronous notifications for application and framework code.
+ * @ingroup events
+ */
+#pragma once
+
+#include "Connection.hpp"
+#include <functional>
+#include <map>
+#include <source_location>
+
+namespace Events
+{
+    /**
+     * @brief Notify registered listeners immediately in registration order.
+     * @ingroup events
+     * @tparam Args Listener parameters. Use references to share an event across listeners.
+     *
+     * Use a signal to let other objects react to an action. Override a virtual
+     * function when implementing the object's own behaviour. Use one thread only.
+     * @code
+     * Events::Signal<int> healthChanged;
+     * auto connection = healthChanged.connect(this, &Player::showHealth);
+     * healthChanged.emit(75);
+     * @endcode
+     */
+    template<typename... Args>
+    class Signal
+    {
+    public:
+        /// Allocate listener storage only on the first successful connection.
+        Signal() = default;
+        Signal(const Signal&) = delete;
+        Signal& operator=(const Signal&) = delete;
+
+        /**
+         * @brief Register a lambda or free function. Keep the returned connection.
+         * @param callback Copyable callable. Borrowed captures must outlive their use.
+         * @param from Registration site recorded automatically for the debugger.
+         * @return A move-only connection, disconnected for an empty callback.
+         */
+        [[nodiscard]] Connection connect(std::function<void(Args...)> callback,
+                                         std::source_location from = std::source_location::current())
+        {
+            if (!callback)
+                return {};
+            if (!registry)
+                registry = std::make_shared<Registry>();
+
+            const auto id = registry->nextID++;
+            registry->listeners.emplace(id, std::make_shared<Listener>(
+                Listener{std::move(callback), from}));
+            return Connection(registry, id);
+        }
+
+        /**
+         * @brief Register a member function. Store the connection on the listener.
+         * @tparam T Class implementing the callback.
+         * @param owner Borrowed target. Keep its address stable until disconnected.
+         * @param method Member function matching the signal parameters.
+         * @param from Registration site recorded automatically for the debugger.
+         * @return A move-only connection, disconnected for a null owner or method.
+         */
+        template<typename T>
+        [[nodiscard]] Connection connect(T* owner, void (T::*method)(Args...),
+                                         std::source_location from = std::source_location::current())
+        {
+            if (!owner || !method)
+                return {};
+            return connect([owner, method](Args... args) {
+                (owner->*method)(std::forward<Args>(args)...);
+            }, from);
+        }
+
+        /**
+         * @brief Call listeners synchronously, skipping any disconnected before their turn.
+         * @param args Values copied to each listener or references shared by all.
+         *
+         * New registrations wait for the next emit(), including a nested emit().
+         * Destroying the signal stops remaining calls. The active callback can finish.
+         */
+        void emit(Args... args) const
+        {
+            if (!registry)
+                return;
+
+            // A callback may destroy the signal. Avoid accessing this after dispatch starts.
+            std::weak_ptr<Registry> source = registry;
+            const auto limit = registry->nextID;
+            std::uint64_t last = 0;
+            while (auto live = source.lock())
+            {
+                // Look up the next live ID afresh. Callbacks can erase any registration.
+                auto it = live->listeners.upper_bound(last);
+                if (it == live->listeners.end() || it->first >= limit)
+                    break;
+                last = it->first;
+                auto listener = it->second;
+                live.reset();
+                // Keep only this listener alive if it disconnects itself mid-call.
+                listener->callback(args...);
+            }
+        }
+
+    private:
+        struct Listener
+        {
+            std::function<void(Args...)> callback;
+            std::source_location registeredFrom; ///< Inspect at dispatch to find the connect() call.
+        };
+
+        struct Registry : Internal::Registry
+        {
+            std::uint64_t nextID = 1;
+            std::map<std::uint64_t, std::shared_ptr<Listener>> listeners;
+
+            void remove(std::uint64_t id) override { listeners.erase(id); }
+        };
+
+        std::shared_ptr<Registry> registry;
+    };
+}

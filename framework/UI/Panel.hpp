@@ -19,6 +19,8 @@ namespace UI
         /// Initial geometry and fill for a panel.
         struct Options
         {
+            /// Optional diagnostic name copied into the widget.
+            std::string_view name = {};
             /// Local position and dimensions in renderer units.
             SDL_FRect bounds;
             /// RGBA fill. Alpha affects the panel background alone.
@@ -30,7 +32,7 @@ namespace UI
          * @param options Initial panel settings.
          */
         explicit Panel(Options options)
-            : Widget(options.bounds), background(options.background) {}
+            : Widget(options.bounds, options.name), background(options.background) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
         SDL_Color background;

@@ -25,6 +25,8 @@ namespace UI
         /// Settings used to build the title and content panels at construction.
         struct Options
         {
+            /// Optional diagnostic name copied into the widget.
+            std::string_view name = {};
             /// Outer rectangle in renderer units, including the 42-unit title bar.
             SDL_FRect bounds;
             /// Null-terminated UTF-8 title copied into the title label.
@@ -42,18 +44,21 @@ namespace UI
          * @see valid()
          */
         explicit Window(Options options)
-            : Panel({.bounds = options.bounds}),
+            : Panel({.name = options.name, .bounds = options.bounds}),
               titleBar(createChild<Panel>({
+                  .name = "TitleBar",
                   .bounds = {0, 0, bounds.w, titleHeight},
                   .background = {39, 66, 106, 255}
               })),
               titleLabel(titleBar.createChild<Label>({
+                  .name = "Title",
                   .bounds = {16, 8, bounds.w - 32, titleHeight - 16},
                   .engine = options.engine,
                   .font = options.font,
                   .text = options.title
               })),
               contentPanel(createChild<Panel>({
+                  .name = "Content",
                   .bounds = {0, titleHeight, bounds.w, bounds.h - titleHeight},
                   .background = {0, 0, 0, 0}
               })) {}

@@ -25,6 +25,8 @@ namespace UI
         /// Initial settings for a single row or column.
         struct Options
         {
+            /// Optional diagnostic name copied into the widget.
+            std::string_view name = {};
             /// Local rectangle. Children keep their own sizes and may extend beyond it.
             SDL_FRect bounds;
             /// Stack vertically by default.
@@ -36,11 +38,11 @@ namespace UI
         };
 
         /**
-         * @brief Create a layout that positions children during render().
+         * @brief Position children before drawing or hit testing. Only children receive hits by default.
          * @param options Initial geometry, direction and gaps.
          */
         explicit Container(Options options)
-            : Widget(options.bounds), direction(options.direction),
+            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly), direction(options.direction),
               padding(options.padding), spacing(options.spacing) {}
 
         /// Axis along which children advance.

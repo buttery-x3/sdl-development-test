@@ -7,6 +7,8 @@
 
 #include <SDL3/SDL.h>
 #include <memory>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -28,6 +30,17 @@ namespace UI
     enum class Strata { Background, Low, Medium, High, Tooltip, Inherit };
 
     /**
+     * @brief Controls pointer targeting independently of drawing and opacity.
+     * @ingroup ui
+     */
+    enum class HitTestMode
+    {
+        Enabled,      ///< Test this widget and allow its descendants.
+        ChildrenOnly, ///< Skip this widget but allow its descendants.
+        Disabled      ///< Skip this entire branch, even across strata.
+    };
+
+    /**
      * @brief Base for UI elements that own and render a tree of children.
      * @ingroup ui
      */
@@ -42,6 +55,37 @@ namespace UI
 
         /// Position relative to the parent and size in canvas units.
         SDL_FRect bounds;
+
+        /// Optional diagnostic name. Names need not be unique.
+        std::string name;
+
+        /**
+         * @brief Describe a target using its named ancestors in tree order.
+         * @return A path ending in the widget name or "(unnamed)".
+         */
+        std::string debugPath() const
+        {
+            std::string path;
+            appendNames(path);
+            if (name.empty())
+                path += path.empty() ? "(unnamed)" : " > (unnamed)";
+            return path;
+        }
+
+        /// @return Local targeting mode before ancestor restrictions.
+        HitTestMode hitTestMode() const { return mode; }
+
+        /**
+         * @brief Change pointer targeting without changing visibility.
+         * @param value Local mode. A disabled ancestor takes precedence.
+         */
+        void setHitTestMode(HitTestMode value)
+        {
+            if (mode == value)
+                return;
+            mode = value;
+            invalidateDrawOrder();
+        }
 
         /// @return The assigned layer, including Strata::Inherit.
         Strata strata() const { return assignedStrata; }
@@ -119,8 +163,23 @@ namespace UI
         /**
          * @brief Initialise a widget's local rectangle.
          * @param bounds Initial position and dimensions in renderer units.
+         * @param name Optional diagnostic name copied at construction.
+         * @param mode Initial pointer targeting mode.
          */
-        explicit Widget(SDL_FRect bounds) : bounds(bounds) {}
+        explicit Widget(SDL_FRect bounds, std::string_view name = {},
+                        HitTestMode mode = HitTestMode::Enabled)
+            : bounds(bounds), name(name), mode(mode) {}
+
+        /**
+         * @brief Override to provide a custom hit shape.
+         * @param point Position relative to the canvas origin.
+         * @return True inside the hit shape, which defaults to the layout rectangle.
+         */
+        virtual bool containsPoint(SDL_FPoint point) const
+        {
+            const auto area = canvasBounds();
+            return SDL_PointInRectFloat(&point, &area);
+        }
 
         /**
          * @brief Access direct children for layout.
@@ -140,6 +199,17 @@ namespace UI
 
     private:
         friend class Canvas;
+
+        void appendNames(std::string& path) const
+        {
+            if (parent)
+                parent->appendNames(path);
+            if (name.empty())
+                return;
+            if (!path.empty())
+                path += " > ";
+            path += name;
+        }
 
         template<typename T>
         T& attach(std::unique_ptr<T> child)
@@ -174,6 +244,7 @@ namespace UI
         }
 
         Strata assignedStrata = Strata::Inherit;
+        HitTestMode mode;
         // The owning parent outlives its children. A root has no parent.
         Widget* parent = nullptr;
         std::vector<std::unique_ptr<Widget>> children;
