@@ -6,9 +6,11 @@
 #pragma once
 
 #include "Widget.hpp"
+#include "../Graphics/Graphics.hpp"
 #include "../Scheduling/Scheduler.hpp"
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <ranges>
 
 namespace UI
@@ -47,6 +49,65 @@ namespace UI
 
         /// Renderer position corresponding to canvas coordinates (0, 0).
         SDL_FPoint origin = {};
+
+        /**
+         * @brief Override the root's dimensions independently of the drawing origin.
+         * @param width Horizontal extent in canvas units. Negative values become zero.
+         * @param height Vertical extent in canvas units. Negative values become zero.
+         * @note The next layout uses this size. Descendants may extend outside it.
+         * @see resetSize()
+         */
+        void setSize(float width, float height)
+        {
+            sizeOverride = Size{std::max(0.0f, width), std::max(0.0f, height)};
+        }
+
+        /// Resume tracking the active render target's logical output size.
+        void resetSize() { sizeOverride.reset(); }
+
+        /**
+         * @brief Read the explicit dimensions or query SDL's current output size.
+         * @param renderer Borrowed renderer, defaulting to the framework renderer.
+         * @return Canvas dimensions including SDL logical presentation, or zero when
+         * automatic sizing has no available output.
+         */
+        Size size(SDL_Renderer* renderer = Graphics::renderer()) const
+        {
+            if (sizeOverride)
+                return *sizeOverride;
+            if (!renderer)
+                return {};
+
+            // The software renderer can report physical pixels even with letterboxing.
+            // Prefer the logical dimensions whenever presentation is enabled.
+            int width, height;
+            SDL_RendererLogicalPresentation mode;
+            if (!SDL_GetRenderLogicalPresentation(renderer, &width, &height, &mode))
+                return {};
+            if (mode == SDL_LOGICAL_PRESENTATION_DISABLED &&
+                !SDL_GetCurrentRenderOutputSize(renderer, &width, &height))
+                return {};
+            return {static_cast<float>(width), static_cast<float>(height)};
+        }
+
+        /**
+         * @brief Refresh measured sizes and both coordinate caches without drawing.
+         * @param renderer Borrowed source for automatic dimensions.
+         * @note Rendering and hit testing call this automatically. Call it explicitly
+         * to inspect new results immediately after editing widget bounds.
+         * @code
+         * canvas.setSize(400, 300);
+         * canvas.layout();
+         * const auto area = panel.canvasBounds();
+         * canvas.resetSize();
+         * @endcode
+         */
+        void layout(SDL_Renderer* renderer = Graphics::renderer())
+        {
+            const Size extent = size(renderer);
+            root.bounds = {0, 0, extent.width, extent.height};
+            root.layoutTree();
+        }
 
         /**
          * @brief Add a top-level widget to this canvas in drawing order.
@@ -92,16 +153,8 @@ namespace UI
          */
         Widget* hitTest(SDL_FPoint position)
         {
-            // Input can arrive before the first render or after public bounds change.
-            root.layoutTree();
-            ensureDrawOrder();
-            position.x -= origin.x;
-            position.y -= origin.y;
-            for (const auto& layer : std::views::reverse(hitLayers))
-                for (Widget* widget : std::views::reverse(layer))
-                    if (widget->containsPoint(position))
-                        return widget;
-            return nullptr;
+            layout();
+            return findHit(position);
         }
 
         /**
@@ -161,11 +214,14 @@ namespace UI
          */
         void render(SDL_Renderer* renderer)
         {
+            layout(renderer);
             if (pointerPresent)
-                updateHover(lastPosition);
-            else
-                root.layoutTree();
-            // Hover listeners may have reordered the tree.
+            {
+                refreshHover();
+                // A hover listener can attach or retire children after the hit test.
+                if (dirty)
+                    layout(renderer);
+            }
             ensureDrawOrder();
             for (const auto& layer : layers)
                 for (const Widget* widget : layer)
@@ -173,6 +229,24 @@ namespace UI
         }
 
     private:
+        /**
+         * @brief Search the current layout front to back without triggering a second pass.
+         * @param position Point in renderer coordinates.
+         * @return Borrowed eligible hit, or nullptr when the point misses all widgets.
+         * @pre Layout is current for this renderer.
+         */
+        Widget* findHit(SDL_FPoint position)
+        {
+            ensureDrawOrder();
+            position.x -= origin.x;
+            position.y -= origin.y;
+            for (const auto& layer : std::views::reverse(hitLayers))
+                for (Widget* widget : std::views::reverse(layer))
+                    if (widget->containsPoint(position))
+                        return widget;
+            return nullptr;
+        }
+
         /// @return Last known pointer position relative to the current canvas origin.
         SDL_FPoint localPointer() const
         {
@@ -180,16 +254,25 @@ namespace UI
         }
 
         /**
-         * @brief Refresh the physical hit independently of pointer capture.
+         * @brief Record incoming pointer input and refresh layout before routing.
          * @param position Pointer in renderer coordinates, reused on stationary frames.
-         * @note Input and render both call this. An ineligible capture is cancelled
-         * before hover transitions are delivered.
          */
         void updateHover(SDL_FPoint position)
         {
             pointerPresent = true;
             lastPosition = position;
-            Widget* hit = hitTest(position);
+            layout();
+            refreshHover();
+        }
+
+        /**
+         * @brief Use the latest layout to update hover independently of capture.
+         * Cancel ineligible capture before delivering hover transitions. Rendering
+         * also calls this when the pointer remains still and widgets move.
+         */
+        void refreshHover()
+        {
+            Widget* hit = findHit(lastPosition);
             if (capture.owner)
             {
                 // Disabling a branch mid-drag must not strand a pressed widget.
@@ -451,6 +534,7 @@ namespace UI
         /// Number of concrete strata. The final Inherit value has no bucket.
         static constexpr auto layerCount = static_cast<std::size_t>(Strata::Inherit);
         Root root; ///< Owns the entire tree and outlives both task registrations.
+        std::optional<Size> sizeOverride; ///< Empty tracks SDL output. Zero is a valid explicit extent.
         SDL_FPoint lastPosition = {}; ///< Renderer coordinates retained for stationary hover.
         bool pointerPresent = false; ///< Whether rendering should refresh hover at lastPosition.
         Widget* hoveredTarget = nullptr; ///< Borrowed physical hit, independent of capture.

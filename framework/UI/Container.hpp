@@ -58,10 +58,10 @@ namespace UI
     private:
         /**
          * @brief Arrange live children in sibling order along the selected axis.
-         * Layout overwrites child positions while preserving sizes. Pending children
+         * Slots replace requested offsets for this pass and preserve measured sizes. Pending children
          * occupy no space, even before the EndFrame sweep releases them.
          */
-        void layoutChildren() override
+        void arrangeChildren() override
         {
             // Recompute positions each frame so changes to child sizes affect later siblings.
             float x = padding;
@@ -71,13 +71,13 @@ namespace UI
             {
                 if (child->isPendingDestruction())
                     continue;
-                child->bounds.x = x;
-                child->bounds.y = y;
+                const Size size = child->desiredSize();
+                arrangeChild(*child, {x, y, size.width, size.height});
 
                 if (direction == Direction::Vertical)
-                    y += child->bounds.h + spacing;
+                    y += size.height + spacing;
                 else
-                    x += child->bounds.w + spacing;
+                    x += size.width + spacing;
             }
         }
 

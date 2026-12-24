@@ -1,10 +1,8 @@
 # 🟧 Toaster Sandbox
 
-A minimal, cross-platform C++ application using SDL3, CMake and Emscripten.
+Toaster Sandbox is a small SDL3 application for developing a reusable C++ framework for future Flamehorn projects. The same source builds for Windows and the browser.
 
-Toaster Sandbox serves as a known-good starting point for future Flamehorn applications, demonstrating native Windows and browser execution from a shared C++ codebase.
-
-Its sole responsibility is to render an orange square.
+Click **Spawn Window** to open a numbered window beside the sandbox controls. Click **Close Window** to dismiss it. Each window lives inside the same SDL render target.
 
 ## Objectives
 
@@ -21,6 +19,7 @@ Its sole responsibility is to render an orange square.
 |---|---|
 | C++20 | Application language |
 | SDL3 | Windowing, rendering, input and platform abstraction |
+| SDL3_ttf | Text objects and font rendering |
 | CMake | Build configuration |
 | Ninja | Build execution |
 | MSYS2 UCRT64 | Native Windows toolchain |
@@ -32,18 +31,29 @@ Its sole responsibility is to render an orange square.
 ## Project Structure
 
 ```text
-sdl-sandbox/
-├── .vscode/           # Editor and debugger configuration
-├── main.cpp           # Application source
-├── CMakeLists.txt     # Shared build configuration
-├── shell.html         # Minimal browser host
-├── README.md
-├── .gitignore
-├── build/             # Generated native build
-└── build-web/         # Generated web build
+sdl-development-test/
+├── main.cpp                 # SDL callbacks and frame lifecycle
+├── app/
+│   ├── App.hpp              # Configuration, resources, input and window creation
+│   ├── SandboxWindow.hpp    # Persistent controls and spawn request
+│   └── TestWindow.hpp       # Numbered window with its own close button
+├── framework/
+│   ├── AppConfig.hpp        # Startup settings
+│   ├── Application.hpp      # Overridable application hooks
+│   ├── EngineTime.hpp       # Shared frame timing
+│   ├── Timer.hpp            # Independent stopwatches
+│   ├── Events/              # Signals and connection lifetimes
+│   ├── Graphics/            # Renderer and text engine
+│   ├── Scheduling/          # Frame phases and task registrations
+│   └── UI/                  # Canvas, widgets, layout and pointer events
+├── assets/fonts/            # IBM Plex Mono and its licence
+├── CMakeLists.txt           # Shared build configuration
+├── Doxyfile                 # API documentation settings
+├── shell.html               # Browser host
+└── .vscode/                 # Editor and debugger configuration
 ```
 
-Build directories are generated locally and should not be committed.
+The native build, web build and generated API reference live in `build/`, `build-web/` and `Docs/api/` respectively. Git ignores these local outputs.
 
 ## Environment Setup
 
@@ -57,6 +67,7 @@ Open the MSYS2 UCRT64 terminal and install the required packages:
 pacman -S --needed \
     mingw-w64-ucrt-x86_64-gcc \
     mingw-w64-ucrt-x86_64-sdl3 \
+    mingw-w64-ucrt-x86_64-sdl3-ttf \
     mingw-w64-ucrt-x86_64-cmake \
     mingw-w64-ucrt-x86_64-ninja \
     mingw-w64-ucrt-x86_64-clang-tools-extra \
@@ -111,7 +122,7 @@ Verify the installation:
 em++ --version
 ```
 
-Emscripten automatically downloads and builds its SDL3 port when required.
+The first web build may need internet access to fetch the Emscripten ports for SDL3 and SDL3_ttf.
 
 ## Building and Running
 
@@ -198,21 +209,23 @@ Press `F5` to build and debug the native application using the configured launch
 
 ## Application Architecture
 
-The application uses SDL3's callback-based lifecycle rather than a traditional blocking main loop.
+CMake compiles `main.cpp` as a single translation unit. It includes the framework and application headers and drives the application through SDL3 callbacks.
 
 | Callback | Responsibility |
 |---|---|
-| `SDL_AppInit` | Initialise application resources |
-| `SDL_AppEvent` | Process application events |
-| `SDL_AppIterate` | Update and render the application |
-| `SDL_AppQuit` | Release application resources |
+| `SDL_AppInit` | Configure the host, initialise graphics, start App and reset frame timing |
+| `SDL_AppEvent` | Handle quit requests and forward other events to App |
+| `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
+| `SDL_AppQuit` | Release application resources before shutting down graphics |
 
-SDL manages the application lifecycle, allowing the same application source to operate within native and browser execution environments.
+To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.hpp). Its button emits `clicked`, which the window forwards as `spawnWindowRequested`. [App](app/App.hpp) listens for that request and creates a [TestWindow](app/TestWindow.hpp) on the canvas.
 
-Platform-specific compilation is handled by CMake:
+Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
 
-- Native builds link against the installed SDL3 library.
-- Web builds use Emscripten's SDL3 port.
+CMake supplies the same relative font path on both platforms.
+
+- Native builds link the installed SDL3 and SDL3_ttf libraries and copy the font into the build directory.
+- Web builds use the corresponding Emscripten ports and embed the font.
 - Each target maintains an independent build directory.
 
 ## Browser Integration
@@ -237,24 +250,16 @@ Generated JavaScript and WebAssembly files should not be edited manually.
 
 ## Scope
 
-This repository is intentionally minimal.
-
-It is not a game engine, GUI framework or complete application development framework. It is a working foundation from which those systems may emerge.
+The sandbox keeps the example small so each addition to the framework can be exercised in a working application.
 
 Windows and WebAssembly are the initial supported targets. Linux and mobile platforms may be explored in future projects.
 
 The toolchain versions are not currently pinned. Exact dependency versions should be recorded if reproducible builds become a requirement.
 
-## The Orange Square
+## The Orange Square, Retired
 
-The orange square is the first inhabitant of the Flamehorn ecosystem.
+The orange square was the first inhabitant of the Flamehorn ecosystem. It ran on Windows. It ran on the web. We dragged it around for a while.
 
-It has no physics, no ambitions, no dependencies beyond those strictly necessary for its existence.
-
-It exists on Windows.
-
-It exists on the web.
-
-It is enough.
+It has since retired to the top of this README.
 
 **Long live the orange square.** 🟧

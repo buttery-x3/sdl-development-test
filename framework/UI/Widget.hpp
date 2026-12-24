@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "Layout.hpp"
 #include "PointerEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
@@ -74,7 +75,7 @@ namespace UI
             return pendingDestruction || (parent && parent->isPendingDestruction());
         }
 
-        /// Position relative to the parent and size in canvas units.
+        /// Requested offset and fixed size in canvas units. Layout preserves these inputs.
         SDL_FRect bounds;
 
         /// Optional diagnostic name. Names need not be unique.
@@ -171,21 +172,18 @@ namespace UI
             return attach(std::make_unique<T>(options));
         }
 
+        /// @return Last measured size before any parent allocation, initially zero.
+        Size desiredSize() const { return resolved.desired; }
+
+        /// @return Last arranged rectangle relative to the parent, initially zero.
+        SDL_FRect localBounds() const { return resolved.local; }
+
         /**
-         * @brief Accumulate ancestor offsets using the current layout.
-         * @return Rectangle relative to the canvas origin, before placement on the render target.
+         * @brief Read the cached rectangle without walking ancestors.
+         * @return Last arranged canvas coordinates excluding Canvas::origin, initially zero.
+         * @see Canvas::layout
          */
-        SDL_FRect canvasBounds() const
-        {
-            SDL_FRect result = bounds;
-            if (parent)
-            {
-                const SDL_FRect parentBounds = parent->canvasBounds();
-                result.x += parentBounds.x;
-                result.y += parentBounds.y;
-            }
-            return result;
-        }
+        SDL_FRect canvasBounds() const { return resolved.canvas; }
 
         /**
          * @brief Render a standalone subtree in creation order. Canvas::render() applies strata.
@@ -196,10 +194,12 @@ namespace UI
         {
             if (isPendingDestruction())
                 return;
-            layoutChildren();
-            drawAt(renderer, origin);
-            for (const auto& child : children)
-                child->render(renderer, origin);
+            // Include ancestor layout when rendering just one attached branch.
+            Widget* top = this;
+            while (top->parent)
+                top = top->parent;
+            top->layoutTree();
+            drawTree(renderer, origin);
         }
 
     protected:
@@ -279,8 +279,31 @@ namespace UI
          */
         const auto& childWidgets() const { return children; }
 
-        /// Override to position direct children before drawing. The default preserves their positions.
-        virtual void layoutChildren() {}
+        /**
+         * @brief Measure this widget after its live children have been measured.
+         * @return Desired size in canvas units. Fixed widgets use the requested dimensions.
+         * @note Child desiredSize() values are current. Arranged rectangles belong to the previous pass.
+         */
+        virtual Size measure() const { return {bounds.w, bounds.h}; }
+
+        /**
+         * @brief Override to allocate direct children after this widget's own position resolves.
+         * Each child starts with its requested offsets and measured dimensions. Use
+         * arrangeChild() for custom slots. Descendants are arranged after this returns.
+         */
+        virtual void arrangeChildren() {}
+
+        /**
+         * @brief Assign a child rectangle for this pass without changing its request.
+         * @param child Direct child of this widget.
+         * @param area Rectangle relative to this widget's top-left corner.
+         * @pre Call only from arrangeChildren().
+         */
+        void arrangeChild(Widget& child, SDL_FRect area)
+        {
+            if (child.parent == this)
+                child.resolved.local = area;
+        }
 
         /**
          * @brief Draw this widget's own visuals.
@@ -405,14 +428,60 @@ namespace UI
                 child->sweepDestroyedChildren();
         }
 
-        /// Position each live parent's children before laying out their descendants.
+        /// Measure the complete tree before assigning the root's rectangle and descending.
         void layoutTree()
+        {
+            measureTree();
+            resolved.local = {bounds.x, bounds.y, resolved.desired.width, resolved.desired.height};
+            arrangeTree({});
+        }
+
+        /// Cache child sizes first so parent measurement never depends on old positions.
+        void measureTree()
         {
             if (pendingDestruction)
                 return;
-            layoutChildren();
             for (const auto& child : children)
-                child->layoutTree();
+                child->measureTree();
+            resolved.desired = measure();
+        }
+
+        /**
+         * @brief Translate the allocated rectangle and resolve child slots before descending.
+         * @param parentPosition Parent's top-left corner in canvas coordinates.
+         */
+        void arrangeTree(SDL_FPoint parentPosition)
+        {
+            if (pendingDestruction)
+                return;
+            resolved.canvas = resolved.local;
+            resolved.canvas.x += parentPosition.x;
+            resolved.canvas.y += parentPosition.y;
+
+            for (const auto& child : children)
+            {
+                if (child->pendingDestruction)
+                    continue;
+                const Size size = child->desiredSize();
+                child->resolved.local = {child->bounds.x, child->bounds.y, size.width, size.height};
+            }
+            arrangeChildren();
+            for (const auto& child : children)
+                child->arrangeTree({resolved.canvas.x, resolved.canvas.y});
+        }
+
+        /**
+         * @brief Draw a standalone branch using one completed layout for the whole tree.
+         * @param renderer Borrowed renderer for this pass.
+         * @param origin Offset from canvas to renderer coordinates.
+         */
+        void drawTree(SDL_Renderer* renderer, SDL_FPoint origin) const
+        {
+            if (pendingDestruction)
+                return;
+            drawAt(renderer, origin);
+            for (const auto& child : children)
+                child->drawTree(renderer, origin);
         }
 
         /**
@@ -428,6 +497,7 @@ namespace UI
             draw(renderer, area);
         }
 
+        LayoutResult resolved; ///< Last measured size and arranged rectangles, separate from bounds.
         Strata assignedStrata = Strata::Inherit; ///< Local choice before resolving inheritance.
         HitTestMode mode; ///< Local policy before ancestor restrictions.
         const bool allowDirectDestruction; ///< Protects required children from independent removal.

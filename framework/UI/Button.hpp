@@ -93,10 +93,11 @@ namespace UI
 
     private:
         /// Centre the caption at its natural size whenever layout runs.
-        void layoutChildren() override
+        void arrangeChildren() override
         {
             const auto size = label.textSize();
-            label.bounds = {(bounds.w - size.x) / 2, (bounds.h - size.y) / 2, size.x, size.y};
+            const auto area = localBounds();
+            arrangeChild(label, {(area.w - size.x) / 2, (area.h - size.y) / 2, size.x, size.y});
         }
 
         /// Resolve the fill from enabled, hover and press state. Disabled takes precedence.

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Sandbox exercise for closing a window from its own button callback.
+ * @brief A numbered sandbox window with its own close control.
  * @ingroup sandbox
  */
 #pragma once
@@ -34,11 +34,7 @@ public:
             return;
         }
         closeConnection = button.clicked.connect(this, &TestWindow::close);
-        SDL_Log("%s: created", name.c_str());
     }
-
-    /// Report actual destruction, including windows still open at shutdown.
-    ~TestWindow() override { SDL_Log("%s: destructor executed", name.c_str()); }
 
     /// @return True when the title, caption and listener are ready.
     bool ready() const { return closeConnection.connected(); }
@@ -47,18 +43,7 @@ private:
     /// Request removal from the close button's listener while allowing the release to bubble.
     void close(UI::Button&)
     {
-        if (destroy())
-            SDL_Log("%s: destruction requested", name.c_str());
-    }
-
-    /**
-     * @brief Trace the release that completes after the close callback requests destruction.
-     * @param event Descendant input returning through this still-live window.
-     */
-    void onPointerEventBubble(UI::PointerEvent& event) override
-    {
-        if (event.type == UI::PointerEventType::Up && isPendingDestruction())
-            SDL_Log("%s: pointer up bubbled after the close callback", name.c_str());
+        destroy();
     }
 
     /// Disconnects the close listener before the base widget releases its button.
