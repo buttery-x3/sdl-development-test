@@ -9,6 +9,7 @@
 #include "../framework/EngineTime.hpp"
 #include "../framework/Graphics/Graphics.hpp"
 #include "../framework/Scheduling/Scheduler.hpp"
+#include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Container.hpp"
 #include "../framework/UI/Window.hpp"
 #include <memory>
@@ -59,19 +60,21 @@ public:
             return false;
         }
 
-        sampleWindow = std::make_unique<UI::Window>(UI::Window::Options{
-            .bounds = {20, 20, 260, 236},
+        canvas = std::make_unique<UI::Canvas>();
+        canvas->origin = {0, 0};
+        auto& sampleWindow = canvas->create<UI::Window>({
+            .bounds = {0, 0, 260, 236},
             .title = title,
             .engine = Graphics::textEngine(),
             .font = font
         });
-        if (!sampleWindow->valid())
+        if (!sampleWindow.valid())
         {
             SDL_Log("Window title creation failed: %s", SDL_GetError());
             return false;
         }
 
-        auto& content = sampleWindow->content();
+        auto& content = sampleWindow.content();
         // The content panel already accounts for the title bar. Padding belongs to the column.
         auto& column = content.createChild<UI::Container>({
             .bounds = {0, 0, content.bounds.w, content.bounds.h},
@@ -166,25 +169,28 @@ public:
     /// Request a fresh timing report once per completed FPS sample.
     void update() override
     {
-        if (EngineTime::fpsUpdated())
+		//test to see canvas moving with time
+		//canvas->origin.x += 50.0f * EngineTime::deltaTime();
+        
+		if (EngineTime::fpsUpdated())
             timingTask.request();
     }
 
-    /// Draw the window first so the square appears above it during a drag.
+    /// Draw the canvas first, then draw the square directly in renderer coordinates.
     void render() override
     {
         SDL_Renderer* renderer = Graphics::renderer();
-        sampleWindow->render(renderer);
+        canvas->render(renderer);
 
         SDL_SetRenderDrawColor(renderer, 255, 150, 50, 255);
         SDL_RenderFillRect(renderer, &rectangle);
     }
 
-    /// Destroy the window and its labels before releasing the font they borrow.
+    /// Destroy the canvas and its widget tree before releasing the font borrowed by labels.
     void shutdown() override
     {
         timingTask.reset();
-        sampleWindow.reset();
+        canvas.reset();
         if (font)
             TTF_CloseFont(font);
         font = nullptr;
@@ -205,7 +211,7 @@ private:
     Scheduling::TaskRegistration timingTask;
     static constexpr const char* title = "Toaster Sandbox";
     TTF_Font* font = nullptr;
-    std::unique_ptr<UI::Window> sampleWindow;
+    std::unique_ptr<UI::Canvas> canvas;
     SDL_FRect rectangle = {350, 250, 100, 100};
     bool dragging = false;
     SDL_FPoint grabOffset = {};

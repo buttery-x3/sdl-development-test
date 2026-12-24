@@ -30,7 +30,7 @@ namespace UI
         /// Destroy the widget and its owned descendants.
         virtual ~Widget() = default;
 
-        /// Position relative to the parent and size in renderer units. Root coordinates are absolute.
+        /// Position relative to the parent and size in canvas units.
         SDL_FRect bounds;
 
         /**
@@ -59,14 +59,14 @@ namespace UI
 
         /**
          * @brief Accumulate ancestor offsets using the current layout.
-         * @return Absolute renderer coordinates with the widget's original width and height.
+         * @return Rectangle relative to the canvas origin, before placement on the render target.
          */
-        SDL_FRect screenBounds() const
+        SDL_FRect canvasBounds() const
         {
             SDL_FRect result = bounds;
             if (parent)
             {
-                const SDL_FRect parentBounds = parent->screenBounds();
+                const SDL_FRect parentBounds = parent->canvasBounds();
                 result.x += parentBounds.x;
                 result.y += parentBounds.y;
             }
@@ -76,13 +76,18 @@ namespace UI
         /**
          * @brief Arrange direct children, draw this widget, then render children in creation order.
          * @param renderer Borrowed SDL renderer for the current frame.
+         * @param origin Canvas origin in renderer coordinates, shared by the whole tree.
          */
-        void render(SDL_Renderer* renderer)
+        void render(SDL_Renderer* renderer, SDL_FPoint origin = {})
         {
             layoutChildren();
-            draw(renderer, screenBounds());
+            // Translate only the drawing rectangle. Ancestor offsets are already included.
+            SDL_FRect area = canvasBounds();
+            area.x += origin.x;
+            area.y += origin.y;
+            draw(renderer, area);
             for (const auto& child : children)
-                child->render(renderer);
+                child->render(renderer, origin);
         }
 
     protected:
@@ -104,7 +109,7 @@ namespace UI
         /**
          * @brief Draw this widget's own visuals.
          * @param renderer Borrowed SDL renderer for the current frame.
-         * @param area Absolute rectangle calculated by screenBounds().
+         * @param area Rectangle in renderer coordinates, including the canvas origin.
          */
         virtual void draw(SDL_Renderer* renderer, const SDL_FRect& area) const = 0;
 
