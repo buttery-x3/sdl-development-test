@@ -13,6 +13,7 @@
  * @section topics Browse by topic
  * - @ref core — configure the host and follow startup, events and shutdown.
  * - @ref timing — measure an interval or read frame statistics.
+ * - @ref scheduling — request member callbacks at explicit frame boundaries.
  * - @ref graphics — access the shared renderer and text engine.
  * - @ref ui — build a widget tree and arrange its children.
  * - @ref sandbox — see how the example app uses these systems together.
@@ -27,6 +28,7 @@
 #include "app/App.hpp"
 #include "framework/EngineTime.hpp"
 #include "framework/Graphics/Graphics.hpp"
+#include "framework/Scheduling/Scheduler.hpp"
 
 static App app;
 static Framework::AppConfig config;
@@ -87,14 +89,19 @@ SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
 SDL_AppResult SDL_AppIterate(void*)
 {
     EngineTime::update();
+    Scheduling::executePhase(Scheduling::Phase::BeginFrame);
+    Scheduling::executePhase(Scheduling::Phase::PreUpdate);
     app.update();
+    Scheduling::executePhase(Scheduling::Phase::PostUpdate);
 
+    Scheduling::executePhase(Scheduling::Phase::PreRender);
     SDL_Renderer* renderer = Graphics::renderer();
     const SDL_Color color = config.clearColor;
     SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
     SDL_RenderClear(renderer);
     app.render();
     SDL_RenderPresent(renderer);
+    Scheduling::executePhase(Scheduling::Phase::EndFrame);
 
     return SDL_APP_CONTINUE;
 }

@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Timer.hpp"
+#include <cmath>
 
 /** @defgroup timing Timing
  *  @brief Independent stopwatches and application-wide frame measurements.
@@ -28,6 +29,7 @@ namespace EngineTime
 
         inline double frameSeconds = 0.0;   ///< Duration of the last frame in seconds.
         inline double runtimeSeconds = 0.0; ///< Runtime captured at the start of this frame.
+        inline double nextSampleTime = 1.0; ///< Next FPS deadline in seconds since init().
         inline double frameRate = 0.0;      ///< Last completed sample in frames per second.
         inline int frameCount = 0;          ///< Frames accumulated in the current interval.
         inline bool fpsUpdated = false;     ///< True for the frame that closed the sample.
@@ -49,6 +51,7 @@ namespace EngineTime
         Internal::fpsTimer.reset(now);
         Internal::frameSeconds = 0.0;
         Internal::runtimeSeconds = 0.0;
+        Internal::nextSampleTime = 1.0;
         Internal::frameRate = 0.0;
         Internal::frameCount = 0;
         Internal::fpsUpdated = false;
@@ -56,7 +59,8 @@ namespace EngineTime
 
     /**
      * @brief Sample all clocks once at the beginning of a frame.
-     * @return True when a new FPS sample covering at least one second is available.
+     * @return True on the first frame reaching a whole-second deadline.
+     * @note After a stall, report one sample spanning the gap and skip missed deadlines.
      */
     inline bool update()
     {
@@ -65,14 +69,16 @@ namespace EngineTime
         Internal::runtimeSeconds = Internal::applicationTimer.elapsed(now);
 
         ++Internal::frameCount;
-        const double sampleSeconds = Internal::fpsTimer.elapsed(now);
-        Internal::fpsUpdated = sampleSeconds >= 1.0;
+        Internal::fpsUpdated = Internal::runtimeSeconds >= Internal::nextSampleTime;
         if (!Internal::fpsUpdated)
             return false;
 
-        // A sample can exceed one second. Divide by its actual duration.
+        // Anchor deadlines to startup even when a frame arrives late.
+        Internal::nextSampleTime = std::floor(Internal::runtimeSeconds) + 1.0;
+
+        // The actual interval between frames that cross deadlines can vary.
+        const double sampleSeconds = Internal::fpsTimer.restart(now);
         Internal::frameRate = Internal::frameCount / sampleSeconds;
-        Internal::fpsTimer.reset(now);
         Internal::frameCount = 0;
         return true;
     }

@@ -8,6 +8,7 @@
 #include "../framework/Application.hpp"
 #include "../framework/EngineTime.hpp"
 #include "../framework/Graphics/Graphics.hpp"
+#include "../framework/Scheduling/Scheduler.hpp"
 #include "../framework/UI/Container.hpp"
 #include "../framework/UI/Window.hpp"
 #include <memory>
@@ -116,6 +117,22 @@ public:
             .background = {106, 193, 255, 180}
         });
 
+        timingTask = Scheduling::registerTask(
+            {.name = "Frame statistics", .phase = Scheduling::Phase::PostUpdate},
+            this, &App::logTiming);
+
+        // Both requests target the same first frame. Only one should run.
+        timingTask.request();
+        if (!timingTask.request())
+            SDL_Log("Scheduler: duplicate timing request coalesced");
+
+        {
+            auto temporary = Scheduling::registerTask(
+                {.name = "Temporary probe", .phase = Scheduling::Phase::PostUpdate},
+                this, &App::unexpectedCallback);
+            temporary.request();
+        }
+        SDL_Log("Scheduler: temporary registration released before PostUpdate");
         return true;
     }
 
@@ -146,15 +163,11 @@ public:
         }
     }
 
-    /// Log timing once per completed FPS sample, converting seconds to milliseconds.
+    /// Request a fresh timing report once per completed FPS sample.
     void update() override
     {
         if (EngineTime::fpsUpdated())
-        {
-            // %.2f displays a floating-point number with two decimal places.
-            SDL_Log("Delta: %.2f ms | FPS: %.2f | Runtime: %.2f s",
-                    EngineTime::deltaTime() * 1000.0, EngineTime::fps(), EngineTime::runtime());
-        }
+            timingTask.request();
     }
 
     /// Draw the window first so the square appears above it during a drag.
@@ -170,6 +183,7 @@ public:
     /// Destroy the window and its labels before releasing the font they borrow.
     void shutdown() override
     {
+        timingTask.reset();
         sampleWindow.reset();
         if (font)
             TTF_CloseFont(font);
@@ -177,6 +191,18 @@ public:
     }
 
 private:
+    void logTiming()
+    {
+        SDL_Log("PostUpdate | Delta: %.2f ms | FPS: %.2f | Runtime: %.2f s",
+                EngineTime::deltaTime() * 1000.0, EngineTime::fps(), EngineTime::runtime());
+    }
+
+    void unexpectedCallback()
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "Cancelled task ran unexpectedly");
+    }
+
+    Scheduling::TaskRegistration timingTask;
     static constexpr const char* title = "Toaster Sandbox";
     TTF_Font* font = nullptr;
     std::unique_ptr<UI::Window> sampleWindow;
