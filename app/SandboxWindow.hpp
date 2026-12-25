@@ -18,13 +18,14 @@ class SandboxWindow : public UI::Window
 public:
     /**
      * @brief Create a padded column and connect its spawn button.
+     * @param selected Theme shared by the frame, column and spawn button.
      * @param options Window geometry, title and borrowed text resources.
      */
-    explicit SandboxWindow(Options options) : Window(options)
+    SandboxWindow(UI::ThemeHandle selected, const Options& options) : Window(selected, options)
     {
         auto& column = content().createChild<UI::Container>({
             .name = "Controls",
-            .size = {size.width, 0},
+            .size = {size.width - padding.extent().width, 0},
             .sizing = {.height = UI::SizeMode::Dynamic},
             .padding = UI::padding(16),
             .allowDirectDestruction = false
@@ -33,13 +34,7 @@ public:
             .name = "SpawnButton",
             .size = {column.size.width - column.padding.extent().width, 36},
             .allowDirectDestruction = false,
-            .text = "Spawn Window",
-            .engine = options.engine,
-            .style = {
-                .normal = {33, 98, 170, 255},
-                .hovered = {38, 119, 201, 255},
-                .pressed = {19, 65, 120, 255}
-            }
+            .text = "Spawn Window"
         });
         if (!valid() || !button.valid())
         {

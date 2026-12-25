@@ -2,7 +2,7 @@
 
 Toaster Sandbox is a small SDL3 application for developing a reusable C++ framework for future Flamehorn projects. The same source builds for Windows and the browser.
 
-Click **Spawn Window** to open a numbered window beside the sandbox controls. Click anywhere in a window to bring it forward, drag its title bar to move it, and click the **X** to dismiss a numbered window. Each window lives inside the same SDL render target.
+Click **Spawn Window** in both launchers to compare the Dark and Plum themes on one canvas. Each launcher opens numbered windows below its starting position. Click a window to bring it forward, drag its title bar to move it, and click the **X** to dismiss a numbered window.
 
 ## Objectives
 
@@ -36,7 +36,8 @@ sdl-development-test/
 ├── app/
 │   ├── App.hpp              # Configuration, resources, input and window creation
 │   ├── Resources.hpp        # Core collection and named font references
-│   ├── Typography.hpp       # Sandbox text styles for labels, titles and buttons
+│   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
+│   ├── Theme.hpp            # Dark and Plum style selections
 │   └── SandboxWindow.hpp    # Persistent controls and spawn request
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
@@ -226,7 +227,25 @@ Each test window owns its close listener. Calling `destroy()` retires the window
 
 [App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add new font files and licences to `font_assets` in CMakeLists.txt.
 
-[Sandbox typography](app/Typography.hpp) supplies [UI defaults](framework/UI/Typography.hpp) after fonts load. Labels, window titles and button captions use `body`, `windowTitle` and `button` respectively. A role without a font inherits the complete body style. Widget options capture the current style and shared text engine when constructed. Pass `.textStyle` for a complete font and RGBA colour, `.font` to override just the font, or `.engine` for another text engine. Destroy the widgets and call `UI::resetTypography()` before unloading their fonts.
+The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
+
+```cpp
+UI::Canvas canvas(AppTheme::dark());
+auto& column = canvas.create<UI::Container>({.size = {180, 100}, .theme = AppTheme::plum()});
+column.createChild<UI::Button>({.size = {160, 36}, .text = "Save"});
+```
+
+Each widget inherits its parent's theme unless `.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts. Windows created by a launcher are canvas siblings, so the Plum launcher selects Plum again when spawning a window.
+
+A local `.style` replaces just one widget's style. In the sandbox every second window uses the same inset panel, with its label still inheriting Dark or Plum. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.padding = UI::padding(0)` to explicitly clear insets, `.textStyle` for a complete font and colour, `.font` for just the font, or `.engine` for another text engine.
+
+```cpp
+auto danger = column.theme().button;
+danger.normal = {170, 40, 48, 255};
+danger.hovered = {200, 55, 65, 255};
+danger.pressed = {130, 30, 36, 255};
+column.createChild<UI::Button>({.size = {160, 36}, .text = "Delete", .style = danger});
+```
 
 The sandbox uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular and SemiBold and keeps IBM Plex Mono available for diagnostics. CMake supplies the same relative paths on both platforms.
 

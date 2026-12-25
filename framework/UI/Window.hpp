@@ -36,8 +36,8 @@ namespace UI
             Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
-            /// Inset the content panel below the bar. The title bar keeps its own padding.
-            Padding padding = {};
+            /// Replace the inherited theme for this widget and its descendants.
+            std::optional<Theme> theme = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
@@ -46,8 +46,12 @@ namespace UI
             const char* title;
             /// Borrowed engine shared by the title and close control.
             TTF_TextEngine* engine = Graphics::textEngine();
-            /// Title and close glyph appearance, independent of content widgets.
-            TextStyle textStyle = typography().windowTitle;
+            /// Replace the theme's window style for this widget only.
+            std::optional<WindowStyle> style = {};
+            /// Override the content margins below the bar.
+            std::optional<Padding> padding = {};
+            /// Override the title style and any close glyph that inherits it.
+            TextStyle textStyle = {};
             /// Optional borrowed override for the title style's font only.
             TTF_Font* font = nullptr;
             /// Add a title-bar X that requests deferred destruction on click.
@@ -60,21 +64,35 @@ namespace UI
     protected:
         /**
          * @brief Build a title bar and content panel whose final rectangles follow the window.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Geometry, title and shared text resources.
          * @see valid()
          */
-        explicit Window(Options options)
-            : Panel({.name = options.name, .size = options.size, .position = options.position,
-                     .sizing = options.sizing, .padding = options.padding,
+        Window(ThemeHandle selected, const Options& options)
+            : Window(selected, options, options.style.value_or(selected->window)) {}
+
+    private:
+        /**
+         * @brief Apply local overrides before creating internal widgets.
+         * @param selected Theme passed on to descendants.
+         * @param options Instance settings including any text and padding overrides.
+         * @param appearance Local window style or the one selected by the theme.
+         */
+        Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance)
+            : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
+                     .sizing = options.sizing, .padding = options.padding.value_or(appearance.padding),
                      .affectsParentSize = options.affectsParentSize,
-                     .allowDirectDestruction = options.allowDirectDestruction}),
+                     .allowDirectDestruction = options.allowDirectDestruction,
+                     .background = appearance.background}),
+              titleHeight(std::max(0.0f, appearance.titleHeight)),
+              titleGap(appearance.titlePadding.right),
               titleBar(createChild<Panel>({
                   .name = "TitleBar",
                   .size = {size.width, titleHeight},
-                  .padding = {.left = titleMargin, .right = titleMargin},
+                  .padding = appearance.titlePadding,
                   .affectsParentSize = false,
                   .allowDirectDestruction = false,
-                  .background = {39, 66, 106, 255}
+                  .background = appearance.titleBackground
               })),
               titleLabel(titleBar.createChild<Label>({
                   .name = "Title",
@@ -82,7 +100,8 @@ namespace UI
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
-                  .textStyle = options.textStyle,
+                  .textStyle = options.textStyle.orDefault(
+                      appearance.titleTextStyle.orDefault(selected->window.titleTextStyle)),
                   .font = options.font,
                   .text = options.title
               })),
@@ -90,8 +109,9 @@ namespace UI
                   .name = "Content",
                   .position = align(Point::TopLeft, inside(Point::TopLeft), {0, titleHeight}),
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
+                  .padding = Padding{},
                   .allowDirectDestruction = false,
-                  .background = {0, 0, 0, 0}
+                  .background = SDL_Color{0, 0, 0, 0}
               }))
         {
             if (options.allowsMoving)
@@ -105,23 +125,27 @@ namespace UI
             if (!options.allowsClosing || !options.allowDirectDestruction)
                 return;
 
-            titleBar.padding.right = closeInset;
+            // Keep the X square and match the right inset to the vertical clearance.
+            const float available = std::max(0.0f, titleHeight - titleBar.padding.extent().height);
+            const float closeSize = std::clamp(appearance.closeSize, 0.0f, available);
+            titleBar.padding.right = (available - closeSize) / 2;
+            auto closeStyle = appearance.closeButton;
+            if (!closeStyle.textStyle.font)
+            {
+                closeStyle.textStyle = options.textStyle.orDefault(
+                    appearance.titleTextStyle.orDefault(selected->window.titleTextStyle));
+                if (options.font)
+                    closeStyle.textStyle.font = options.font;
+            }
             closeButton = &titleBar.createChild<Button>({
                 .name = "CloseButton",
                 .size = {closeSize, closeSize},
                 .position = align(Point::Right),
-                .padding = {},
                 .affectsParentSize = false,
                 .allowDirectDestruction = false,
                 .text = "X",
                 .engine = options.engine,
-                .textStyle = options.textStyle,
-                .font = options.font,
-                .style = {
-                    .normal = {0, 0, 0, 0},
-                    .hovered = {190, 55, 65, 255},
-                    .pressed = {140, 35, 45, 255}
-                }
+                .style = closeStyle
             });
             closeConnection = closeButton->clicked.connect(this, &Window::close);
         }
@@ -197,7 +221,7 @@ namespace UI
         Size measure() const override
         {
             const auto children = Widget::measure();
-            const float controlsWidth = closeButton ? closeSize + titleMargin : 0;
+            const float controlsWidth = closeButton ? closeButton->desiredSize().width + titleGap : 0;
             const float titleWidth = titleBar.padding.extent().width + titleLabel.desiredSize().width;
             return {std::max(children.width, titleWidth + controlsWidth),
                     std::max(children.height, titleHeight)};
@@ -217,12 +241,8 @@ namespace UI
             arrangeChild(contentPanel, content);
         }
 
-        /// Title bar side padding and minimum gap between title and close control.
-        static constexpr float titleMargin = 8;
-        /// Title bar height and content origin offset in canvas units.
-        static constexpr float titleHeight = 32;
-        static constexpr float closeSize = 30; ///< Square hit area in canvas units.
-        static constexpr float closeInset = (titleHeight - closeSize) / 2; ///< Match the vertical margins.
+        float titleHeight; ///< Nonnegative bar height and content origin offset in canvas units.
+        float titleGap; ///< Minimum title-to-X gap during dynamic width measurement.
         // Construct the bar before its label. Internal children reject direct destruction.
         Panel& titleBar;     ///< Borrowed top panel owned by this window.
         Label& titleLabel;   ///< Borrowed caption owned by the title bar.

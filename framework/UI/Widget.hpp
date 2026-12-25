@@ -6,6 +6,8 @@
 #pragma once
 
 #include "Layout.hpp"
+#include "Theme.hpp"
+#include <optional>
 #include "PointerEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
@@ -54,6 +56,9 @@ namespace UI
 
         /// Destroy the widget and its owned descendants.
         virtual ~Widget() = default;
+
+        /// @return The theme inherited by new children, independent of local style overrides.
+        const Theme& theme() const { return *activeTheme; }
 
         /**
          * @brief Retire this canvas branch now and release it at EndFrame.
@@ -172,7 +177,7 @@ namespace UI
          * @warning Destruction of the child or an owning ancestor invalidates the reference.
          *
          * @code
-         * UI::Panel parent({.size = {200, 100}, .position = UI::relative(20, 20)});
+         * auto& parent = canvas.create<UI::Panel>({.size = {200, 100}, .position = UI::relative(20, 20)});
          * auto& child = parent.createChild<UI::Panel>({.size = {60, 40}, .position = UI::relative(8, 8)});
          * child.background = {80, 160, 220, 255};
          * @endcode
@@ -181,7 +186,7 @@ namespace UI
         T& createChild(typename T::Options options)
         {
             static_assert(!T::canvasOnly, "Use Canvas::create() for top-level windows.");
-            return attach(std::make_unique<T>(options));
+            return attach(std::make_unique<T>(childTheme(options.theme), options));
         }
 
         /// @return Last measured size before any parent allocation, initially zero.
@@ -265,6 +270,7 @@ namespace UI
 
         /**
          * @brief Initialise a widget's local rectangle.
+         * @param selected Theme selected before construction so internal children inherit immediately.
          * @param size Initial dimensions in canvas units.
          * @param name Optional diagnostic name copied at construction.
          * @param mode Initial pointer targeting mode.
@@ -274,14 +280,14 @@ namespace UI
          * @param padding Insets for the widget's interior.
          * @param affectsParentSize Include this widget in ordinary parent measurement.
          */
-        explicit Widget(Size size, std::string_view name = {},
+        explicit Widget(ThemeHandle selected, Size size, std::string_view name = {},
                         HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
                         Positioning position = {}, Sizing sizing = {}, Padding padding = {},
                         bool affectsParentSize = true)
             : size(size), position(position), sizing(sizing), padding(padding),
               affectsParentSize(affectsParentSize),
               name(name), mode(mode),
-              allowDirectDestruction(allowDirectDestruction) {}
+              allowDirectDestruction(allowDirectDestruction), activeTheme(std::move(selected)) {}
 
         /**
          * @brief Override to provide a custom hit shape.
@@ -614,6 +620,24 @@ namespace UI
         bool captured = false; ///< Mirrors this widget's ownership of canvas pointer capture.
         /// Allocated on first pointer() access. Virtual handlers work without this collection.
         std::unique_ptr<PointerEvents> pointerListeners;
+        /**
+         * @brief Select the child's theme before its constructor builds any descendants.
+         * @param requested Optional replacement for the whole subtree.
+         * @return A fresh snapshot for a valid override, otherwise the existing snapshot.
+         */
+        ThemeHandle childTheme(const std::optional<Theme>& requested) const
+        {
+            if (!requested)
+                return activeTheme;
+            if (!requested->valid())
+            {
+                SDL_Log("Ignoring widget theme without a label font");
+                return activeTheme;
+            }
+            return requested->snapshot();
+        }
+
+        ThemeHandle activeTheme; ///< Immutable styles shared with descendants until overridden.
         /// Borrowed owning parent, null for a standalone widget or canvas root.
         Widget* parent = nullptr;
         /// Exclusively owned children in sibling order. Moving a pointer preserves its widget's address.

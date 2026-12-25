@@ -12,8 +12,9 @@
 #include "../framework/UI/Window.hpp"
 #include "Resources.hpp"
 #include "SandboxWindow.hpp"
-#include "Typography.hpp"
+#include "Theme.hpp"
 #include <memory>
+#include <optional>
 #include <string>
 
 /** @defgroup sandbox Toaster Sandbox
@@ -42,27 +43,25 @@ public:
         };
     }
 
-    /// @return True when core assets and the sandbox text defaults are ready for widget creation.
-    bool loadResources() override
-    {
-        if (!AppResources::core.load())
-            return false;
-        const auto defaults = AppTypography::create();
-        if (!defaults.windowTitle.font || !UI::setTypography(defaults))
-        {
-            SDL_Log("Failed to configure sandbox typography: %s", SDL_GetError());
-            return false;
-        }
-        return true;
-    }
+    /// @return Whether the fonts needed to build the themes are available.
+    bool loadResources() override { return AppResources::core.load(); }
 
     /**
-     * @brief Create the persistent window and connect it to the app.
+     * @brief Compare an inherited canvas theme with a window subtree override.
      * @return True on success. On failure the host calls shutdown() to release partial state.
      */
     bool init() override
     {
-        canvas = std::make_unique<UI::Canvas>();
+        const auto dark = AppTheme::dark();
+        plum = AppTheme::plum();
+        canvas = std::make_unique<UI::Canvas>(dark);
+        if (!canvas->valid() || !dark.window.titleTextStyle.font ||
+            !plum.valid() || !plum.button.textStyle.font || !plum.window.titleTextStyle.font)
+        {
+            SDL_Log("Failed to load sandbox fonts: %s", SDL_GetError());
+            return false;
+        }
+
         auto& sandbox = canvas->create<SandboxWindow>({
             .name = "ToasterSandbox",
             .size = {260, 110},
@@ -71,10 +70,21 @@ public:
             .title = title,
             .allowsMoving = true
         });
-        if (!sandbox.ready())
+
+        auto& alternate = canvas->create<SandboxWindow>({
+            .name = "PlumSandbox",
+            .size = {260, 138},
+            .position = UI::relative(308, 24),
+            .theme = plum,
+            .allowDirectDestruction = false,
+            .title = "Plum Sandbox",
+            .allowsMoving = true
+        });
+        if (!sandbox.ready() || !alternate.ready())
             return false;
 
-        spawnConnection = sandbox.spawnWindowRequested.connect(this, &App::spawnWindow);
+        spawnConnection = sandbox.spawnWindowRequested.connect(this, &App::spawnDefault);
+        plumConnection = alternate.spawnWindowRequested.connect(this, &App::spawnPlum);
         return true;
     }
 
@@ -113,35 +123,62 @@ public:
     void shutdown() override
     {
         spawnConnection.disconnect();
+        plumConnection.disconnect();
         canvas.reset();
     }
 
-    /// Clear borrowed defaults before closing the fonts they reference.
+    /// Release the saved Plum theme before closing the fonts they reference.
     void unloadResources() override
     {
-        UI::resetTypography();
+        plum = {};
         AppResources::core.unload();
     }
 
 private:
+    /// Inherit the canvas theme for the left column.
+    void spawnDefault() { spawnWindow(std::nullopt, "Dark", 24, windowCount); }
+
+    /// Spawned windows are canvas siblings, so select Plum again for this column.
+    void spawnPlum() { spawnWindow(plum, "Plum", 308, plumCount); }
+
     /**
-     * @brief Create a numbered window in the sandbox cascade on button activation.
-     * The canvas owns the new window. Failed setup schedules removal at EndFrame.
+     * @brief Compare inherited panels with a local override on every second window.
+     * @param selected Optional theme for this entire window. Omit to inherit from the canvas.
+     * @param themeName Name shown inside the example panel.
+     * @param x Starting column in canvas units.
+     * @param count Number of windows spawned by this launcher, incremented here.
      */
-    void spawnWindow()
+    void spawnWindow(const std::optional<UI::Theme>& selected, const char* themeName, float x, unsigned& count)
     {
-        // Repeat the cascade so each new close button stays inside the sandbox.
-        const float offset = 28.0f * (windowCount % 5);
-        const auto titleText = "Test Window " + std::to_string(++windowCount);
+        const float offset = 28.0f * (count % 5);
+        const auto titleText = "Test Window " + std::to_string(++count);
+        const bool useInset = count % 2 == 0;
+        const auto caption = std::string(themeName) + (useInset ? " / inset panel" : " theme");
         auto& window = canvas->create<UI::Window>({
-            .name = titleText,
-            .size = {240, 110},
-            .position = UI::relative(308 + offset, 24 + offset),
+            .name = caption + " / " + titleText,
+            .size = {260, 116},
+            .position = UI::relative(x + offset, 186 + offset),
+            .theme = selected,
             .title = titleText.c_str(),
             .allowsClosing = true,
             .allowsMoving = true
         });
-        if (!window.valid())
+        UI::Panel::Options sample{
+            .name = "SamplePanel",
+            .size = {224, 38},
+            .position = UI::align(UI::Point::Middle)
+        };
+        if (useInset)
+            sample.style = AppStyles::inset;
+
+        auto& panel = window.content().createChild<UI::Panel>(sample);
+        auto& label = panel.createChild<UI::Label>({
+            .name = "ThemeName",
+            .position = UI::align(UI::Point::Middle),
+            .sizing = {.width = UI::SizeMode::Dynamic, .height = UI::SizeMode::Dynamic},
+            .text = caption.c_str()
+        });
+        if (!window.valid() || !label.valid())
         {
             SDL_Log("Failed to create %s: %s", titleText.c_str(), SDL_GetError());
             window.destroy();
@@ -150,6 +187,9 @@ private:
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.
-    unsigned windowCount = 0; ///< Running spawn number, including windows already closed.
-    Events::Connection spawnConnection; ///< Keeps the sandbox's spawn request connected until shutdown.
+    UI::Theme plum; ///< Second theme borrowing the same core font resources as Dark.
+    unsigned windowCount = 0; ///< Left launcher's running spawn number.
+    unsigned plumCount = 0; ///< Right launcher's independent spawn number.
+    Events::Connection spawnConnection; ///< Left launcher subscription.
+    Events::Connection plumConnection; ///< Right launcher subscription.
 };

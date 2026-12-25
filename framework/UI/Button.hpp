@@ -11,18 +11,6 @@
 namespace UI
 {
     /**
-     * @brief Background colours for button states.
-     * @ingroup ui
-     */
-    struct ButtonStyle
-    {
-        SDL_Color normal   = {39, 66, 106, 255};  ///< Idle.
-        SDL_Color hovered  = {55, 90, 140, 255};  ///< Pointer inside.
-        SDL_Color pressed  = {25, 45, 75, 255};   ///< Left button held inside.
-        SDL_Color disabled = {55, 60, 70, 255};   ///< Activation disabled.
-    };
-
-    /**
      * @brief Panel that emits clicked on a left press and release inside.
      * @ingroup ui
      *
@@ -48,8 +36,8 @@ namespace UI
             Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
-            /// Inset the caption and inside-aligned children. Dynamic size includes these margins.
-            Padding padding = UI::padding(16, 5);
+            /// Replace the inherited theme for this widget and its descendants.
+            std::optional<Theme> theme = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
@@ -57,38 +45,54 @@ namespace UI
             const char* text;           ///< UTF-8 caption copied during construction.
             /// Borrowed engine for the caption, defaulting to the shared renderer's engine.
             TTF_TextEngine* engine = Graphics::textEngine();
-            /// Caption appearance, independent of the background state colours.
-            TextStyle textStyle = typography().button;
+            /// Replace the theme's button style for this widget only.
+            std::optional<ButtonStyle> style = {};
+            /// Override the style's caption insets, including during dynamic measurement.
+            std::optional<Padding> padding = {};
+            /// Override the caption style independently of the interaction colours.
+            TextStyle textStyle = {};
             /// Optional borrowed override for the style's font only.
             TTF_Font* font = nullptr;
-            ButtonStyle style = {};     ///< Per-button copy of the state colours.
             bool enabled = true;        ///< Allow activation initially.
         };
 
         /**
          * @brief Build a button with a centred, non-interactive label.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial button settings.
          * @see valid()
          */
-        explicit Button(Options options)
-            : Panel({.name = options.name, .size = options.size, .position = options.position,
-                     .sizing = options.sizing, .padding = options.padding,
+        Button(ThemeHandle selected, const Options& options)
+            : Button(selected, options, options.style.value_or(selected->button)) {}
+
+    private:
+        /**
+         * @brief Apply local overrides before creating internal widgets.
+         * @param selected Theme passed on to descendants.
+         * @param options Instance settings including any text and padding overrides.
+         * @param appearance Local button style or the one selected by the theme.
+         */
+        Button(ThemeHandle selected, const Options& options, const ButtonStyle& appearance)
+            : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
+                     .sizing = options.sizing, .padding = options.padding.value_or(appearance.padding),
                      .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction}),
-              style(options.style), enabled(options.enabled),
+              style(appearance), enabled(options.enabled),
               label(createChild<Label>({
                   .name = "Caption",
                   .position = align(Point::Middle),
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
-                  .textStyle = options.textStyle,
+                  .textStyle = options.textStyle.orDefault(
+                      appearance.textStyle.orDefault(selected->button.textStyle)),
                   .font = options.font, .text = options.text
               }))
         {
             refreshColour();
         }
 
+    public:
         /// Connect a callback taking Button& to receive successful activations.
         Events::Signal<Button&> clicked;
 

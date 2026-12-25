@@ -23,7 +23,7 @@ namespace UI
      * changes where the tree draws while preserving widget coordinates.
      *
      * @code
-     * UI::Canvas canvas;
+     * UI::Canvas canvas(AppTheme::dark());
      * canvas.origin = {20, 20};
      * auto& panel = canvas.create<UI::Panel>({.size = {100, 50}, .position = UI::relative(10, 5)});
      * canvas.render(renderer); // Panel draws at (30, 25).
@@ -32,15 +32,28 @@ namespace UI
     class Canvas
     {
     public:
-        /// Register coalesced tasks for draw order and end-of-frame destruction.
-        Canvas()
-            : root(*this),
+        /**
+         * @brief Establish the root theme and register draw order and destruction tasks.
+         * @param selected Required theme. Check valid() before building the tree.
+         */
+        explicit Canvas(const Theme& selected)
+            : root(*this, selected.snapshot()),
               rebuildTask(Scheduling::registerTask(
                   {"Canvas draw order", Scheduling::Phase::PreRender},
                   this, &Canvas::ensureDrawOrder)),
               destructionTask(Scheduling::registerTask(
                   {"Canvas destruction", Scheduling::Phase::EndFrame},
-                  this, &Canvas::processDestruction)) {}
+                  this, &Canvas::processDestruction))
+        {
+            if (!valid())
+                SDL_SetError("Canvas theme requires a label font");
+        }
+
+        /// @return False if the selected theme lacks a label font. Rendering then does nothing.
+        bool valid() const { return theme().valid(); }
+
+        /// @return The theme inherited by top-level widgets unless they select their own.
+        const Theme& theme() const { return root.theme(); }
 
         /// The root and registered tasks require a stable canvas address.
         Canvas(const Canvas&) = delete;
@@ -118,7 +131,7 @@ namespace UI
         T& create(typename T::Options options)
         {
             // Construct here so Canvas can call Window's protected constructor.
-            return root.attach(std::unique_ptr<T>(new T(options)));
+            return root.attach(std::unique_ptr<T>(new T(root.childTheme(options.theme), options)));
         }
 
         /**
@@ -215,6 +228,8 @@ namespace UI
          */
         void render(SDL_Renderer* renderer)
         {
+            if (!valid())
+                return;
             layout(renderer);
             if (pointerPresent)
             {
@@ -424,8 +439,9 @@ namespace UI
             /**
              * @brief Anchor the ownership tree at local coordinate zero.
              * @param owner Enclosing canvas that outlives this root.
+             * @param selected Snapshot shared by the canvas tree.
              */
-            explicit Root(Canvas& owner) : Widget({}), owner(owner) {}
+            Root(Canvas& owner, ThemeHandle selected) : Widget(std::move(selected), {}), owner(owner) {}
 
         private:
             /// Supply the required draw hook without producing visible content.

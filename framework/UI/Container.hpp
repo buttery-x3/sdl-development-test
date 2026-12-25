@@ -30,6 +30,8 @@ namespace UI
             Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
+            /// Replace the inherited theme for this widget and its descendants.
+            std::optional<Theme> theme = {};
             /// Inset all slots, even when children supply their own positioning.
             Padding padding = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
@@ -46,10 +48,11 @@ namespace UI
 
         /**
          * @brief Position children before drawing or hit testing. Only children receive hits by default.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial geometry, stack direction, gaps and cross-axis default.
          */
-        explicit Container(Options options)
-            : Widget(options.size, options.name, HitTestMode::ChildrenOnly,
+        Container(ThemeHandle selected, const Options& options)
+            : Widget(selected, options.size, options.name, HitTestMode::ChildrenOnly,
                      options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
               direction(options.direction),
               spacing(options.spacing), childAlignment(options.childAlignment) {}

@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "Typography.hpp"
+#include "Theme.hpp"
 #include "Widget.hpp"
 #include "../Graphics/Graphics.hpp"
 #include <SDL3_ttf/SDL_ttf.h>
@@ -32,6 +32,8 @@ namespace UI
             Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
+            /// Replace the inherited theme for this widget and its descendants.
+            std::optional<Theme> theme = {};
             /// Inset the text and inside-aligned children.
             Padding padding = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
@@ -40,8 +42,8 @@ namespace UI
             bool allowDirectDestruction = true;
             /// Borrowed engine, defaulting to the framework renderer's text engine.
             TTF_TextEngine* engine = Graphics::textEngine();
-            /// Snapshot of the body style unless a complete style is supplied.
-            TextStyle textStyle = typography().body;
+            /// Optional complete text style. A missing font selects the inherited label style.
+            TextStyle textStyle = {};
             /// Optional font override. Keeps the style colour and must outlive the label.
             TTF_Font* font = nullptr;
             /// Null-terminated UTF-8 string copied during construction.
@@ -50,26 +52,28 @@ namespace UI
 
         /**
          * @brief Create persistent text and apply its colour without modifying the font.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial label settings.
          * @code
-         * UI::Label label({.textStyle = {.font = AppFonts::mono(13), .colour = {130, 220, 150, 255}},
+         * auto& label = panel.createChild<UI::Label>({.textStyle = {.font = AppFonts::mono(13), .colour = {130, 220, 150, 255}},
          *                  .text = "60 FPS"});
          * @endcode
          * @see valid()
          */
-        explicit Label(Options options)
-            : Widget(options.size, options.name, HitTestMode::ChildrenOnly,
+        Label(ThemeHandle selected, const Options& options)
+            : Widget(selected, options.size, options.name, HitTestMode::ChildrenOnly,
                      options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
               text(nullptr, TTF_DestroyText)
         {
-            auto* font = options.font ? options.font : options.textStyle.font;
+            const auto style = options.textStyle.orDefault(selected->label);
+            auto* font = options.font ? options.font : style.font;
             if (!options.engine || !font)
             {
-                SDL_SetError("Label requires a text engine and font. Initialise graphics and set typography first.");
+                SDL_SetError("Label requires a text engine and font. Initialise graphics and load the theme fonts first.");
                 return;
             }
             text.reset(TTF_CreateText(options.engine, font, options.text, 0));
-            const auto colour = options.textStyle.colour;
+            const auto colour = style.colour;
             if (text && !TTF_SetTextColor(text.get(), colour.r, colour.g, colour.b, colour.a))
                 text.reset();
         }

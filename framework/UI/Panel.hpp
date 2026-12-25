@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "Theme.hpp"
 #include "Widget.hpp"
 
 namespace UI
@@ -27,24 +28,30 @@ namespace UI
             Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
-            /// Inset inside-aligned children. Manual and outside positions ignore these margins.
-            Padding padding = {};
+            /// Replace the inherited theme for this widget and its descendants.
+            std::optional<Theme> theme = {};
+            /// Replace the theme's panel style for this widget only.
+            std::optional<PanelStyle> style = {};
+            /// Override the style's insets for inside-aligned children.
+            std::optional<Padding> padding = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
             /// RGBA fill. Alpha affects the panel background alone.
-            SDL_Color background = {40, 50, 65, 255};
+            std::optional<SDL_Color> background = {};
         };
 
         /**
          * @brief Create a panel using the supplied fill and geometry.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial panel settings.
          */
-        explicit Panel(Options options)
-            : Widget(options.size, options.name, HitTestMode::Enabled,
-                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
-              background(options.background) {}
+        Panel(ThemeHandle selected, const Options& options)
+            : Widget(selected, options.size, options.name, HitTestMode::Enabled,
+                     options.allowDirectDestruction, options.position, options.sizing,
+                     options.padding.value_or(options.style.value_or(selected->panel).padding), options.affectsParentSize),
+              background(options.background.value_or(options.style.value_or(selected->panel).background)) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
         SDL_Color background;
