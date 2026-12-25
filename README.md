@@ -35,6 +35,7 @@ sdl-development-test/
 ├── main.cpp                 # SDL callbacks and frame lifecycle
 ├── app/
 │   ├── App.hpp              # Configuration, resources, input and window creation
+│   ├── Resources.hpp        # Core collection and named font references
 │   └── SandboxWindow.hpp    # Persistent controls and spawn request
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
@@ -42,10 +43,11 @@ sdl-development-test/
 │   ├── EngineTime.hpp       # Shared frame timing
 │   ├── Timer.hpp            # Independent stopwatches
 │   ├── Events/              # Signals and connection lifetimes
-│   ├── Graphics/            # Renderer and text engine
+│   ├── Graphics/            # Renderer, text engine and font cache
+│   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
 │   └── UI/                  # Canvas, widgets, layout and pointer events
-├── assets/fonts/            # IBM Plex Mono and its licence
+├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── CMakeLists.txt           # Shared build configuration
 ├── Doxyfile                 # API documentation settings
 ├── shell.html               # Browser host
@@ -212,7 +214,7 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 
 | Callback | Responsibility |
 |---|---|
-| `SDL_AppInit` | Configure the host, initialise graphics, start App and reset frame timing |
+| `SDL_AppInit` | Configure the host, initialise graphics, load resources, start App and reset frame timing |
 | `SDL_AppEvent` | Handle quit requests and forward other events to App |
 | `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
 | `SDL_AppQuit` | Release application resources before shutting down graphics |
@@ -221,10 +223,12 @@ To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.h
 
 Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
 
-CMake supplies the same relative font path on both platforms.
+[App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add new font files and licences to `font_assets` in CMakeLists.txt.
 
-- Native builds link the installed SDL3 and SDL3_ttf libraries and copy the font into the build directory.
-- Web builds use the corresponding Emscripten ports and embed the font.
+The sandbox uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular and SemiBold and keeps IBM Plex Mono available for diagnostics. CMake supplies the same relative paths on both platforms.
+
+- Native builds link the installed SDL3 and SDL3_ttf libraries and copy the font assets into the build directory.
+- Web builds use the corresponding Emscripten ports and embed the font assets.
 - Each target maintains an independent build directory.
 
 ## Browser Integration

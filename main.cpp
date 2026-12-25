@@ -61,7 +61,13 @@ SDL_AppResult SDL_AppInit(void** appstate, int, char**)
         return SDL_APP_FAILURE;
     }
 
-    // From here on, shutdown must release even partially created app resources.
+    if (!app.loadResources())
+    {
+        app.unloadResources();
+        return SDL_APP_FAILURE;
+    }
+
+    // From here on, shutdown must release even partially created app state.
     *appstate = &app;
     if (!app.init())
         return SDL_APP_FAILURE;
@@ -118,7 +124,10 @@ SDL_AppResult SDL_AppIterate(void*)
 void SDL_AppQuit(void* appstate, SDL_AppResult)
 {
     if (appstate)
+    {
         app.shutdown();
+        app.unloadResources();
+    }
 
     Graphics::shutdown();
 }

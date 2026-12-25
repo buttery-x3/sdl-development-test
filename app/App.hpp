@@ -10,6 +10,7 @@
 #include "../framework/Graphics/Graphics.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Window.hpp"
+#include "Resources.hpp"
 #include "SandboxWindow.hpp"
 #include <memory>
 #include <string>
@@ -40,25 +41,15 @@ public:
         };
     }
 
+    /// @return True when every core asset is ready for the sandbox.
+    bool loadResources() override { return AppResources::core.load(); }
+
     /**
-     * @brief Load the sandbox font and connect the persistent window to the app.
+     * @brief Create the persistent window and connect it to the app.
      * @return True on success. On failure the host calls shutdown() to release partial state.
      */
     bool init() override
     {
-        std::string fontPath = "assets/fonts/IBMPlexMono-Regular.ttf";
-
-        // Resolve assets relative to the executable, even when launched from another folder.
-        if (const char* basePath = SDL_GetBasePath())
-            fontPath.insert(0, basePath);
-
-        font = TTF_OpenFont(fontPath.c_str(), 20);
-        if (!font)
-        {
-            SDL_Log("Failed to open %s: %s", fontPath.c_str(), SDL_GetError());
-            return false;
-        }
-
         canvas = std::make_unique<UI::Canvas>();
         auto& sandbox = canvas->create<SandboxWindow>({
             .name = "ToasterSandbox",
@@ -66,7 +57,7 @@ public:
             .allowDirectDestruction = false,
             .title = title,
             .engine = Graphics::textEngine(),
-            .font = font,
+            .font = AppFonts::heading(17),
             .allowsMoving = true
         });
         if (!sandbox.ready())
@@ -107,15 +98,15 @@ public:
         canvas->render(Graphics::renderer());
     }
 
-    /// Disconnect the app and release every label before closing the shared font.
+    /// Disconnect the app and release all labels while their fonts are still loaded.
     void shutdown() override
     {
         spawnConnection.disconnect();
         canvas.reset();
-        if (font)
-            TTF_CloseFont(font);
-        font = nullptr;
     }
+
+    /// Release all core assets before SDL_ttf shuts down.
+    void unloadResources() override { AppResources::core.unload(); }
 
 private:
     /**
@@ -132,7 +123,7 @@ private:
             .bounds = {308 + offset, 24 + offset, 240, 110},
             .title = titleText.c_str(),
             .engine = Graphics::textEngine(),
-            .font = font,
+            .font = AppFonts::heading(17),
             .allowsClosing = true,
             .allowsMoving = true
         });
@@ -144,7 +135,6 @@ private:
     }
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
-    TTF_Font* font = nullptr; ///< App-owned font closed after the canvas releases all labels.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.
     unsigned windowCount = 0; ///< Running spawn number, including windows already closed.
     Events::Connection spawnConnection; ///< Keeps the sandbox's spawn request connected until shutdown.

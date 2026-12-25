@@ -19,15 +19,22 @@ add_custom_target(docs
 
 target_compile_options(sandbox PRIVATE -Wall -Wextra)
 
-set(font "assets/fonts/IBMPlexMono-Regular.ttf")
+set(font_assets
+    assets/fonts/IBMPlexMono-Regular.ttf
+    assets/fonts/OFL.txt
+    assets/fonts/Inter-Regular.ttf
+    assets/fonts/Inter-SemiBold.ttf
+    assets/fonts/Inter-LICENSE.txt
+)
 
 if(EMSCRIPTEN)
     target_compile_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf)
-    # Embed the font at the same relative path the app uses on Windows.
-    target_link_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf
-        --embed-file "${CMAKE_CURRENT_SOURCE_DIR}/${font}@/${font}"
-    )
-    set_property(TARGET sandbox APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${font}")
+    target_link_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf)
+    foreach(asset IN LISTS font_assets)
+        # Keep each flag paired with its path when CMake de-duplicates options.
+        target_link_options(sandbox PRIVATE "SHELL:--embed-file '${CMAKE_CURRENT_SOURCE_DIR}/${asset}@/${asset}'")
+        set_property(TARGET sandbox APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${asset}")
+    endforeach()
 	target_link_options(sandbox PRIVATE
 		--shell-file "${CMAKE_CURRENT_SOURCE_DIR}/shell.html"
 	)
@@ -42,5 +49,7 @@ else()
     find_package(SDL3_ttf REQUIRED)
     target_link_libraries(sandbox PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
     # Mirror the asset path under the native build directory for SDL_GetBasePath().
-    configure_file("${font}" "${font}" COPYONLY)
+    foreach(asset IN LISTS font_assets)
+        configure_file("${asset}" "${asset}" COPYONLY)
+    endforeach()
 endif()

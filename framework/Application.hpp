@@ -45,7 +45,13 @@ namespace Framework
         virtual AppConfig configure() const = 0;
 
         /**
-         * @brief Create application resources after graphics initialisation.
+         * @brief Load shared assets after graphics startup and before init().
+         * @return True to continue. On failure the host calls unloadResources() and skips init().
+         */
+        virtual bool loadResources() { return true; }
+
+        /**
+         * @brief Create application state once shared assets are ready.
          * @retval true Start frame processing.
          * @retval false Abort startup and run shutdown() to release partial state.
          */
@@ -64,9 +70,12 @@ namespace Framework
         virtual void render() {}
 
         /**
-         * @brief Release application resources while graphics services are available.
+         * @brief Release application state and all borrowers of shared assets.
          * @note Called even when init() returns false. Allow for partially created resources.
          */
         virtual void shutdown() {}
+
+        /// Release shared assets after shutdown() or a failed load, before graphics shutdown.
+        virtual void unloadResources() {}
     };
 }

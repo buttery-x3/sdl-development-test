@@ -72,7 +72,8 @@ namespace UI
               })),
               titleLabel(titleBar.createChild<Label>({
                   .name = "Title",
-                  .bounds = {titleInset, 8, 0, 0},
+                  .bounds = {titleInset, 0, 0, 0},
+				  .placement = {UI::Point::Left, UI::inside(UI::Point::Left)},
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,

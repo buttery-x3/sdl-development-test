@@ -7,6 +7,7 @@
 
 #include "Widget.hpp"
 #include <SDL3_ttf/SDL_ttf.h>
+#include <cmath>
 #include <memory>
 
 namespace UI
@@ -89,12 +90,13 @@ namespace UI
         }
 
         /**
-         * @brief Draw the text through the renderer bound to its text engine.
-         * @param area Resolved rectangle in renderer coordinates. Only its origin is used.
+         * @brief Snap the final text origin to whole renderer units to avoid sampling
+         * neighbouring glyph pixels at half-pixel positions. Layout retains its precision.
+         * @param area Resolved rectangle including the canvas origin. Only its position is used.
          */
         void draw(SDL_Renderer*, const SDL_FRect& area) const override
         {
-            if (text && !TTF_DrawRendererText(text.get(), area.x, area.y))
+            if (text && !TTF_DrawRendererText(text.get(), std::round(area.x), std::round(area.y)))
                 SDL_Log("Text drawing failed: %s", SDL_GetError());
         }
 
