@@ -25,7 +25,7 @@ namespace UI
      * @code
      * UI::Canvas canvas;
      * canvas.origin = {20, 20};
-     * auto& panel = canvas.create<UI::Panel>({.bounds = {10, 5, 100, 50}});
+     * auto& panel = canvas.create<UI::Panel>({.size = {100, 50}, .position = UI::relative(10, 5)});
      * canvas.render(renderer); // Panel draws at (30, 25).
      * @endcode
      */
@@ -94,7 +94,7 @@ namespace UI
          * @brief Refresh measured sizes and both coordinate caches without drawing.
          * @param renderer Borrowed source for automatic dimensions.
          * @note Rendering and hit testing call this automatically. Call it explicitly
-         * to inspect new results immediately after editing widget bounds.
+         * to inspect new results immediately after editing widget layout.
          * @code
          * canvas.setSize(400, 300);
          * canvas.layout();
@@ -104,15 +104,14 @@ namespace UI
          */
         void layout(SDL_Renderer* renderer = Graphics::renderer())
         {
-            const Size extent = size(renderer);
-            root.bounds = {0, 0, extent.width, extent.height};
+            root.size = size(renderer);
             root.layoutTree();
         }
 
         /**
          * @brief Add a top-level widget to this canvas in drawing order.
          * @tparam T Widget subclass with an Options type.
-         * @param options Initial settings with bounds relative to the canvas origin.
+         * @param options Initial settings with positioning relative to the canvas origin.
          * @return A borrowed reference valid until the widget is swept or the canvas is destroyed.
          */
         template<typename T>
@@ -426,7 +425,7 @@ namespace UI
              * @brief Anchor the ownership tree at local coordinate zero.
              * @param owner Enclosing canvas that outlives this root.
              */
-            explicit Root(Canvas& owner) : Widget({0, 0, 0, 0}), owner(owner) {}
+            explicit Root(Canvas& owner) : Widget({}), owner(owner) {}
 
         private:
             /// Supply the required draw hook without producing visible content.

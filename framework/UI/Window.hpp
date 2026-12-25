@@ -30,13 +30,15 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Outer rectangle in renderer units, including the 42-unit title bar.
-            SDL_FRect bounds;
-            /// Anchor on this widget and alignment on its parent. Omitted fields follow parent defaults.
-            Placement placement = {};
+            /// Requested dimensions in canvas units. Dynamic axes ignore the corresponding value.
+            Size size = {};
+            /// Default inside top left. A container parent overrides both positioning modes.
+            Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
-            /// False excludes this widget from parent sizing and container slots.
+            /// Inset the content panel below the bar. The title bar keeps its own padding.
+            Padding padding = {};
+            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
@@ -60,20 +62,21 @@ namespace UI
          * @see valid()
          */
         explicit Window(Options options)
-            : Panel({.name = options.name, .bounds = options.bounds, .placement = options.placement,
-                     .sizing = options.sizing, .affectsParentSize = options.affectsParentSize,
+            : Panel({.name = options.name, .size = options.size, .position = options.position,
+                     .sizing = options.sizing, .padding = options.padding,
+                     .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction}),
               titleBar(createChild<Panel>({
                   .name = "TitleBar",
-                  .bounds = {0, 0, bounds.w, titleHeight},
+                  .size = {size.width, titleHeight},
+                  .padding = {.left = titleMargin, .right = titleMargin},
                   .affectsParentSize = false,
                   .allowDirectDestruction = false,
                   .background = {39, 66, 106, 255}
               })),
               titleLabel(titleBar.createChild<Label>({
                   .name = "Title",
-                  .bounds = {titleInset, 0, 0, 0},
-				  .placement = {UI::Point::Left, UI::inside(UI::Point::Left)},
+                  .position = align(Point::Left),
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
@@ -82,7 +85,7 @@ namespace UI
               })),
               contentPanel(createChild<Panel>({
                   .name = "Content",
-                  .bounds = {0, titleHeight, bounds.w, bounds.h - titleHeight},
+                  .position = align(Point::TopLeft, inside(Point::TopLeft), {0, titleHeight}),
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .background = {0, 0, 0, 0}
@@ -99,10 +102,12 @@ namespace UI
             if (!options.allowsClosing || !options.allowDirectDestruction)
                 return;
 
+            titleBar.padding.right = closeInset;
             closeButton = &titleBar.createChild<Button>({
                 .name = "CloseButton",
-                .bounds = {closeInset, 0, closeSize, closeSize},
-                .placement = {.anchor = Point::Right, .alignment = inside(Point::Right)},
+                .size = {closeSize, closeSize},
+                .position = align(Point::Right),
+                .padding = {},
                 .affectsParentSize = false,
                 .allowDirectDestruction = false,
                 .text = "X",
@@ -120,8 +125,8 @@ namespace UI
     public:
         /**
          * @brief Access the panel beneath the title bar.
-         * @return Borrowed panel owned by this window. Child coordinates start below the title.
-         * @note Its desired size wraps children. Its arranged size fills the window
+         * @return Borrowed panel owned by this window. Its origin includes window padding below the title.
+         * @note Its desired size wraps children. Its arranged size fills the padded window
          * below the bar. Read localBounds() after layout for that allocation.
          */
         Panel& content() { return contentPanel; }
@@ -161,9 +166,19 @@ namespace UI
                 return;
 
             const auto point = event.localPosition();
-            const auto offset = placement.orientDelta({point.x - grabPoint.x, point.y - grabPoint.y});
-            bounds.x += offset.x;
-            bounds.y += offset.y;
+            const SDL_FPoint delta{point.x - grabPoint.x, point.y - grabPoint.y};
+            if (auto* manual = std::get_if<Position>(&position))
+            {
+                manual->x += delta.x;
+                manual->y += delta.y;
+            }
+            else
+            {
+                auto& aligned = std::get<Placement>(position);
+                const auto offset = aligned.orientDelta(delta);
+                aligned.offset.x += offset.x;
+                aligned.offset.y += offset.y;
+            }
         }
 
         /// Request removal of the whole window. The current event finishes before the canvas sweeps it.
@@ -178,22 +193,28 @@ namespace UI
         Size measure() const override
         {
             const auto children = Widget::measure();
-            // Keep the right title inset as a gap before the X on a tightly wrapped window.
-            const float controlsWidth = closeButton ? closeSize + closeInset : 0;
-            return {std::max(children.width, titleLabel.desiredSize().width + 2 * titleInset + controlsWidth),
+            const float controlsWidth = closeButton ? closeSize + titleMargin : 0;
+            const float titleWidth = titleBar.padding.extent().width + titleLabel.desiredSize().width;
+            return {std::max(children.width, titleWidth + controlsWidth),
                     std::max(children.height, titleHeight)};
         }
 
         /// Allocate the bar and remaining content after applying window limits. Overflow stays visible.
         void arrangeChildren() override
         {
+            Widget::arrangeChildren();
             const auto area = localBounds();
             arrangeChild(titleBar, {0, 0, area.w, titleHeight});
-            arrangeChild(contentPanel, {0, titleHeight, area.w, std::max(0.0f, area.h - titleHeight)});
+            // The normal inside placement already includes the title offset and window padding.
+            auto content = contentPanel.localBounds();
+            const auto insets = padding.extent();
+            content.w = std::max(0.0f, area.w - insets.width);
+            content.h = std::max(0.0f, area.h - titleHeight - insets.height);
+            arrangeChild(contentPanel, content);
         }
 
-        /// Horizontal margin reserved on each side of the title during measurement.
-        static constexpr float titleInset = 16;
+        /// Title bar side padding and minimum gap between title and close control.
+        static constexpr float titleMargin = 16;
         /// Title bar height and content origin offset in canvas units.
         static constexpr float titleHeight = 42;
         static constexpr float closeSize = 30; ///< Square hit area in canvas units.

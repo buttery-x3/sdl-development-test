@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <variant>
 
 /**
  * @defgroup layout Layout
@@ -16,30 +17,30 @@
  * @brief Measure live widgets from children to parents, then arrange from parents to children.
  *
  * @section layout_coordinates Coordinates and ownership
- * Positive X moves right and positive Y moves down. Widget::bounds is the caller's
- * request in canvas units. Layout never writes a calculated position back into it.
- * A free child defaults to the parent's top left. Canvas children follow the
- * same rules against the invisible root. A standalone root has no parent and
- * uses its requested position directly.
+ * Positive X moves right and positive Y moves down. Widget::size and Widget::position
+ * are requests in canvas units. Layout writes results separately. A standalone
+ * root uses its manual coordinates or alignment offset without a parent.
  *
- * @section layout_placement Anchors and offset directions
- * The anchor selects a point on the child. Alignment selects a point on the
- * parent. At zero offset these points coincide, even for outside() alignment.
- * Inside directs positive offsets towards the centre on each edge axis.
- * Outside reverses those directions. Centred axes always use right and down.
- * Negative offsets reverse the chosen direction. Neither mode clips the child.
+ * @section layout_placement Manual coordinates and aligned offsets
+ * relative(x, y) positions the child's top left from the full parent origin.
+ * align(point) matches that anchor to the same point in the padded interior.
+ * Omitted positioning means inside top left. An explicit outside() alignment
+ * uses the full parent rectangle. Inside offsets point inward on edge axes,
+ * outside offsets point outward. Centred axes always use right and down.
+ * At zero offset the points coincide. The anchor determines which side the
+ * child occupies. Neither mode clips. Canvas children use the invisible root.
  *
- * Containers stack children in sibling order, ignoring placement and offsets
- * along the stacking axis. Across it, placement uses the padded content area.
- * Each omitted anchor or alignment independently follows the container default.
- * Children with affectsParentSize set to false use free placement against the
- * full container rectangle and consume no slot, padding or gap of their own.
+ * Containers stack every live direct child in sibling order. They retain but
+ * ignore each child's position and affectsParentSize, even across the stack.
+ * Use a sibling of the container for an independently positioned overlay.
  *
  * @section layout_sizing Independent axes and overflow
  * Fixed axes use the requested dimension. Dynamic axes ignore that dimension
  * and measure content, including participating children. Both apply minimum
- * and maximum limits before the parent's measurement. Empty panels start at
- * zero. Empty containers still include padding on both sides.
+ * and maximum limits before the parent's measurement. Empty widgets reserve
+ * their padding. Inside children require padding in addition to their extent.
+ * Manual and outside children contribute their full-rectangle requirement
+ * independently. The largest requirement wins on each axis.
  *
  * Free placement solves for the smallest parent extent containing the child
  * on each axis. Overlapping children contribute the largest requirement, not
@@ -62,7 +63,7 @@
  * without clipping descendants. Pending branches are skipped.
  *
  * Results are snapshots, initially zero. Canvas::layout(), hit testing and rendering
- * refresh them synchronously. After editing bounds, call layout() before reading
+ * refresh them synchronously. After editing layout requests, call layout() before reading
  * results immediately. No getter triggers a traversal or schedules work.
  */
 namespace UI
@@ -88,14 +89,15 @@ namespace UI
      * @brief Choose an independent size policy and limits for each axis.
      * Negative limits become zero. A minimum larger than its maximum wins.
      * @code
-     * panel.bounds = {16, 16, 300, 0};
+     * panel.size = {300, 0};
+     * panel.position = UI::relative(16, 16);
      * panel.sizing = {.height = UI::SizeMode::Dynamic, .minHeight = 100, .maxHeight = 500};
      * @endcode
      */
     struct Sizing
     {
-        SizeMode width = SizeMode::Fixed;  ///< Dynamic ignores bounds.w.
-        SizeMode height = SizeMode::Fixed; ///< Dynamic ignores bounds.h.
+        SizeMode width = SizeMode::Fixed;  ///< Dynamic ignores size.width.
+        SizeMode height = SizeMode::Fixed; ///< Dynamic ignores size.height.
         float minWidth = 0;  ///< Lower width limit in canvas units.
         float minHeight = 0; ///< Lower height limit in canvas units.
         float maxWidth = std::numeric_limits<float>::infinity();  ///< Unbounded by default.
@@ -109,17 +111,17 @@ namespace UI
 
         /**
          * @brief Select and constrain both dimensions before measuring the parent.
-         * @param bounds Caller-supplied rectangle. Offsets are ignored here.
+         * @param size Caller-supplied dimensions.
          * @param content Natural content dimensions for dynamic axes.
          * @return Nonnegative desired size with limits applied.
          */
-        constexpr Size resolve(SDL_FRect bounds, Size content) const
+        constexpr Size resolve(Size size, Size content) const
         {
             const float w = std::max(0.0f, minWidth);
             const float h = std::max(0.0f, minHeight);
             return {
-                std::clamp(width == SizeMode::Dynamic ? content.width : bounds.w, w, std::max(w, maxWidth)),
-                std::clamp(height == SizeMode::Dynamic ? content.height : bounds.h, h, std::max(h, maxHeight))
+                std::clamp(width == SizeMode::Dynamic ? content.width : size.width, w, std::max(w, maxWidth)),
+                std::clamp(height == SizeMode::Dynamic ? content.height : size.height, h, std::max(h, maxHeight))
             };
         }
     };
@@ -138,7 +140,7 @@ namespace UI
     /// Sign convention for offsets along an edge axis of the parent.
     enum class OffsetDirection { Inside, Outside };
 
-    /// Default child placement across a container's stacking direction.
+    /// Child alignment across a container's stacking direction.
     enum class CrossAlignment { Start, Middle, End };
 
     /// Parent reference point and offset convention, independent of the child anchor.
@@ -208,37 +210,77 @@ namespace UI
         return std::nullopt;
     }
 
+    /// Insets in canvas units. Use nonnegative values. Excess padding leaves zero inner extent.
+    struct Padding
+    {
+        float left = 0;   ///< Space before the inner left edge.
+        float top = 0;    ///< Space above the inner top edge.
+        float right = 0;  ///< Space after the inner right edge.
+        float bottom = 0; ///< Space below the inner bottom edge.
+
+        /// @return Combined insets on each axis.
+        constexpr Size extent() const { return {left + right, top + bottom}; }
+
+        /**
+         * @brief Inset a rectangle without producing negative dimensions.
+         * @param outer Full rectangle in the caller's coordinate space.
+         * @return Interior in the same space, starting at the left and top insets.
+         */
+        constexpr SDL_FRect inset(SDL_FRect outer) const
+        {
+            return {outer.x + left, outer.y + top, std::max(0.0f, outer.w - extent().width),
+                    std::max(0.0f, outer.h - extent().height)};
+        }
+    };
+
     /**
-     * @brief Position a child's anchor relative to its parent's alignment point.
-     * An omitted field uses the parent's default. Explicit TopLeft overrides that
-     * default even in a centred container. Assign {} to restore both defaults.
-     * @code
-     * panel.bounds = {20, 10, 100, 40};
-     * panel.placement = {
-     *     .anchor = UI::Point::TopRight,
-     *     .alignment = UI::outside(UI::Point::BottomLeft)
-     * };
-     * // A 300 by 200 parent places the child's top left at (-120, 210).
-     * @endcode
+     * @param horizontal Left and right inset.
+     * @param vertical Top and bottom inset.
+     * @return Symmetric padding in canvas units.
      */
+    constexpr Padding padding(float horizontal, float vertical)
+    {
+        return {horizontal, vertical, horizontal, vertical};
+    }
+
+    /**
+     * @param all Inset on every side.
+     * @return Uniform padding in canvas units.
+     */
+    constexpr Padding padding(float all) { return padding(all, all); }
+
+    /// Manual coordinates measured from the full parent origin.
+    struct Position
+    {
+        float x = 0; ///< Distance right.
+        float y = 0; ///< Distance down.
+    };
+
+    /**
+     * @param x Distance right of the parent's left edge.
+     * @param y Distance below the parent's top edge.
+     * @return Manual top-left position ignoring parent padding.
+     */
+    constexpr Position relative(float x, float y) { return {x, y}; }
+
+    /// Place an anchor on the child relative to an alignment point on the parent.
     struct Placement
     {
-        std::optional<Point> anchor = {}; ///< Point on the child to place.
-        std::optional<Alignment> alignment = {}; ///< Reference point and direction on the parent.
+        Point anchor = Point::TopLeft; ///< Child point placed at the reference plus offset.
+        Alignment alignment = inside(Point::TopLeft); ///< Parent point and offset convention.
+        SDL_FPoint offset = {}; ///< Additional displacement in alignment coordinates.
 
         /**
          * @brief Convert between signed placement offsets and canvas movement.
          * @param delta Displacement in either coordinate system.
-         * @param fallback Default anchor and inside alignment for omitted fields.
          * @return Displacement with reversed axes flipped. Applying twice restores the input.
          */
-        constexpr SDL_FPoint orientDelta(SDL_FPoint delta, Point fallback = Point::TopLeft) const
+        constexpr SDL_FPoint orientDelta(SDL_FPoint delta) const
         {
-            const auto reference = alignment.value_or(inside(fallback));
-            const auto p = pointFactors(reference.point);
+            const auto p = pointFactors(alignment.point);
             // At the near edge, inside is positive. At the far edge it is negative.
             // A centred axis has no edge, so outside never reverses it.
-            const float nearSign = reference.direction == OffsetDirection::Inside ? 1.0f : -1.0f;
+            const float nearSign = alignment.direction == OffsetDirection::Inside ? 1.0f : -1.0f;
             const auto sign = [nearSign](float factor) {
                 if (factor == 0.5f)
                     return 1.0f;
@@ -248,26 +290,41 @@ namespace UI
         }
 
         /**
-         * @brief Resolve both axes using the parent's allocated size and the child's measured size.
-         * @param parent Available size, excluding any container padding.
-         * @param child Size to allocate to this widget.
-         * @param offset Requested X and Y offsets in canvas units.
-         * @param fallback Default anchor and inside alignment for omitted fields.
-         * @return Child rectangle relative to the available area's top left.
+         * @brief Resolve against a reference rectangle already selected by the parent.
+         * @param area Padded interior for inside alignment, full rectangle for outside.
+         * @param child Measured dimensions.
+         * @return Rectangle in the same space as area.
          */
-        constexpr SDL_FRect resolve(Size parent, Size child, SDL_FPoint offset,
-                                    Point fallback = Point::TopLeft) const
+        constexpr SDL_FRect resolve(SDL_FRect area, Size child) const
         {
-            const auto p = pointFactors(alignment.value_or(inside(fallback)).point);
-            const auto a = pointFactors(anchor.value_or(fallback));
-            const auto delta = orientDelta(offset, fallback);
-            return {
-                parent.width * p.x - child.width * a.x + delta.x,
-                parent.height * p.y - child.height * a.y + delta.y,
-                child.width, child.height
-            };
+            const auto p = pointFactors(alignment.point);
+            const auto a = pointFactors(anchor);
+            const auto delta = orientDelta(offset);
+            return {area.x + area.w * p.x - child.width * a.x + delta.x,
+                    area.y + area.h * p.y - child.height * a.y + delta.y,
+                    child.width, child.height};
         }
     };
+
+    /// A single request is either aligned (default inside top left) or manual.
+    using Positioning = std::variant<Placement, Position>;
+
+    /**
+     * @param anchor Point on the child.
+     * @param alignment Parent point, reference rectangle and offset direction.
+     * @param offset Additional distance in alignment coordinates.
+     * @return Aligned request. For example, align(Point::TopRight, outside(Point::BottomLeft), {20, 10}).
+     */
+    constexpr Placement align(Point anchor, Alignment alignment, SDL_FPoint offset = {})
+    {
+        return {anchor, alignment, offset};
+    }
+
+    /**
+     * @param point Shared anchor and inside alignment point.
+     * @return Aligned request relative to the parent's padded interior.
+     */
+    constexpr Placement align(Point point) { return align(point, inside(point)); }
 
     /** @} */
 

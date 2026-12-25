@@ -23,16 +23,16 @@ public:
      */
     explicit SandboxWindow(Options options) : Window(options)
     {
-        constexpr float padding = 16;
         auto& column = content().createChild<UI::Container>({
             .name = "Controls",
-            .bounds = {0, 0, content().bounds.w, content().bounds.h},
-            .allowDirectDestruction = false,
-            .padding = padding
+            .size = {size.width, 0},
+            .sizing = {.height = UI::SizeMode::Dynamic},
+            .padding = UI::padding(16),
+            .allowDirectDestruction = false
         });
         auto& button = column.createChild<UI::Button>({
             .name = "SpawnButton",
-            .bounds = {0, 0, column.bounds.w - 2 * padding, 36},
+            .size = {column.size.width - column.padding.extent().width, 36},
             .allowDirectDestruction = false,
             .text = "Spawn Window",
             .engine = options.engine,

@@ -53,7 +53,8 @@ public:
         canvas = std::make_unique<UI::Canvas>();
         auto& sandbox = canvas->create<SandboxWindow>({
             .name = "ToasterSandbox",
-            .bounds = {24, 24, 260, 110},
+            .size = {260, 110},
+            .position = UI::relative(24, 24),
             .allowDirectDestruction = false,
             .title = title,
             .engine = Graphics::textEngine(),
@@ -120,7 +121,8 @@ private:
         const auto titleText = "Test Window " + std::to_string(++windowCount);
         auto& window = canvas->create<UI::Window>({
             .name = titleText,
-            .bounds = {308 + offset, 24 + offset, 240, 110},
+            .size = {240, 110},
+            .position = UI::relative(308 + offset, 24 + offset),
             .title = titleText.c_str(),
             .engine = Graphics::textEngine(),
             .font = AppFonts::heading(17),

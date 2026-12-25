@@ -24,13 +24,15 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Local origin and layout size. Text draws at its natural size without clipping.
-            SDL_FRect bounds;
-            /// Anchor on this widget and alignment on its parent. Omitted fields follow parent defaults.
-            Placement placement = {};
+            /// Requested dimensions in canvas units. Dynamic axes ignore the corresponding value.
+            Size size = {};
+            /// Default inside top left. A container parent overrides both positioning modes.
+            Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
-            /// False excludes this widget from parent sizing and container slots.
+            /// Inset the text and inside-aligned children.
+            Padding padding = {};
+            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
@@ -48,8 +50,8 @@ namespace UI
          * @see valid()
          */
         explicit Label(Options options)
-            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly,
-                     options.allowDirectDestruction, options.placement, options.sizing, options.affectsParentSize),
+            : Widget(options.size, options.name, HitTestMode::ChildrenOnly,
+                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
               text(TTF_CreateText(options.engine, options.font, options.text, 0), TTF_DestroyText) {}
 
         /**
@@ -81,12 +83,14 @@ namespace UI
         }
 
     private:
-        /// @return Natural text size expanded to fit any participating children.
+        /// @return Padded text size expanded to fit any participating children.
         Size measure() const override
         {
             const auto textExtent = textSize();
             const auto children = Widget::measure();
-            return {std::max(textExtent.x, children.width), std::max(textExtent.y, children.height)};
+            const auto insets = padding.extent();
+            return {std::max(textExtent.x + insets.width, children.width),
+                    std::max(textExtent.y + insets.height, children.height)};
         }
 
         /**
@@ -96,7 +100,8 @@ namespace UI
          */
         void draw(SDL_Renderer*, const SDL_FRect& area) const override
         {
-            if (text && !TTF_DrawRendererText(text.get(), std::round(area.x), std::round(area.y)))
+            const auto inner = padding.inset(area);
+            if (text && !TTF_DrawRendererText(text.get(), std::round(inner.x), std::round(inner.y)))
                 SDL_Log("Text drawing failed: %s", SDL_GetError());
         }
 

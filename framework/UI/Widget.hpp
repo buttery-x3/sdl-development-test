@@ -75,20 +75,19 @@ namespace UI
             return pendingDestruction || (parent && parent->isPendingDestruction());
         }
 
-        /// Requested offset and fixed dimensions. Dynamic axes ignore the corresponding dimension.
-        SDL_FRect bounds;
+        /// Requested dimensions. Dynamic axes ignore the corresponding dimension.
+        Size size;
 
-        /// Child anchor and parent alignment. Changes take effect on the next layout.
-        Placement placement;
+        /// Manual top-left coordinates or aligned placement. Containers override both.
+        Positioning position;
 
         /// Independent width and height policies, applied at the next measurement.
         Sizing sizing;
 
-        /**
-         * @brief Include this child when its parent measures content.
-         * False also removes it from container stacking and gaps. It keeps free
-         * placement, ownership, drawing and hit testing, which suits overlays.
-         */
+        /// Insets for inside-aligned children and container slots in canvas units.
+        Padding padding;
+
+        /// Include in ordinary parent measurement. Containers always measure all live children.
         bool affectsParentSize;
 
         /// Optional diagnostic name. Names need not be unique.
@@ -173,8 +172,8 @@ namespace UI
          * @warning Destruction of the child or an owning ancestor invalidates the reference.
          *
          * @code
-         * UI::Panel parent({.bounds = {20, 20, 200, 100}});
-         * auto& child = parent.createChild<UI::Panel>({.bounds = {8, 8, 60, 40}});
+         * UI::Panel parent({.size = {200, 100}, .position = UI::relative(20, 20)});
+         * auto& child = parent.createChild<UI::Panel>({.size = {60, 40}, .position = UI::relative(8, 8)});
          * child.background = {80, 160, 220, 255};
          * @endcode
          */
@@ -266,18 +265,21 @@ namespace UI
 
         /**
          * @brief Initialise a widget's local rectangle.
-         * @param bounds Initial offsets and dimensions in canvas units.
+         * @param size Initial dimensions in canvas units.
          * @param name Optional diagnostic name copied at construction.
          * @param mode Initial pointer targeting mode.
          * @param allowDirectDestruction False protects children required by their owner.
-         * @param placement Child anchor and parent alignment, defaulting to the parent's policy.
+         * @param position Manual coordinates or aligned placement, defaulting to inside top left.
          * @param sizing Initial size policies and limits.
-         * @param affectsParentSize Include this widget in parent measurement and container flow.
+         * @param padding Insets for the widget's interior.
+         * @param affectsParentSize Include this widget in ordinary parent measurement.
          */
-        explicit Widget(SDL_FRect bounds, std::string_view name = {},
+        explicit Widget(Size size, std::string_view name = {},
                         HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
-                        Placement placement = {}, Sizing sizing = {}, bool affectsParentSize = true)
-            : bounds(bounds), placement(placement), sizing(sizing), affectsParentSize(affectsParentSize),
+                        Positioning position = {}, Sizing sizing = {}, Padding padding = {},
+                        bool affectsParentSize = true)
+            : size(size), position(position), sizing(sizing), padding(padding),
+              affectsParentSize(affectsParentSize),
               name(name), mode(mode),
               allowDirectDestruction(allowDirectDestruction) {}
 
@@ -300,13 +302,13 @@ namespace UI
 
         /**
          * @brief Measure natural content after all live children have been measured.
-         * @return Largest required extent on each dynamic axis, zero for empty content.
+         * @return Largest required extent on each dynamic axis, at least the combined padding.
          * @note Called only when sizing needs content. Fixed axes and limits are
          * applied by measureTree(). Read child desiredSize(), never old arrangements.
          */
         virtual Size measure() const
         {
-            Size result;
+            Size result = padding.extent();
             for (const auto& child : children)
             {
                 if (child->pendingDestruction || !child->affectsParentSize)
@@ -321,30 +323,42 @@ namespace UI
         /**
          * @brief Calculate a child's space requirement using its current measured size.
          * @param child Participating direct child.
-         * @param fallback Default point shared with arrangement.
-         * @param stack Optional container axis. Slots on that axis ignore placement.
-         * @return Required free extents on dynamic axes and child size on stacked or fixed axes.
+         * @return Full parent extent. Only inside placements reserve both padding edges.
          */
-        Size measureChild(const Widget& child, Point fallback = Point::TopLeft,
-                          std::optional<Direction> stack = {}) const
+        Size measureChild(const Widget& child) const
         {
-            Size size = child.desiredSize();
-            // A zero-sized reference isolates the anchor and signed offset from parent size.
-            const auto zero = child.placement.resolve({}, size, {child.bounds.x, child.bounds.y}, fallback);
-            const auto factors = pointFactors(child.placement.alignment.value_or(inside(fallback)).point);
-            if (sizing.width == SizeMode::Dynamic && stack != Direction::Horizontal)
-                size.width = child.fitExtent(zero.x, size.width, factors.x, true);
-            if (sizing.height == SizeMode::Dynamic && stack != Direction::Vertical)
-                size.height = child.fitExtent(zero.y, size.height, factors.y, false);
-            return size;
+            const auto desired = child.desiredSize();
+            // A zero reference isolates the anchor and offset from the unknown parent size.
+            const auto zero = child.resolvePosition({}, {});
+            SDL_FPoint factors{};
+            Size insets{};
+            if (const auto* aligned = std::get_if<Placement>(&child.position))
+            {
+                factors = pointFactors(aligned->alignment.point);
+                if (aligned->alignment.direction == OffsetDirection::Inside)
+                    insets = padding.extent();
+            }
+            Size needed = desired;
+            if (sizing.width == SizeMode::Dynamic)
+                needed.width = child.fitExtent(zero.x, desired.width, factors.x, true) + insets.width;
+            if (sizing.height == SizeMode::Dynamic)
+                needed.height = child.fitExtent(zero.y, desired.height, factors.y, false) + insets.height;
+            return needed;
         }
 
         /**
-         * @brief Override to allocate direct children after this widget's own position resolves.
-         * Each child starts with its placement resolved against this widget's local size. Use
-         * arrangeChild() for custom slots. Descendants are arranged after this returns.
+         * @brief Arrange direct children against the full or padded parent rectangle.
+         * Overrides can replace this pass entirely or call it before overriding specific slots.
+         * Descendants are arranged after this returns.
          */
-        virtual void arrangeChildren() {}
+        virtual void arrangeChildren()
+        {
+            const SDL_FRect full{0, 0, resolved.local.w, resolved.local.h};
+            const auto inner = padding.inset(full);
+            for (const auto& child : children)
+                if (!child->pendingDestruction)
+                    arrangeChild(*child, child->resolvePosition(full, inner));
+        }
 
         /**
          * @brief Assign a child rectangle for this pass without changing its request.
@@ -484,11 +498,27 @@ namespace UI
                 child->sweepDestroyedChildren();
         }
 
+        /**
+         * @brief Resolve this widget's request without changing it.
+         * @param full Parent rectangle in local coordinates.
+         * @param inner Parent rectangle after padding.
+         * @return Local allocation using this pass's desired size.
+         */
+        SDL_FRect resolvePosition(SDL_FRect full, SDL_FRect inner) const
+        {
+            if (const auto* manual = std::get_if<Position>(&position))
+                return {full.x + manual->x, full.y + manual->y, resolved.desired.width, resolved.desired.height};
+
+            const auto& aligned = std::get<Placement>(position);
+            return aligned.resolve(aligned.alignment.direction == OffsetDirection::Inside ? inner : full,
+                                   resolved.desired);
+        }
+
         /// Measure the complete tree before assigning the root's rectangle and descending.
         void layoutTree()
         {
             measureTree();
-            resolved.local = {bounds.x, bounds.y, resolved.desired.width, resolved.desired.height};
+            resolved.local = resolvePosition({}, {});
             arrangeTree({});
         }
 
@@ -524,7 +554,7 @@ namespace UI
                 return;
             for (const auto& child : children)
                 child->measureTree();
-            resolved.desired = sizing.resolve(bounds, sizing.needsContent() ? measure() : Size{});
+            resolved.desired = sizing.resolve(size, sizing.needsContent() ? measure() : Size{});
         }
 
         /**
@@ -539,14 +569,6 @@ namespace UI
             resolved.canvas.x += parentPosition.x;
             resolved.canvas.y += parentPosition.y;
 
-            for (const auto& child : children)
-            {
-                if (child->pendingDestruction)
-                    continue;
-                child->resolved.local = child->placement.resolve(
-                    {resolved.local.w, resolved.local.h}, child->desiredSize(),
-                    {child->bounds.x, child->bounds.y});
-            }
             arrangeChildren();
             for (const auto& child : children)
                 child->arrangeTree({resolved.canvas.x, resolved.canvas.y});
@@ -579,7 +601,7 @@ namespace UI
             draw(renderer, area);
         }
 
-        LayoutResult resolved; ///< Last measured size and arranged rectangles, separate from bounds.
+        LayoutResult resolved; ///< Last measured size and arranged rectangles, separate from requests.
 #ifndef NDEBUG
         mutable bool warnedWidth = false;  ///< Suppress repeated warnings until width fits again.
         mutable bool warnedHeight = false; ///< Suppress repeated warnings until height fits again.

@@ -11,7 +11,7 @@
 namespace UI
 {
     /**
-     * @brief Background colours and padding for naturally sized buttons.
+     * @brief Background colours for button states.
      * @ingroup ui
      */
     struct ButtonStyle
@@ -20,7 +20,6 @@ namespace UI
         SDL_Color hovered  = {55, 90, 140, 255};  ///< Pointer inside.
         SDL_Color pressed  = {25, 45, 75, 255};   ///< Left button held inside.
         SDL_Color disabled = {55, 60, 70, 255};   ///< Activation disabled.
-        SDL_FPoint padding = {16, 5}; ///< Space on each horizontal and vertical side of a dynamic caption.
     };
 
     /**
@@ -31,7 +30,7 @@ namespace UI
      * The button handles capture, hover feedback and cancellation internally.
      * @code
      * auto& button = column.createChild<UI::Button>({
-     *     .bounds = {0, 0, 228, 36}, .text = "Reset", .engine = engine, .font = font
+     *     .size = {228, 36}, .text = "Reset", .engine = engine, .font = font
      * });
      * resetConnection = button.clicked.connect(this, &Editor::resetEmitter);
      * @endcode
@@ -43,12 +42,15 @@ namespace UI
         struct Options
         {
             std::string_view name = {}; ///< Optional diagnostic name.
-            SDL_FRect bounds;           ///< Rectangle relative to the parent.
-            /// Anchor on this widget and alignment on its parent. Omitted fields follow parent defaults.
-            Placement placement = {};
+            /// Requested dimensions in canvas units. Dynamic axes ignore the corresponding value.
+            Size size = {};
+            /// Default inside top left. A container parent overrides both positioning modes.
+            Positioning position = {};
             /// Select fixed or dynamic dimensions and apply independent limits.
             Sizing sizing = {};
-            /// False excludes this widget from parent sizing and container slots.
+            /// Inset the caption and inside-aligned children. Dynamic size includes these margins.
+            Padding padding = UI::padding(16, 5);
+            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
@@ -65,13 +67,14 @@ namespace UI
          * @see valid()
          */
         explicit Button(Options options)
-            : Panel({.name = options.name, .bounds = options.bounds, .placement = options.placement,
-                     .sizing = options.sizing, .affectsParentSize = options.affectsParentSize,
+            : Panel({.name = options.name, .size = options.size, .position = options.position,
+                     .sizing = options.sizing, .padding = options.padding,
+                     .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction}),
               style(options.style), enabled(options.enabled),
               label(createChild<Label>({
-                  .name = "Caption", .bounds = {},
-                  .placement = {.anchor = Point::Middle, .alignment = inside(Point::Middle)},
+                  .name = "Caption",
+                  .position = align(Point::Middle),
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
@@ -103,15 +106,6 @@ namespace UI
         }
 
     private:
-        /// @return Space for the centred caption with padding, or larger participating children.
-        Size measure() const override
-        {
-            const auto caption = label.desiredSize();
-            const auto children = Widget::measure();
-            return {std::max(children.width, caption.width + 2 * style.padding.x),
-                    std::max(children.height, caption.height + 2 * style.padding.y)};
-        }
-
         /// Resolve the fill from enabled, hover and press state. Disabled takes precedence.
         void refreshColour()
         {
@@ -167,7 +161,7 @@ namespace UI
             refreshColour();
         }
 
-        ButtonStyle style; ///< Local state colours and caption padding.
+        ButtonStyle style; ///< Local state colours.
         bool enabled; ///< Controls activation independently of hit testing.
         bool pressed = false; ///< Pending click, cleared on disable even if capture continues.
         Label& label; ///< Borrowed caption owned by this button and protected from direct removal.
