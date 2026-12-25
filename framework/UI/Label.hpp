@@ -5,7 +5,9 @@
  */
 #pragma once
 
+#include "Typography.hpp"
 #include "Widget.hpp"
+#include "../Graphics/Graphics.hpp"
 #include <SDL3_ttf/SDL_ttf.h>
 #include <cmath>
 #include <memory>
@@ -36,23 +38,41 @@ namespace UI
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
-            /// Text engine for the target renderer. Must outlive the label.
-            TTF_TextEngine* engine;
-            /// Loaded font that must outlive the label.
-            TTF_Font* font;
+            /// Borrowed engine, defaulting to the framework renderer's text engine.
+            TTF_TextEngine* engine = Graphics::textEngine();
+            /// Snapshot of the body style unless a complete style is supplied.
+            TextStyle textStyle = typography().body;
+            /// Optional font override. Keeps the style colour and must outlive the label.
+            TTF_Font* font = nullptr;
             /// Null-terminated UTF-8 string copied during construction.
             const char* text;
         };
 
         /**
-         * @brief Create persistent text for the supplied font and renderer.
+         * @brief Create persistent text and apply its colour without modifying the font.
          * @param options Initial label settings.
+         * @code
+         * UI::Label label({.textStyle = {.font = AppFonts::mono(13), .colour = {130, 220, 150, 255}},
+         *                  .text = "60 FPS"});
+         * @endcode
          * @see valid()
          */
         explicit Label(Options options)
             : Widget(options.size, options.name, HitTestMode::ChildrenOnly,
                      options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
-              text(TTF_CreateText(options.engine, options.font, options.text, 0), TTF_DestroyText) {}
+              text(nullptr, TTF_DestroyText)
+        {
+            auto* font = options.font ? options.font : options.textStyle.font;
+            if (!options.engine || !font)
+            {
+                SDL_SetError("Label requires a text engine and font. Initialise graphics and set typography first.");
+                return;
+            }
+            text.reset(TTF_CreateText(options.engine, font, options.text, 0));
+            const auto colour = options.textStyle.colour;
+            if (text && !TTF_SetTextColor(text.get(), colour.r, colour.g, colour.b, colour.a))
+                text.reset();
+        }
 
         /**
          * @brief Check whether SDL_ttf created the text object.

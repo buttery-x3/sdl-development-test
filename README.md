@@ -36,6 +36,7 @@ sdl-development-test/
 ├── app/
 │   ├── App.hpp              # Configuration, resources, input and window creation
 │   ├── Resources.hpp        # Core collection and named font references
+│   ├── Typography.hpp       # Sandbox text styles for labels, titles and buttons
 │   └── SandboxWindow.hpp    # Persistent controls and spawn request
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
@@ -224,6 +225,8 @@ To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.h
 Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
 
 [App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add new font files and licences to `font_assets` in CMakeLists.txt.
+
+[Sandbox typography](app/Typography.hpp) supplies [UI defaults](framework/UI/Typography.hpp) after fonts load. Labels, window titles and button captions use `body`, `windowTitle` and `button` respectively. A role without a font inherits the complete body style. Widget options capture the current style and shared text engine when constructed. Pass `.textStyle` for a complete font and RGBA colour, `.font` to override just the font, or `.engine` for another text engine. Destroy the widgets and call `UI::resetTypography()` before unloading their fonts.
 
 The sandbox uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular and SemiBold and keeps IBM Plex Mono available for diagnostics. CMake supplies the same relative paths on both platforms.
 

@@ -12,6 +12,7 @@
 #include "../framework/UI/Window.hpp"
 #include "Resources.hpp"
 #include "SandboxWindow.hpp"
+#include "Typography.hpp"
 #include <memory>
 #include <string>
 
@@ -41,8 +42,19 @@ public:
         };
     }
 
-    /// @return True when every core asset is ready for the sandbox.
-    bool loadResources() override { return AppResources::core.load(); }
+    /// @return True when core assets and the sandbox text defaults are ready for widget creation.
+    bool loadResources() override
+    {
+        if (!AppResources::core.load())
+            return false;
+        const auto defaults = AppTypography::create();
+        if (!defaults.windowTitle.font || !UI::setTypography(defaults))
+        {
+            SDL_Log("Failed to configure sandbox typography: %s", SDL_GetError());
+            return false;
+        }
+        return true;
+    }
 
     /**
      * @brief Create the persistent window and connect it to the app.
@@ -57,8 +69,6 @@ public:
             .position = UI::relative(24, 24),
             .allowDirectDestruction = false,
             .title = title,
-            .engine = Graphics::textEngine(),
-            .font = AppFonts::heading(17),
             .allowsMoving = true
         });
         if (!sandbox.ready())
@@ -106,8 +116,12 @@ public:
         canvas.reset();
     }
 
-    /// Release all core assets before SDL_ttf shuts down.
-    void unloadResources() override { AppResources::core.unload(); }
+    /// Clear borrowed defaults before closing the fonts they reference.
+    void unloadResources() override
+    {
+        UI::resetTypography();
+        AppResources::core.unload();
+    }
 
 private:
     /**
@@ -124,8 +138,6 @@ private:
             .size = {240, 110},
             .position = UI::relative(308 + offset, 24 + offset),
             .title = titleText.c_str(),
-            .engine = Graphics::textEngine(),
-            .font = AppFonts::heading(17),
             .allowsClosing = true,
             .allowsMoving = true
         });

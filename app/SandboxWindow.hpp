@@ -8,7 +8,6 @@
 #include "../framework/UI/Button.hpp"
 #include "../framework/UI/Container.hpp"
 #include "../framework/UI/Window.hpp"
-#include "Resources.hpp"
 
 /**
  * @brief Owns the sandbox controls and asks App to create additional windows.
@@ -36,7 +35,6 @@ public:
             .allowDirectDestruction = false,
             .text = "Spawn Window",
             .engine = options.engine,
-            .font = AppFonts::regular(15),
             .style = {
                 .normal = {33, 98, 170, 255},
                 .hovered = {38, 119, 201, 255},

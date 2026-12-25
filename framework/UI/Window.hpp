@@ -44,10 +44,12 @@ namespace UI
             bool allowDirectDestruction = true;
             /// Null-terminated UTF-8 title copied into the title label.
             const char* title;
-            /// Borrowed text engine that must outlive the window.
-            TTF_TextEngine* engine;
-            /// Borrowed title font that must outlive the window.
-            TTF_Font* font;
+            /// Borrowed engine shared by the title and close control.
+            TTF_TextEngine* engine = Graphics::textEngine();
+            /// Title and close glyph appearance, independent of content widgets.
+            TextStyle textStyle = typography().windowTitle;
+            /// Optional borrowed override for the title style's font only.
+            TTF_Font* font = nullptr;
             /// Add a title-bar X that requests deferred destruction on click.
             /// Protected windows (allowDirectDestruction = false) always omit it.
             bool allowsClosing = false;
@@ -80,6 +82,7 @@ namespace UI
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
+                  .textStyle = options.textStyle,
                   .font = options.font,
                   .text = options.title
               })),
@@ -112,6 +115,7 @@ namespace UI
                 .allowDirectDestruction = false,
                 .text = "X",
                 .engine = options.engine,
+                .textStyle = options.textStyle,
                 .font = options.font,
                 .style = {
                     .normal = {0, 0, 0, 0},
@@ -214,9 +218,9 @@ namespace UI
         }
 
         /// Title bar side padding and minimum gap between title and close control.
-        static constexpr float titleMargin = 16;
+        static constexpr float titleMargin = 8;
         /// Title bar height and content origin offset in canvas units.
-        static constexpr float titleHeight = 42;
+        static constexpr float titleHeight = 32;
         static constexpr float closeSize = 30; ///< Square hit area in canvas units.
         static constexpr float closeInset = (titleHeight - closeSize) / 2; ///< Match the vertical margins.
         // Construct the bar before its label. Internal children reject direct destruction.
@@ -231,3 +235,4 @@ namespace UI
         Events::Connection dragEnd; ///< Include the final release position before capture ends.
     };
 }
+	

@@ -30,7 +30,7 @@ namespace UI
      * The button handles capture, hover feedback and cancellation internally.
      * @code
      * auto& button = column.createChild<UI::Button>({
-     *     .size = {228, 36}, .text = "Reset", .engine = engine, .font = font
+     *     .size = {228, 36}, .text = "Reset"
      * });
      * resetConnection = button.clicked.connect(this, &Editor::resetEmitter);
      * @endcode
@@ -55,8 +55,12 @@ namespace UI
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
             const char* text;           ///< UTF-8 caption copied during construction.
-            TTF_TextEngine* engine;     ///< Borrowed engine that must outlive the button.
-            TTF_Font* font;             ///< Borrowed font that must outlive the button.
+            /// Borrowed engine for the caption, defaulting to the shared renderer's engine.
+            TTF_TextEngine* engine = Graphics::textEngine();
+            /// Caption appearance, independent of the background state colours.
+            TextStyle textStyle = typography().button;
+            /// Optional borrowed override for the style's font only.
+            TTF_Font* font = nullptr;
             ButtonStyle style = {};     ///< Per-button copy of the state colours.
             bool enabled = true;        ///< Allow activation initially.
         };
@@ -78,6 +82,7 @@ namespace UI
                   .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
+                  .textStyle = options.textStyle,
                   .font = options.font, .text = options.text
               }))
         {
