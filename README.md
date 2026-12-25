@@ -2,6 +2,10 @@
 
 Toaster Sandbox is a small SDL3 application for developing a reusable C++ framework for future Flamehorn projects. The same source builds for Windows and the browser.
 
+The desktop window starts at 1280 × 720. The web build fills the browser viewport. The launchers follow their top corners until you move them. Drag the Plum launcher to the left and resize again to see it keep its new position relative to the canvas's top left.
+
+Shrink the host until a launcher touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
+
 Click **Spawn Window** in both launchers to compare the Dark and Plum themes on one canvas. Each launcher opens numbered windows below its starting position. Click a window to bring it forward, drag its title bar to move it, and click the **X** to dismiss a numbered window.
 
 ## Objectives
@@ -125,7 +129,7 @@ Verify the installation:
 em++ --version
 ```
 
-The first web build may need internet access to fetch the Emscripten ports for SDL3 and SDL3_ttf.
+The first web build may need internet access to fetch the Emscripten ports for SDL3 and SDL3_ttf. The web target requires SDL 3.4.0 or newer for `SDL_WINDOW_FILL_DOCUMENT`.
 
 ## Building and Running
 

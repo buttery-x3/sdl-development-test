@@ -61,8 +61,18 @@ namespace Graphics
      */
     inline bool init(const Framework::AppConfig& config)
     {
+        SDL_WindowFlags flags = config.resizable ? SDL_WINDOW_RESIZABLE : 0;
+#ifdef __EMSCRIPTEN__
+        // SDL owns both the canvas drawing buffer and its size on the page.
+        if (config.fillDocument)
+            flags |= SDL_WINDOW_FILL_DOCUMENT;
+#else
+        if (config.maximized)
+            flags |= SDL_WINDOW_MAXIMIZED;
+#endif
+
         if (!SDL_CreateWindowAndRenderer(config.title.c_str(), config.width, config.height,
-                                         0, &Internal::window, &Internal::renderer))
+                                         flags, &Internal::window, &Internal::renderer))
             return false;
 
         if (!SDL_SetRenderVSync(renderer(), config.vsync ? 1 : 0))

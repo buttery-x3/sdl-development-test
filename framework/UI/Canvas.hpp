@@ -10,6 +10,7 @@
 #include "../Scheduling/Scheduler.hpp"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <optional>
 #include <ranges>
 
@@ -67,7 +68,8 @@ namespace UI
          * @brief Override the root's dimensions independently of the drawing origin.
          * @param width Horizontal extent in canvas units. Negative values become zero.
          * @param height Vertical extent in canvas units. Negative values become zero.
-         * @note The next layout uses this size. Descendants may extend outside it.
+         * @note The next layout constrains top-level positions to this size. Overflow
+         * is clipped at the canvas boundary, including children outside their parent.
          * @see resetSize()
          */
         void setSize(float width, float height)
@@ -157,7 +159,7 @@ namespace UI
         /**
          * @brief Find the frontmost eligible widget without dispatching events.
          * @param position Point in renderer coordinates, including the canvas origin.
-         * @return Borrowed target or nullptr on a miss. Valid until the widget is destroyed.
+         * @return Borrowed target or nullptr on a miss or outside the canvas. Valid until destroyed.
          * @code
          * if (auto* target = canvas.hitTest({50, 60}))
          *     SDL_Log("Hit: %s", target->debugPath().c_str());
@@ -225,6 +227,7 @@ namespace UI
         /**
          * @brief Lay out and draw the tree, refreshing hover even without mouse motion.
          * @param renderer Borrowed SDL renderer shared with any label text engines.
+         * @note Intersect the canvas with the caller's clip and restore it after all strata.
          */
         void render(SDL_Renderer* renderer)
         {
@@ -239,12 +242,38 @@ namespace UI
                     layout(renderer);
             }
             ensureDrawOrder();
+            SDL_Rect clip = clipBounds();
+            if (SDL_RectEmpty(&clip))
+                return;
+
+            SDL_Rect previous{};
+            const bool clipped = SDL_RenderClipEnabled(renderer);
+            if (clipped)
+            {
+                const SDL_Rect canvas = clip;
+                if (!SDL_GetRenderClipRect(renderer, &previous) ||
+                    !SDL_GetRectIntersection(&canvas, &previous, &clip))
+                    return;
+            }
+            if (!SDL_SetRenderClipRect(renderer, &clip))
+                return;
             for (const auto& layer : layers)
                 for (const Widget* widget : layer)
                     widget->drawAt(renderer, origin);
+            SDL_SetRenderClipRect(renderer, clipped ? &previous : nullptr);
         }
 
     private:
+        /// @return Canvas bounds in renderer coordinates, rounded inward to whole pixels for drawing and hits.
+        SDL_Rect clipBounds() const
+        {
+            const auto area = root.localBounds();
+            const int left = static_cast<int>(std::ceil(origin.x));
+            const int top = static_cast<int>(std::ceil(origin.y));
+            return {left, top, static_cast<int>(std::floor(origin.x + area.w)) - left,
+                               static_cast<int>(std::floor(origin.y + area.h)) - top};
+        }
+
         /**
          * @brief Search the current layout front to back without triggering a second pass.
          * @param position Point in renderer coordinates.
@@ -253,6 +282,11 @@ namespace UI
          */
         Widget* findHit(SDL_FPoint position)
         {
+            // Captured motion and release bypass hit testing. Hover still ends at the edge.
+            const auto clip = clipBounds();
+            if (position.x < clip.x || position.y < clip.y ||
+                position.x >= clip.x + clip.w || position.y >= clip.y + clip.h)
+                return nullptr;
             ensureDrawOrder();
             position.x -= origin.x;
             position.y -= origin.y;
@@ -444,6 +478,15 @@ namespace UI
             Root(Canvas& owner, ThemeHandle selected) : Widget(std::move(selected), {}), owner(owner) {}
 
         private:
+            /// Adjust only top-level allocations before descendants arrange. Preserve all position requests.
+            void arrangeChildren() override
+            {
+                Widget::arrangeChildren();
+                for (const auto& child : childWidgets())
+                    if (!child->isPendingDestruction())
+                        arrangeChild(*child, constrainToCanvas(child->localBounds(), size));
+            }
+
             /// Supply the required draw hook without producing visible content.
             void draw(SDL_Renderer*, const SDL_FRect&) const override {}
             /// Forward descendant changes to the canvas's coalesced rebuild.

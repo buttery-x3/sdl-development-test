@@ -57,7 +57,7 @@ namespace UI
             /// Add a title-bar X that requests deferred destruction on click.
             /// Protected windows (allowDirectDestruction = false) always omit it.
             bool allowsClosing = false;
-            /// Allow left-button title-bar dragging. Preserve placement and allow canvas overflow.
+            /// Allow left-button title-bar dragging. Moving the window replaces alignment with manual positioning.
             bool allowsMoving = false;
         };
 
@@ -173,7 +173,7 @@ namespace UI
         bool raisesOnPress() const override { return true; }
 
         /**
-         * @brief Remember the exact point grabbed on the bar. Capture owns the drag lifetime.
+         * @brief Remember the point grabbed on the title bar for the entire drag.
          * @param event Direct title-bar press. Child controls receive their own presses.
          */
         void beginDrag(PointerEvent& event)
@@ -183,9 +183,9 @@ namespace UI
         }
 
         /**
-         * @brief Keep the grabbed point under the pointer without changing anchors or sizing.
-         * @param event Motion or final release, relative to the freshly laid out title bar.
-         * @note Canvas releases capture after the matching up or on cancellation.
+         * @brief Keep the original grab point under the pointer wherever the canvas permits.
+         * @param event Captured motion or final release in canvas coordinates.
+         * @note Each axis stays at its edge until the pointer brings the grab point back in range.
          */
         void followPointer(PointerEvent& event)
         {
@@ -193,20 +193,19 @@ namespace UI
                 (event.type == PointerEventType::Up && event.button != SDL_BUTTON_LEFT))
                 return;
 
-            const auto point = event.localPosition();
-            const SDL_FPoint delta{point.x - grabPoint.x, point.y - grabPoint.y};
-            if (auto* manual = std::get_if<Position>(&position))
-            {
-                manual->x += delta.x;
-                manual->y += delta.y;
-            }
-            else
-            {
-                auto& aligned = std::get<Placement>(position);
-                const auto offset = aligned.orientDelta(delta);
-                aligned.offset.x += offset.x;
-                aligned.offset.y += offset.y;
-            }
+            const auto extent = parentExtent();
+            const auto visible = localBounds();
+            const auto area = constrainToCanvas({
+                event.position.x - grabPoint.x, event.position.y - grabPoint.y,
+                visible.w, visible.h
+            }, extent);
+
+            // A click or continued pressure against an edge must not commit a temporary resize correction.
+            if (area.x == visible.x && area.y == visible.y)
+                return;
+
+            // Windows belong directly to the canvas, so the visible top left is the manual position.
+            position = relative(area.x, area.y);
         }
 
         /// Request removal of the whole window. The current event finishes before the canvas sweeps it.
@@ -227,7 +226,7 @@ namespace UI
                     std::max(children.height, titleHeight)};
         }
 
-        /// Allocate the bar and remaining content after applying window limits. Overflow stays visible.
+        /// Allocate the bar and content. Only the canvas clips overflow beyond the window.
         void arrangeChildren() override
         {
             Widget::arrangeChildren();
@@ -249,7 +248,7 @@ namespace UI
         Panel& contentPanel; ///< Borrowed child that anchors application content below the bar.
         Button* closeButton = nullptr; ///< Optional button owned by the title bar.
         Events::Connection closeConnection; ///< Disconnect before the base widget releases the title bar.
-        SDL_FPoint grabPoint = {}; ///< Title-bar coordinates, meaningful only during capture.
+        SDL_FPoint grabPoint = {}; ///< Fixed offset from the title bar's top left during capture.
         Events::Connection dragStart; ///< Direct press listener for movable windows.
         Events::Connection dragMove; ///< Track motion even beyond the title bar during capture.
         Events::Connection dragEnd; ///< Include the final release position before capture ends.

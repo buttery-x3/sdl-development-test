@@ -59,8 +59,9 @@
  * @section layout_cache Reading results
  * Widget::localBounds() is relative to the parent. Widget::canvasBounds() includes
  * ancestor positions. Neither includes Canvas::origin, which is added for drawing
- * and subtracted for hit testing. Canvas dimensions establish the root rectangle
- * without clipping descendants. Pending branches are skipped.
+ * and subtracted for hit testing. The canvas constrains only its direct children's
+ * resolved positions. Descendants may overflow their parents, but drawing and
+ * new hits stop at the canvas boundary. Pending branches are skipped.
  *
  * Results are snapshots, initially zero. Canvas::layout(), hit testing and rendering
  * refresh them synchronously. After editing layout requests, call layout() before reading
@@ -81,6 +82,19 @@ namespace UI
     /** @addtogroup layout
      *  @{
      */
+
+    /**
+     * @brief Keep a top-level rectangle inside the canvas without changing its size.
+     * @param area Requested rectangle in canvas coordinates.
+     * @param extent Available canvas dimensions in layout units.
+     * @return Closest fitting position, pinned to zero on each oversized axis.
+     */
+    constexpr SDL_FRect constrainToCanvas(SDL_FRect area, Size extent)
+    {
+        area.x = std::clamp(area.x, 0.0f, std::max(0.0f, extent.width - area.w));
+        area.y = std::clamp(area.y, 0.0f, std::max(0.0f, extent.height - area.h));
+        return area;
+    }
 
     /// Select the requested dimension or derive it from content.
     enum class SizeMode { Fixed, Dynamic };

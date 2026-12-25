@@ -30,14 +30,17 @@ class App : public Framework::Application
 public:
     /**
      * @brief Choose the sandbox display settings before graphics startup.
-     * @return Window title, initial size, VSync preference and clear colour.
+     * @return Initial desktop size, host resizing options and rendering preferences.
      */
     Framework::AppConfig configure() const override
     {
         return {
             .title = title,
-            .width = 800,
-            .height = 600,
+            .width = 1280,
+            .height = 720,
+            .resizable = true,
+            .maximized = false,
+            .fillDocument = true,
             .vsync = true,
             .clearColor = {20, 25, 35, 255}
         };
@@ -65,7 +68,7 @@ public:
         auto& sandbox = canvas->create<SandboxWindow>({
             .name = "ToasterSandbox",
             .size = {260, 110},
-            .position = UI::relative(24, 24),
+            .position = UI::align(UI::Point::TopLeft, UI::inside(UI::Point::TopLeft), {24, 24}),
             .allowDirectDestruction = false,
             .title = title,
             .allowsMoving = true
@@ -74,7 +77,7 @@ public:
         auto& alternate = canvas->create<SandboxWindow>({
             .name = "PlumSandbox",
             .size = {260, 138},
-            .position = UI::relative(308, 24),
+            .position = UI::align(UI::Point::TopRight, UI::inside(UI::Point::TopRight), {24, 24}),
             .theme = plum,
             .allowDirectDestruction = false,
             .title = "Plum Sandbox",
@@ -136,19 +139,20 @@ public:
 
 private:
     /// Inherit the canvas theme for the left column.
-    void spawnDefault() { spawnWindow(std::nullopt, "Dark", 24, windowCount); }
+    void spawnDefault() { spawnWindow(std::nullopt, "Dark", UI::Point::TopLeft, windowCount); }
 
     /// Spawned windows are canvas siblings, so select Plum again for this column.
-    void spawnPlum() { spawnWindow(plum, "Plum", 308, plumCount); }
+    void spawnPlum() { spawnWindow(plum, "Plum", UI::Point::TopRight, plumCount); }
 
     /**
      * @brief Compare inherited panels with a local override on every second window.
      * @param selected Optional theme for this entire window. Omit to inherit from the canvas.
      * @param themeName Name shown inside the example panel.
-     * @param x Starting column in canvas units.
+     * @param corner Launcher corner from which successive windows cascade inward.
      * @param count Number of windows spawned by this launcher, incremented here.
      */
-    void spawnWindow(const std::optional<UI::Theme>& selected, const char* themeName, float x, unsigned& count)
+    void spawnWindow(const std::optional<UI::Theme>& selected, const char* themeName,
+                     UI::Point corner, unsigned& count)
     {
         const float offset = 28.0f * (count % 5);
         const auto titleText = "Test Window " + std::to_string(++count);
@@ -157,7 +161,7 @@ private:
         auto& window = canvas->create<UI::Window>({
             .name = caption + " / " + titleText,
             .size = {260, 116},
-            .position = UI::relative(x + offset, 186 + offset),
+            .position = UI::align(corner, UI::inside(corner), {24 + offset, 186 + offset}),
             .theme = selected,
             .title = titleText.c_str(),
             .allowsClosing = true,

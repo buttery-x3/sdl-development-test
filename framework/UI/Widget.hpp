@@ -306,6 +306,15 @@ namespace UI
          */
         const auto& childWidgets() const { return children; }
 
+        /// @return Parent's last arranged dimensions in layout units, or zero if detached.
+        Size parentExtent() const
+        {
+            if (!parent)
+                return {};
+            const auto area = parent->localBounds();
+            return {area.w, area.h};
+        }
+
         /**
          * @brief Measure natural content after all live children have been measured.
          * @return Largest required extent on each dynamic axis, at least the combined padding.
