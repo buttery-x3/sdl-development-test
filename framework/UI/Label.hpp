@@ -25,6 +25,12 @@ namespace UI
             std::string_view name = {};
             /// Local origin and layout size. Text draws at its natural size without clipping.
             SDL_FRect bounds;
+            /// Anchor on this widget and alignment on its parent. Omitted fields follow parent defaults.
+            Placement placement = {};
+            /// Select fixed or dynamic dimensions and apply independent limits.
+            Sizing sizing = {};
+            /// False excludes this widget from parent sizing and container slots.
+            bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
             /// Text engine for the target renderer. Must outlive the label.
@@ -41,7 +47,8 @@ namespace UI
          * @see valid()
          */
         explicit Label(Options options)
-            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly, options.allowDirectDestruction),
+            : Widget(options.bounds, options.name, HitTestMode::ChildrenOnly,
+                     options.allowDirectDestruction, options.placement, options.sizing, options.affectsParentSize),
               text(TTF_CreateText(options.engine, options.font, options.text, 0), TTF_DestroyText) {}
 
         /**
@@ -63,7 +70,7 @@ namespace UI
         }
 
         /**
-         * @brief Replace the displayed string while keeping the current layout bounds.
+         * @brief Replace the string. The next measurement refreshes dynamic dimensions.
          * @param value Null-terminated UTF-8 text.
          * @return False if the text object is missing or SDL_ttf rejects the update.
          */
@@ -73,6 +80,14 @@ namespace UI
         }
 
     private:
+        /// @return Natural text size expanded to fit any participating children.
+        Size measure() const override
+        {
+            const auto textExtent = textSize();
+            const auto children = Widget::measure();
+            return {std::max(textExtent.x, children.width), std::max(textExtent.y, children.height)};
+        }
+
         /**
          * @brief Draw the text through the renderer bound to its text engine.
          * @param area Resolved rectangle in renderer coordinates. Only its origin is used.

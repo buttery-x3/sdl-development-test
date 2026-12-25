@@ -9,8 +9,8 @@
 #include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
 #include "../framework/UI/Canvas.hpp"
+#include "../framework/UI/Window.hpp"
 #include "SandboxWindow.hpp"
-#include "TestWindow.hpp"
 #include <memory>
 #include <string>
 
@@ -66,7 +66,8 @@ public:
             .allowDirectDestruction = false,
             .title = title,
             .engine = Graphics::textEngine(),
-            .font = font
+            .font = font,
+            .allowsMoving = true
         });
         if (!sandbox.ready())
             return false;
@@ -126,15 +127,20 @@ private:
         // Repeat the cascade so each new close button stays inside the sandbox.
         const float offset = 28.0f * (windowCount % 5);
         const auto titleText = "Test Window " + std::to_string(++windowCount);
-        auto& window = canvas->create<TestWindow>({
+        auto& window = canvas->create<UI::Window>({
             .name = titleText,
             .bounds = {308 + offset, 24 + offset, 240, 110},
             .title = titleText.c_str(),
             .engine = Graphics::textEngine(),
-            .font = font
+            .font = font,
+            .allowsClosing = true,
+            .allowsMoving = true
         });
-        if (!window.ready())
+        if (!window.valid())
+        {
+            SDL_Log("Failed to create %s: %s", titleText.c_str(), SDL_GetError());
             window.destroy();
+        }
     }
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.

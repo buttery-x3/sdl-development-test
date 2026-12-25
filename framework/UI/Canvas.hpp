@@ -159,6 +159,8 @@ namespace UI
 
         /**
          * @brief Route a press through ancestors, its target and back through ancestors.
+         * A left press raises the hit window within each stratum before handlers run.
+         * The original hit still receives the press through the normal route.
          * @param position Renderer coordinates, including the canvas origin.
          * @param button SDL button number.
          * @param clicks Consecutive click count supplied by SDL.
@@ -383,6 +385,14 @@ namespace UI
             std::vector<Widget*> ancestors;
             for (auto* parent = target->parent; parent != &root; parent = parent->parent)
                 ancestors.push_back(parent);
+
+            if (type == PointerEventType::Down && button == SDL_BUTTON_LEFT)
+            {
+                // Reordering moves owning pointers only. The route remains valid.
+                auto* branch = ancestors.empty() ? target : ancestors.back();
+                if (branch->raisesOnPress())
+                    bringToFront(*branch);
+            }
 
             PointerEvent event(capture, type, target, localPointer(), button, clicks);
             const bool releasing = type == PointerEventType::Up && capture.owner == target &&

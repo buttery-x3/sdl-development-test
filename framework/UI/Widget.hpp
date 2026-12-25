@@ -75,8 +75,21 @@ namespace UI
             return pendingDestruction || (parent && parent->isPendingDestruction());
         }
 
-        /// Requested offset and fixed size in canvas units. Layout preserves these inputs.
+        /// Requested offset and fixed dimensions. Dynamic axes ignore the corresponding dimension.
         SDL_FRect bounds;
+
+        /// Child anchor and parent alignment. Changes take effect on the next layout.
+        Placement placement;
+
+        /// Independent width and height policies, applied at the next measurement.
+        Sizing sizing;
+
+        /**
+         * @brief Include this child when its parent measures content.
+         * False also removes it from container stacking and gaps. It keeps free
+         * placement, ownership, drawing and hit testing, which suits overlays.
+         */
+        bool affectsParentSize;
 
         /// Optional diagnostic name. Names need not be unique.
         std::string name;
@@ -253,14 +266,20 @@ namespace UI
 
         /**
          * @brief Initialise a widget's local rectangle.
-         * @param bounds Initial position and dimensions in renderer units.
+         * @param bounds Initial offsets and dimensions in canvas units.
          * @param name Optional diagnostic name copied at construction.
          * @param mode Initial pointer targeting mode.
          * @param allowDirectDestruction False protects children required by their owner.
+         * @param placement Child anchor and parent alignment, defaulting to the parent's policy.
+         * @param sizing Initial size policies and limits.
+         * @param affectsParentSize Include this widget in parent measurement and container flow.
          */
         explicit Widget(SDL_FRect bounds, std::string_view name = {},
-                        HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true)
-            : bounds(bounds), name(name), mode(mode), allowDirectDestruction(allowDirectDestruction) {}
+                        HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
+                        Placement placement = {}, Sizing sizing = {}, bool affectsParentSize = true)
+            : bounds(bounds), placement(placement), sizing(sizing), affectsParentSize(affectsParentSize),
+              name(name), mode(mode),
+              allowDirectDestruction(allowDirectDestruction) {}
 
         /**
          * @brief Override to provide a custom hit shape.
@@ -280,15 +299,49 @@ namespace UI
         const auto& childWidgets() const { return children; }
 
         /**
-         * @brief Measure this widget after its live children have been measured.
-         * @return Desired size in canvas units. Fixed widgets use the requested dimensions.
-         * @note Child desiredSize() values are current. Arranged rectangles belong to the previous pass.
+         * @brief Measure natural content after all live children have been measured.
+         * @return Largest required extent on each dynamic axis, zero for empty content.
+         * @note Called only when sizing needs content. Fixed axes and limits are
+         * applied by measureTree(). Read child desiredSize(), never old arrangements.
          */
-        virtual Size measure() const { return {bounds.w, bounds.h}; }
+        virtual Size measure() const
+        {
+            Size result;
+            for (const auto& child : children)
+            {
+                if (child->pendingDestruction || !child->affectsParentSize)
+                    continue;
+                const Size needed = measureChild(*child);
+                result.width = std::max(result.width, needed.width);
+                result.height = std::max(result.height, needed.height);
+            }
+            return result;
+        }
+
+        /**
+         * @brief Calculate a child's space requirement using its current measured size.
+         * @param child Participating direct child.
+         * @param fallback Default point shared with arrangement.
+         * @param stack Optional container axis. Slots on that axis ignore placement.
+         * @return Required free extents on dynamic axes and child size on stacked or fixed axes.
+         */
+        Size measureChild(const Widget& child, Point fallback = Point::TopLeft,
+                          std::optional<Direction> stack = {}) const
+        {
+            Size size = child.desiredSize();
+            // A zero-sized reference isolates the anchor and signed offset from parent size.
+            const auto zero = child.placement.resolve({}, size, {child.bounds.x, child.bounds.y}, fallback);
+            const auto factors = pointFactors(child.placement.alignment.value_or(inside(fallback)).point);
+            if (sizing.width == SizeMode::Dynamic && stack != Direction::Horizontal)
+                size.width = child.fitExtent(zero.x, size.width, factors.x, true);
+            if (sizing.height == SizeMode::Dynamic && stack != Direction::Vertical)
+                size.height = child.fitExtent(zero.y, size.height, factors.y, false);
+            return size;
+        }
 
         /**
          * @brief Override to allocate direct children after this widget's own position resolves.
-         * Each child starts with its requested offsets and measured dimensions. Use
+         * Each child starts with its placement resolved against this widget's local size. Use
          * arrangeChild() for custom slots. Descendants are arranged after this returns.
          */
         virtual void arrangeChildren() {}
@@ -315,6 +368,9 @@ namespace UI
     private:
         friend class Canvas;
         friend class PointerEvent;
+
+        /// @return Whether a left press anywhere in this top-level branch should raise it.
+        virtual bool raisesOnPress() const { return false; }
 
         /**
          * @brief Run this phase's virtual handler before its registered listeners.
@@ -436,14 +492,39 @@ namespace UI
             arrangeTree({});
         }
 
-        /// Cache child sizes first so parent measurement never depends on old positions.
+        /**
+         * @brief Resolve one child's contribution on an axis and diagnose impossible placement.
+         * @param start Near edge relative to the parent alignment point.
+         * @param extent Measured child dimension.
+         * @param factor Normalised parent alignment on this axis.
+         * @param horizontal True for width, false for height.
+         * @return Required extent or zero to preserve placement without a feedback loop.
+         */
+        float fitExtent(float start, float extent, float factor, bool horizontal) const
+        {
+            const auto needed = requiredExtent(start, extent, factor);
+#ifndef NDEBUG
+            bool& warned = horizontal ? warnedWidth : warnedHeight;
+            if (!needed && !warned)
+                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                            "Layout: %s cannot fit its parent's dynamic %s. Ignoring this axis. "
+                            "For an overlay set affectsParentSize = false.", debugPath().c_str(),
+                            horizontal ? "width" : "height");
+            warned = !needed;
+#else
+            (void)horizontal;
+#endif
+            return needed.value_or(0);
+        }
+
+        /// Constrain each child's size before measuring its parent. Fixed widgets skip content measurement.
         void measureTree()
         {
             if (pendingDestruction)
                 return;
             for (const auto& child : children)
                 child->measureTree();
-            resolved.desired = measure();
+            resolved.desired = sizing.resolve(bounds, sizing.needsContent() ? measure() : Size{});
         }
 
         /**
@@ -462,8 +543,9 @@ namespace UI
             {
                 if (child->pendingDestruction)
                     continue;
-                const Size size = child->desiredSize();
-                child->resolved.local = {child->bounds.x, child->bounds.y, size.width, size.height};
+                child->resolved.local = child->placement.resolve(
+                    {resolved.local.w, resolved.local.h}, child->desiredSize(),
+                    {child->bounds.x, child->bounds.y});
             }
             arrangeChildren();
             for (const auto& child : children)
@@ -498,6 +580,10 @@ namespace UI
         }
 
         LayoutResult resolved; ///< Last measured size and arranged rectangles, separate from bounds.
+#ifndef NDEBUG
+        mutable bool warnedWidth = false;  ///< Suppress repeated warnings until width fits again.
+        mutable bool warnedHeight = false; ///< Suppress repeated warnings until height fits again.
+#endif
         Strata assignedStrata = Strata::Inherit; ///< Local choice before resolving inheritance.
         HitTestMode mode; ///< Local policy before ancestor restrictions.
         const bool allowDirectDestruction; ///< Protects required children from independent removal.

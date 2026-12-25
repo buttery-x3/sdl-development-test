@@ -23,6 +23,12 @@ namespace UI
             std::string_view name = {};
             /// Local position and dimensions in renderer units.
             SDL_FRect bounds;
+            /// Anchor on this widget and alignment on its parent. Omitted fields follow parent defaults.
+            Placement placement = {};
+            /// Select fixed or dynamic dimensions and apply independent limits.
+            Sizing sizing = {};
+            /// False excludes this widget from parent sizing and container slots.
+            bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
             /// RGBA fill. Alpha affects the panel background alone.
@@ -34,7 +40,8 @@ namespace UI
          * @param options Initial panel settings.
          */
         explicit Panel(Options options)
-            : Widget(options.bounds, options.name, HitTestMode::Enabled, options.allowDirectDestruction),
+            : Widget(options.bounds, options.name, HitTestMode::Enabled,
+                     options.allowDirectDestruction, options.placement, options.sizing, options.affectsParentSize),
               background(options.background) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).

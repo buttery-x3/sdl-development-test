@@ -2,7 +2,7 @@
 
 Toaster Sandbox is a small SDL3 application for developing a reusable C++ framework for future Flamehorn projects. The same source builds for Windows and the browser.
 
-Click **Spawn Window** to open a numbered window beside the sandbox controls. Click **Close Window** to dismiss it. Each window lives inside the same SDL render target.
+Click **Spawn Window** to open a numbered window beside the sandbox controls. Click anywhere in a window to bring it forward, drag its title bar to move it, and click the **X** to dismiss a numbered window. Each window lives inside the same SDL render target.
 
 ## Objectives
 
@@ -35,8 +35,7 @@ sdl-development-test/
 ├── main.cpp                 # SDL callbacks and frame lifecycle
 ├── app/
 │   ├── App.hpp              # Configuration, resources, input and window creation
-│   ├── SandboxWindow.hpp    # Persistent controls and spawn request
-│   └── TestWindow.hpp       # Numbered window with its own close button
+│   └── SandboxWindow.hpp    # Persistent controls and spawn request
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
 │   ├── Application.hpp      # Overridable application hooks
@@ -218,7 +217,7 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 | `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
 | `SDL_AppQuit` | Release application resources before shutting down graphics |
 
-To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.hpp). Its button emits `clicked`, which the window forwards as `spawnWindowRequested`. [App](app/App.hpp) listens for that request and creates a [TestWindow](app/TestWindow.hpp) on the canvas.
+To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.hpp). Its button emits `clicked`, which the window forwards as `spawnWindowRequested`. [App](app/App.hpp) listens for that request and creates a [UI::Window](framework/UI/Window.hpp) with `allowsClosing = true` on the canvas.
 
 Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
 
