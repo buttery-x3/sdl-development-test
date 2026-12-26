@@ -9,6 +9,7 @@
 #include "../framework/EngineTime.hpp"
 #include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
+#include "../framework/Graphics/Primitives.hpp"
 #include "../framework/Graphics/Renderer2D.hpp"
 #include "../framework/World/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
@@ -17,6 +18,7 @@
 #include "SandboxWindow.hpp"
 #include "Theme.hpp"
 #include "WorldDemo.hpp"
+#include <array>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -189,6 +191,8 @@ public:
                         static_cast<unsigned>(lastRebuild), orange->zIndex(), blue->zIndex());
         }
 
+        if (!drawPrimitiveDemo())
+            SDL_Log("Primitive drawing failed: %s", SDL_GetError());
         canvas->render(Graphics::renderer());
     }
 
@@ -212,6 +216,28 @@ public:
     }
 
 private:
+    /// @return Whether the sample shapes below the sparks drew successfully.
+    bool drawPrimitiveDemo() const
+    {
+        const auto extent = canvas->size();
+        const float x = std::floor(extent.width * 0.5f);
+        const float y = std::floor(extent.height * 0.5f) + 120;
+        constexpr SDL_Color orange{255, 149, 48, 255};
+        constexpr SDL_Color blue{64, 207, 255, 255};
+        const SDL_FRect square{x - 78, y - 18, 36, 36};
+        const std::array<SDL_FPoint, 3> triangle{{
+            {x, y - 18}, {x + 20, y + 17}, {x - 20, y + 17}
+        }};
+
+        return Graphics::draw(Graphics::Rectangle{.bounds = square, .colour = {255, 149, 48, 80}, .filled = true}) &&
+               Graphics::draw(Graphics::Rectangle{.bounds = square, .colour = orange}) &&
+               Graphics::draw(Graphics::Polyline{.points = triangle, .closed = true}) &&
+               Graphics::draw(Graphics::Circle{.centre = {x + 60, y}, .radius = 18, .colour = blue}) &&
+               Graphics::draw(Graphics::Point{.position = {x + 60, y}}) &&
+               Graphics::draw(Graphics::Line{.start = {x - 78, y + 34}, .end = {x + 78, y + 34},
+                                             .colour = {255, 255, 255, 100}});
+    }
+
     /// Inherit the canvas theme for the left column.
     void spawnDefault() { spawnWindow(std::nullopt, "Dark", UI::Point::TopLeft, windowCount); }
 
