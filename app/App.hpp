@@ -6,13 +6,16 @@
 #pragma once
 
 #include "../framework/Application.hpp"
+#include "../framework/EngineTime.hpp"
 #include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
+#include "../framework/Graphics/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Window.hpp"
 #include "Resources.hpp"
 #include "SandboxWindow.hpp"
 #include "Theme.hpp"
+#include <cmath>
 #include <memory>
 #include <optional>
 #include <string>
@@ -46,7 +49,7 @@ public:
         };
     }
 
-    /// @return Whether the fonts needed to build the themes are available.
+    /// @return Whether the sandbox fonts and spark texture are ready.
     bool loadResources() override { return AppResources::core.load(); }
 
     /**
@@ -55,6 +58,18 @@ public:
      */
     bool init() override
     {
+        auto* spark = AppTextures::spark();
+        orangeSpark = {
+            .texture = spark,
+            .scale = {4, 4},
+            .colour = {255, 149, 48, 255}
+        };
+        blueSpark = {
+            .texture = spark,
+            .scale = {3, 3},
+            .colour = {64, 207, 255, 215}
+        };
+
         const auto dark = AppTheme::dark();
         plum = AppTheme::plum();
         canvas = std::make_unique<UI::Canvas>(dark);
@@ -116,21 +131,41 @@ public:
         }
     }
 
-    /// Draw all sandbox windows in canvas order.
+    /// Rotate independently in degrees per second, using elapsed time to avoid frame-rate dependence.
+    void update() override
+    {
+        const double seconds = EngineTime::runtime();
+        orangeSpark.rotation = std::fmod(seconds * 30.0, 360.0);
+        blueSpark.rotation = std::fmod(seconds * -55.0, 360.0);
+    }
+
+    /// Keep the pair centred on the render output and draw the UI over both sprites.
     void render() override
     {
+        const auto extent = canvas->size();
+        const float x = extent.width * 0.5f;
+        const float y = extent.height * 0.5f;
+        orangeSpark.position = {x - 80, y};
+        blueSpark.position = {x + 80, y};
+        if (!Graphics::draw(orangeSpark))
+            SDL_Log("Orange spark drawing failed: %s", SDL_GetError());
+        if (!Graphics::draw(blueSpark))
+            SDL_Log("Blue spark drawing failed: %s", SDL_GetError());
+
         canvas->render(Graphics::renderer());
     }
 
-    /// Disconnect the app and release all labels while their fonts are still loaded.
+    /// Disconnect the app and release widget and sprite references before unloading assets.
     void shutdown() override
     {
         spawnConnection.disconnect();
         plumConnection.disconnect();
         canvas.reset();
+        orangeSpark = {};
+        blueSpark = {};
     }
 
-    /// Release the saved Plum theme before closing the fonts they reference.
+    /// Release the saved Plum theme before unloading the core collection.
     void unloadResources() override
     {
         plum = {};
@@ -190,6 +225,8 @@ private:
     }
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
+    Graphics::Sprite orangeSpark; ///< Larger clockwise instance of the shared spark texture.
+    Graphics::Sprite blueSpark; ///< Smaller translucent instance rotating counterclockwise.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.
     UI::Theme plum; ///< Second theme borrowing the same core font resources as Dark.
     unsigned windowCount = 0; ///< Left launcher's running spawn number.

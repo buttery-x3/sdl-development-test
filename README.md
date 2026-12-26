@@ -49,11 +49,12 @@ sdl-development-test/
 │   ├── EngineTime.hpp       # Shared frame timing
 │   ├── Timer.hpp            # Independent stopwatches
 │   ├── Events/              # Signals and connection lifetimes
-│   ├── Graphics/            # Renderer, text engine and font cache
+│   ├── Graphics/            # Renderer, text engine, fonts, textures and sprites
 │   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
 │   └── UI/                  # Canvas, widgets, layout and pointer events
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
+├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
 ├── CMakeLists.txt           # Shared build configuration
 ├── Doxyfile                 # API documentation settings
 ├── shell.html               # Browser host
@@ -229,7 +230,9 @@ To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.h
 
 Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
 
-[App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add new font files and licences to `font_assets` in CMakeLists.txt.
+[App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add bundled files and licences to `app_assets` in CMakeLists.txt.
+
+Both builds require SDL 3.4 or newer for PNG loading. The orange and blue sparks share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each [sprite](framework/Graphics/Sprite.hpp) has its own scale, anchor, rotation and tint. In [App.hpp](app/App.hpp), `update()` sets their angles and `render()` draws both before the UI so windows can cover them.
 
 The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
 
@@ -253,8 +256,8 @@ column.createChild<UI::Button>({.size = {160, 36}, .text = "Delete", .style = da
 
 The sandbox uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular and SemiBold and keeps IBM Plex Mono available for diagnostics. CMake supplies the same relative paths on both platforms.
 
-- Native builds link the installed SDL3 and SDL3_ttf libraries and copy the font assets into the build directory.
-- Web builds use the corresponding Emscripten ports and embed the font assets.
+- Native builds link the installed SDL3 and SDL3_ttf libraries and copy the assets into the build directory.
+- Web builds use the corresponding Emscripten ports and embed the assets.
 - Each target maintains an independent build directory.
 
 ## Browser Integration

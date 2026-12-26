@@ -7,6 +7,7 @@
 
 #include "../framework/Resources/ResourceCollection.hpp"
 #include "../framework/Graphics/Font.hpp"
+#include "../framework/Graphics/Texture.hpp"
 
 /** @brief Resource groups managed by the app lifecycle.
  *  @ingroup sandbox
@@ -27,4 +28,13 @@ namespace AppFonts
     inline auto& heading = AppResources::core.create<Graphics::Font>("assets/fonts/Inter-SemiBold.ttf", 17);
     /// Fixed-width text for diagnostics.
     inline auto& mono = AppResources::core.create<Graphics::Font>("assets/fonts/IBMPlexMono-Regular.ttf", 13);
+}
+
+/** @brief Images shared by sandbox sprites while the core collection is loaded.
+ *  @ingroup sandbox
+ */
+namespace AppTextures
+{
+    /// White spark with transparent edges, suitable for tinting.
+    inline auto& spark = AppResources::core.create<Graphics::Texture>("assets/particles/spark_2.png");
 }
