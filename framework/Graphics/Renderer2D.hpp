@@ -6,6 +6,7 @@
 #pragma once
 
 #include "RenderScene2D.hpp"
+#include "Shapes.hpp"
 #include <ranges>
 
 namespace Graphics
@@ -58,7 +59,38 @@ namespace Graphics
             return success;
         }
 
+        /**
+         * @brief Outline one visual at its current transform, independent of scene ordering.
+         * @param visual Borrowed visual. Visibility controls drawing, hitTestable only controls picking.
+         * @param stroke Caller-selected outline appearance in renderer coordinates.
+         * @return True on success, including hidden, retired or empty visuals.
+         */
+        bool drawBounds(const Framework::Visual2D& visual, const Stroke& stroke) const
+        {
+            if (!visual.visible || visual.isPendingDestruction())
+                return true;
+            return std::visit([&stroke](const auto& data) { return drawPrimitiveBounds(data, stroke); },
+                              visual.renderData());
+        }
+
     private:
+        /**
+         * @brief Outline the same rotated image rectangle used by sprite hit testing.
+         * @param data Live transform and image settings, including the anchor.
+         * @param stroke Outline appearance.
+         * @return True if drawn or the sprite has no visible extent.
+         */
+        static bool drawPrimitiveBounds(const SpriteRenderData& data, const Stroke& stroke)
+        {
+            const auto& image = *data.appearance;
+            const auto& transform = *data.transform;
+            if (!image.texture || !image.colour.a || transform.scale.x <= 0 || transform.scale.y <= 0)
+                return true;
+
+            const auto corners = image.worldCorners(transform);
+            return Graphics::draw(Polyline{.points = corners, .stroke = stroke, .closed = true});
+        }
+
         /**
          * @brief Undo sprite placement and test the unscaled, anchor-relative texture rectangle.
          * @param data Borrowed sprite inputs shared with the drawing pass.
