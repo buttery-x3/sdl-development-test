@@ -35,10 +35,19 @@
  * Use a sibling of the container for an independently positioned overlay.
  *
  * @section layout_sizing Independent axes and overflow
- * Fixed axes use the requested dimension. Dynamic axes ignore that dimension
- * and measure content, including participating children. Both apply minimum
- * and maximum limits before the parent's measurement. Empty widgets reserve
- * their padding. Inside children require padding in addition to their extent.
+ * Fixed axes use the requested dimension. Dynamic axes measure content, including
+ * participating children. Stretch axes request only their minimum during measurement,
+ * then fill the parent's allocation during arrangement. All modes honour limits.
+ * A stretched child uses the same reference rectangle as its position (padded
+ * for inside, full for manual or outside). Offsets never reduce the allocation.
+ * A detached root has no allocation and remains at its minimum on stretched axes.
+ *
+ * Containers divide the space left after padding, gaps and non-stretch slots
+ * equally among stretched slots along the stack, redistributing at limits.
+ * Across the stack each stretched slot gets the whole padded extent before limits.
+ * Minimums can overflow and maximums can leave unused space at the end.
+ *
+ * Empty dynamic widgets reserve their padding. Inside children require padding in addition to their extent.
  * Manual and outside children contribute their full-rectangle requirement
  * independently. The largest requirement wins on each axis.
  *
@@ -96,8 +105,13 @@ namespace UI
         return area;
     }
 
-    /// Select the requested dimension or derive it from content.
-    enum class SizeMode { Fixed, Dynamic };
+    /// Source of a widget's dimension on one axis.
+    enum class SizeMode
+    {
+        Fixed,   ///< Use the requested dimension.
+        Dynamic, ///< Measure the content.
+        Stretch  ///< Request the minimum, then fill the allocation from the parent.
+    };
 
     /**
      * @brief Choose an independent size policy and limits for each axis.
@@ -110,8 +124,8 @@ namespace UI
      */
     struct Sizing
     {
-        SizeMode width = SizeMode::Fixed;  ///< Dynamic ignores size.width.
-        SizeMode height = SizeMode::Fixed; ///< Dynamic ignores size.height.
+        SizeMode width = SizeMode::Fixed;  ///< Only Fixed reads size.width.
+        SizeMode height = SizeMode::Fixed; ///< Only Fixed reads size.height.
         float minWidth = 0;  ///< Lower width limit in canvas units.
         float minHeight = 0; ///< Lower height limit in canvas units.
         float maxWidth = std::numeric_limits<float>::infinity();  ///< Unbounded by default.
@@ -133,12 +147,37 @@ namespace UI
         {
             const float w = std::max(0.0f, minWidth);
             const float h = std::max(0.0f, minHeight);
+            const float requestedWidth = width == SizeMode::Dynamic ? content.width : size.width;
+            const float requestedHeight = height == SizeMode::Dynamic ? content.height : size.height;
             return {
-                std::clamp(width == SizeMode::Dynamic ? content.width : size.width, w, std::max(w, maxWidth)),
-                std::clamp(height == SizeMode::Dynamic ? content.height : size.height, h, std::max(h, maxHeight))
+                width == SizeMode::Stretch ? w : std::clamp(requestedWidth, w, std::max(w, maxWidth)),
+                height == SizeMode::Stretch ? h : std::clamp(requestedHeight, h, std::max(h, maxHeight))
             };
         }
+
+        /**
+         * @brief Expand stretched axes after the parent knows its own dimensions.
+         * @param desired Current measurement from resolve(), including stretch minimums.
+         * @param available Parent allocation before positioning, in canvas units.
+         * @return Constrained allocation, preserving fixed and dynamic measurements.
+         */
+        constexpr Size allocate(Size desired, Size available) const
+        {
+            if (width == SizeMode::Stretch)
+                desired.width = std::clamp(available.width, desired.width, std::max(desired.width, maxWidth));
+            if (height == SizeMode::Stretch)
+                desired.height = std::clamp(available.height, desired.height, std::max(desired.height, maxHeight));
+            return desired;
+        }
     };
+
+    /**
+     * @return Sizing that fills the parent allocation on both axes.
+     * @code
+     * auto& panel = canvas.create<UI::Panel>({.sizing = UI::stretch()});
+     * @endcode
+     */
+    constexpr Sizing stretch() { return {.width = SizeMode::Stretch, .height = SizeMode::Stretch}; }
 
     /// Vertical stacks advance downwards. Horizontal stacks advance to the right.
     enum class Direction { Vertical, Horizontal };
@@ -306,7 +345,7 @@ namespace UI
         /**
          * @brief Resolve against a reference rectangle already selected by the parent.
          * @param area Padded interior for inside alignment, full rectangle for outside.
-         * @param child Measured dimensions.
+         * @param child Dimensions after applying stretch and limits.
          * @return Rectangle in the same space as area.
          */
         constexpr SDL_FRect resolve(SDL_FRect area, Size child) const

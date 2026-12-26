@@ -7,6 +7,7 @@
 
 #include "Widget.hpp"
 #include <algorithm>
+#include <vector>
 
 namespace UI
 {
@@ -24,11 +25,11 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Requested dimensions in canvas units. Dynamic axes ignore the corresponding value.
+            /// Requested dimensions in canvas units for fixed axes only.
             Size size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
             Positioning position = {};
-            /// Select fixed or dynamic dimensions and apply independent limits.
+            /// Choose fixed, dynamic or stretch sizing and limits independently per axis.
             Sizing sizing = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
@@ -95,6 +96,70 @@ namespace UI
             return {content.width + insets.width, content.height + insets.height};
         }
 
+        /// Permitted extent of a stretched slot along the stacking axis.
+        struct SlotLimits
+        {
+            float minimum; ///< Measured minimum, even if the stack overflows.
+            float maximum; ///< Upper limit raised to the minimum if necessary.
+        };
+
+        std::vector<SlotLimits> flexible; ///< Scratch storage reused during arrangement, with no child references.
+
+        /**
+         * @brief Find the equal share for slots that can still grow or shrink.
+         * @param available Padded length of the stack before gaps and children.
+         * @return Common allocation before each child applies its limits. Zero offers only minimums.
+         */
+        float stretchShare(float available)
+        {
+            const bool vertical = direction == Direction::Vertical;
+            double remaining = available;
+            bool first = true;
+            flexible.clear();
+            for (const auto& child : childWidgets())
+            {
+                if (child->isPendingDestruction())
+                    continue;
+                if (!first)
+                    remaining -= spacing;
+                first = false;
+
+                const auto& policy = child->sizing;
+                const auto desired = child->desiredSize();
+                const float extent = vertical ? desired.height : desired.width;
+                if ((vertical ? policy.height : policy.width) == SizeMode::Stretch)
+                {
+                    const float limit = vertical ? policy.maxHeight : policy.maxWidth;
+                    flexible.push_back({extent, std::max(extent, limit)});
+                }
+                else
+                    remaining -= extent;
+            }
+
+            while (!flexible.empty() && remaining > 0)
+            {
+                const double share = remaining / flexible.size();
+                double total = 0;
+                for (const auto& slot : flexible)
+                    total += std::clamp(share, double(slot.minimum), double(slot.maximum));
+
+                // If the clamped total is too large, the share must shrink, so only
+                // minimums are final. If too small, only maximums are final.
+                if (total == remaining)
+                    return static_cast<float>(share);
+                const bool shrink = total > remaining;
+                const auto settled = std::erase_if(flexible, [&](const SlotLimits& slot) {
+                    if (shrink ? slot.minimum <= share : slot.maximum >= share)
+                        return false;
+                    remaining -= shrink ? slot.minimum : slot.maximum;
+                    return true;
+                });
+                if (!settled || flexible.empty())
+                    return static_cast<float>(share);
+            }
+            return 0;
+        }
+
         /**
          * @brief Arrange live children in sibling order along the selected axis.
          * Align all children across the padded interior, preserving their requested
@@ -107,12 +172,14 @@ namespace UI
             const float factor = childAlignment == CrossAlignment::Start ? 0.0f :
                                  childAlignment == CrossAlignment::Middle ? 0.5f : 1.0f;
             const bool vertical = direction == Direction::Vertical;
+            const float share = stretchShare(vertical ? inner.h : inner.w);
+            const Size available = vertical ? Size{inner.w, share} : Size{share, inner.h};
             float cursor = vertical ? inner.y : inner.x;
             for (const auto& child : childWidgets())
             {
                 if (child->isPendingDestruction())
                     continue;
-                const auto slot = child->desiredSize();
+                const auto slot = child->sizing.allocate(child->desiredSize(), available);
                 const float x = vertical ? inner.x + (inner.w - slot.width) * factor : cursor;
                 const float y = vertical ? cursor : inner.y + (inner.h - slot.height) * factor;
                 arrangeChild(*child, {x, y, slot.width, slot.height});

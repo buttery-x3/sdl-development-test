@@ -80,13 +80,13 @@ namespace UI
             return pendingDestruction || (parent && parent->isPendingDestruction());
         }
 
-        /// Requested dimensions. Dynamic axes ignore the corresponding dimension.
+        /// Requested dimensions for fixed axes only.
         Size size;
 
         /// Manual top-left coordinates or aligned placement. Containers override both.
         Positioning position;
 
-        /// Independent width and height policies, applied at the next measurement.
+        /// Independent width and height policies, applied at the next layout.
         Sizing sizing;
 
         /// Insets for inside-aligned children and container slots in canvas units.
@@ -189,7 +189,7 @@ namespace UI
             return attach(std::make_unique<T>(childTheme(options.theme), options));
         }
 
-        /// @return Last measured size before any parent allocation, initially zero.
+        /// @return Last measurement, initially zero. Stretched axes report only their minimum.
         Size desiredSize() const { return resolved.desired; }
 
         /// @return Last arranged rectangle relative to the parent, initially zero.
@@ -517,16 +517,18 @@ namespace UI
          * @brief Resolve this widget's request without changing it.
          * @param full Parent rectangle in local coordinates.
          * @param inner Parent rectangle after padding.
-         * @return Local allocation using this pass's desired size.
+         * @return Local allocation. Size is resolved before applying anchors and offsets.
          */
         SDL_FRect resolvePosition(SDL_FRect full, SDL_FRect inner) const
         {
-            if (const auto* manual = std::get_if<Position>(&position))
-                return {full.x + manual->x, full.y + manual->y, resolved.desired.width, resolved.desired.height};
+            const auto* aligned = std::get_if<Placement>(&position);
+            const auto area = aligned && aligned->alignment.direction == OffsetDirection::Inside ? inner : full;
+            const auto allocation = sizing.allocate(resolved.desired, {area.w, area.h});
+            if (aligned)
+                return aligned->resolve(area, allocation);
 
-            const auto& aligned = std::get<Placement>(position);
-            return aligned.resolve(aligned.alignment.direction == OffsetDirection::Inside ? inner : full,
-                                   resolved.desired);
+            const auto manual = std::get<Position>(position);
+            return {full.x + manual.x, full.y + manual.y, allocation.width, allocation.height};
         }
 
         /// Measure the complete tree before assigning the root's rectangle and descending.

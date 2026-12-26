@@ -25,14 +25,14 @@ public:
     {
         auto& column = content().createChild<UI::Container>({
             .name = "Controls",
-            .size = {size.width - padding.extent().width, 0},
-            .sizing = {.height = UI::SizeMode::Dynamic},
+            .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
             .padding = UI::padding(16),
             .allowDirectDestruction = false
         });
         auto& button = column.createChild<UI::Button>({
             .name = "SpawnButton",
-            .size = {column.size.width - column.padding.extent().width, 36},
+            .size = {0, 36},
+            .sizing = {.width = UI::SizeMode::Stretch},
             .allowDirectDestruction = false,
             .text = "Spawn Window"
         });

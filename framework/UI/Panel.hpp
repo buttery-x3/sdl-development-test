@@ -22,11 +22,11 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Requested dimensions in canvas units. Dynamic axes ignore the corresponding value.
+            /// Requested dimensions in canvas units for fixed axes only.
             Size size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
             Positioning position = {};
-            /// Select fixed or dynamic dimensions and apply independent limits.
+            /// Choose fixed, dynamic or stretch sizing and limits independently per axis.
             Sizing sizing = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
