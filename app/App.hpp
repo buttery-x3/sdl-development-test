@@ -9,8 +9,9 @@
 #include "../framework/EngineTime.hpp"
 #include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
-#include "../framework/Graphics/Primitives.hpp"
+#include "../framework/Graphics/DebugPrimitives.hpp"
 #include "../framework/Graphics/Renderer2D.hpp"
+#include "../framework/Graphics/Shapes.hpp"
 #include "../framework/World/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Window.hpp"
@@ -229,13 +230,13 @@ private:
             {x, y - 18}, {x + 20, y + 17}, {x - 20, y + 17}
         }};
 
-        return Graphics::draw(Graphics::Rectangle{.bounds = square, .colour = {255, 149, 48, 80}, .filled = true}) &&
-               Graphics::draw(Graphics::Rectangle{.bounds = square, .colour = orange}) &&
-               Graphics::draw(Graphics::Polyline{.points = triangle, .closed = true}) &&
-               Graphics::draw(Graphics::Circle{.centre = {x + 60, y}, .radius = 18, .colour = blue}) &&
-               Graphics::draw(Graphics::Point{.position = {x + 60, y}}) &&
-               Graphics::draw(Graphics::Line{.start = {x - 78, y + 34}, .end = {x + 78, y + 34},
-                                             .colour = {255, 255, 255, 100}});
+        return Graphics::draw(Graphics::Debug::Rectangle{.bounds = square, .colour = {255, 149, 48, 80}, .filled = true}) &&
+               Graphics::draw(Graphics::Debug::Rectangle{.bounds = square, .colour = orange}) &&
+               Graphics::draw(Graphics::Debug::Polyline{.points = triangle, .closed = true}) &&
+               Graphics::draw(Graphics::Debug::Circle{.centre = {x + 60, y}, .radius = 18, .colour = blue}) &&
+               Graphics::draw(Graphics::Debug::Point{.position = {x + 60, y}}) &&
+               Graphics::draw(Graphics::Debug::Line{.start = {x - 78, y + 34}, .end = {x + 78, y + 34},
+                                                    .colour = {255, 255, 255, 100}});
     }
 
     /// @return Whether the native, smooth and variable-width samples below the sparks drew successfully.
@@ -251,12 +252,13 @@ private:
         const float width = 5.5 + 4.5 * std::sin(seconds * 1.5);
 
         // Use the same direction, length and colour to isolate the effect of edge smoothing.
-        return Graphics::draw(Graphics::Line{
+        return Graphics::draw(Graphics::Debug::Line{
                    .start = {x - 160 - dx, y - dy}, .end = {x - 160 + dx, y + dy}}) &&
-               Graphics::draw(Graphics::SmoothLine{
+               Graphics::draw(Graphics::Line{
                    .start = {x - dx, y - dy}, .end = {x + dx, y + dy}}) &&
-               Graphics::draw(Graphics::SmoothLine{
-                   .start = {x + 160 - dx, y - dy}, .end = {x + 160 + dx, y + dy}, .thickness = width});
+               Graphics::draw(Graphics::Line{
+                   .start = {x + 160 - dx, y - dy}, .end = {x + 160 + dx, y + dy},
+                   .stroke = {.thickness = width}});
     }
 
     /// Inherit the canvas theme for the left column.

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Immediate drawing in renderer coordinates, with X right and Y down.
+ * @brief Lightweight debug drawing in renderer coordinates, with X right and Y down.
  * @ingroup graphics
  * @note Draw on the main thread. Each call respects the active clip and viewport,
  * blends RGBA over the current target and restores the draw colour and blend mode.
@@ -9,15 +9,18 @@
 #pragma once
 
 #include "Graphics.hpp"
-#include "../Math/Vector2.hpp"
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
 #include <numbers>
 #include <span>
 
-namespace Graphics
+/**
+ * @brief Lightweight SDL shapes for diagnostics, available in all builds.
+ * @ingroup graphics
+ * Pass these shapes to Graphics::draw() to use SDL's native point, line and rectangle calls.
+ */
+namespace Graphics::Debug
 {
     /** @addtogroup graphics
      *  @{
@@ -36,15 +39,6 @@ namespace Graphics
         SDL_FPoint start = {}; ///< First endpoint.
         SDL_FPoint end = {}; ///< Last endpoint.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA stroke.
-    };
-
-    /// A straight, flat-ended stroke with a soft edge on all four sides.
-    struct SmoothLine
-    {
-        SDL_FPoint start = {}; ///< Centre of the first end in renderer coordinates.
-        SDL_FPoint end = {}; ///< Centre of the last end in renderer coordinates.
-        SDL_Color colour = {255, 255, 255, 255}; ///< RGBA before edge coverage.
-        float thickness = 1; ///< Full width in renderer units. Fractional widths are allowed.
     };
 
     /// A connected path. Keep the source array alive until draw() returns.
@@ -70,6 +64,15 @@ namespace Graphics
         float radius = 0; ///< Nonnegative distance from the centre in renderer units.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA stroke.
     };
+
+    /** @} */
+}
+
+namespace Graphics
+{
+    /** @addtogroup graphics
+     *  @{
+     */
 
     namespace Internal
     {
@@ -108,7 +111,7 @@ namespace Graphics
      * @param target Borrowed renderer, defaulting to the framework renderer.
      * @return True on success. Check SDL_GetError() on failure.
      */
-    inline bool draw(const Point& point, SDL_Renderer* target = renderer())
+    inline bool draw(const Debug::Point& point, SDL_Renderer* target = renderer())
     {
         return Internal::drawPrimitive(target, point.colour, [&] {
             return SDL_RenderPoint(target, point.position.x, point.position.y);
@@ -121,69 +124,13 @@ namespace Graphics
      * @param target Borrowed renderer, defaulting to the framework renderer.
      * @return True on success. Check SDL_GetError() on failure.
      * @code
-     * Graphics::draw(Graphics::Line{.start = {10, 20}, .end = {80, 40}});
+     * Graphics::draw(Graphics::Debug::Line{.start = {10, 20}, .end = {80, 40}});
      * @endcode
      */
-    inline bool draw(const Line& line, SDL_Renderer* target = renderer())
+    inline bool draw(const Debug::Line& line, SDL_Renderer* target = renderer())
     {
         return Internal::drawPrimitive(target, line.colour, [&] {
             return SDL_RenderLine(target, line.start.x, line.start.y, line.end.x, line.end.y);
-        });
-    }
-
-    /**
-     * @brief Approximate anti-aliasing with a one-renderer-unit alpha ramp around a line.
-     * @param line Finite endpoints and nonnegative finite width. Zero width or length draws nothing.
-     * @param target Borrowed renderer, defaulting to the framework renderer.
-     * @return False for invalid dimensions or SDL failure. Check SDL_GetError() for details.
-     * @note The ramp scales with the renderer. Widths below one unit reduce peak opacity.
-     * @code
-     * Graphics::draw(Graphics::SmoothLine{.start = {10, 20}, .end = {80, 40}, .thickness = 2.5f});
-     * @endcode
-     */
-    inline bool draw(const SmoothLine& line, SDL_Renderer* target = renderer())
-    {
-        using namespace Math;
-        const auto delta = line.end - line.start;
-        const float length = Math::length(delta);
-        if (!std::isfinite(length) || !std::isfinite(line.thickness) || line.thickness < 0)
-            return SDL_SetError("SmoothLine requires finite length and finite nonnegative thickness");
-        if (!length || !line.thickness || !line.colour.a)
-            return true;
-
-        // Reuse the length already needed for the end caps.
-        const auto along = delta / length;
-        const auto across = Math::perpendicular(along);
-        const auto colour = line.colour;
-        const float alpha = (colour.a / 255.f) * std::min(1.f, line.thickness) * std::min(1.f, length);
-
-        // Measure each corner along and across the line, relative to its start.
-        const auto vertex = [&](float distance, float offset, float opacity) -> SDL_Vertex {
-            return {line.start + along * distance + across * offset,
-                    {colour.r / 255.f, colour.g / 255.f, colour.b / 255.f, opacity}, {}};
-        };
-
-        // Centre the fade on the requested edge. At width 1 the inner corners
-        // meet on the centreline and the two side ramps form the entire stroke.
-        const float inner = std::max(0.f, (line.thickness - 1) * 0.5f);
-        const float outer = inner + 1;
-        const float inset = std::min(0.5f, length * 0.5f);
-        const SDL_Vertex vertices[] = {
-            vertex(inset, -inner, alpha), vertex(length - inset, -inner, alpha),
-            vertex(length - inset, inner, alpha), vertex(inset, inner, alpha),
-            vertex(inset - 1, -outer, 0), vertex(length - inset + 1, -outer, 0),
-            vertex(length - inset + 1, outer, 0), vertex(inset - 1, outer, 0)
-        };
-        // Two triangles per rectangle or trapezoid. Shared edges avoid double blending.
-        static constexpr int indices[] = {
-            0, 1, 2, 0, 2, 3, // Core
-            4, 5, 1, 4, 1, 0, // First side
-            5, 6, 2, 5, 2, 1, // End
-            6, 7, 3, 6, 3, 2, // Opposite side
-            7, 4, 0, 7, 0, 3  // Start
-        };
-        return Internal::drawPrimitive(target, colour, [&] {
-            return SDL_RenderGeometry(target, nullptr, vertices, std::size(vertices), indices, std::size(indices));
         });
     }
 
@@ -193,7 +140,7 @@ namespace Graphics
      * @param target Borrowed renderer, defaulting to the framework renderer.
      * @return True on success, including paths shorter than two points. Check SDL_GetError() on failure.
      */
-    inline bool draw(const Polyline& path, SDL_Renderer* target = renderer())
+    inline bool draw(const Debug::Polyline& path, SDL_Renderer* target = renderer())
     {
         const auto points = path.points;
         if (points.size() < 2)
@@ -216,7 +163,7 @@ namespace Graphics
      * @param target Borrowed renderer, defaulting to the framework renderer.
      * @return True on success, including empty bounds. Check SDL_GetError() on failure.
      */
-    inline bool draw(const Rectangle& rectangle, SDL_Renderer* target = renderer())
+    inline bool draw(const Debug::Rectangle& rectangle, SDL_Renderer* target = renderer())
     {
         if (rectangle.bounds.w <= 0 || rectangle.bounds.h <= 0)
             return true;
@@ -232,7 +179,7 @@ namespace Graphics
      * @param target Borrowed renderer, defaulting to the framework renderer.
      * @return False for an invalid radius or drawing failure. Check SDL_GetError() for details.
      */
-    inline bool draw(const Circle& circle, SDL_Renderer* target = renderer())
+    inline bool draw(const Debug::Circle& circle, SDL_Renderer* target = renderer())
     {
         if (!std::isfinite(circle.radius) || circle.radius < 0)
             return SDL_SetError("Circle radius must be finite and nonnegative");
@@ -247,7 +194,7 @@ namespace Graphics
             points[i] = {circle.centre.x + circle.radius * std::cos(angle),
                          circle.centre.y + circle.radius * std::sin(angle)};
         }
-        return draw(Polyline{.points = points, .colour = circle.colour, .closed = true}, target);
+        return draw(Debug::Polyline{.points = points, .colour = circle.colour, .closed = true}, target);
     }
 
     /** @} */
