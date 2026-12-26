@@ -39,6 +39,8 @@ sdl-development-test/
 ├── main.cpp                 # SDL callbacks and frame lifecycle
 ├── app/
 │   ├── App.hpp              # Configuration, resources, input and window creation
+│   ├── CompositionViewport.hpp # World picking and selection outlines
+│   ├── Selection.hpp        # Shared editor selection
 │   ├── Resources.hpp        # Core collection and named font references
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark and Plum style selections
@@ -241,7 +243,7 @@ Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world
 
 In [App.hpp](app/App.hpp), the sparks rotate in place at fixed world positions set at startup. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 
-Left-click a spark to select it or click empty space to clear the [selection](app/Selection.hpp). UI widgets receive the press first and preserve the current selection. The [renderer](framework/Graphics/Renderer2D.hpp) outlines the rotated image rectangle, including transparent pixels, before the UI draws. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
+The [composition viewport](app/CompositionViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/Selection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 
 The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
 

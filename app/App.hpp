@@ -13,6 +13,7 @@
 #include "../framework/World/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Window.hpp"
+#include "CompositionViewport.hpp"
 #include "Resources.hpp"
 #include "SandboxWindow.hpp"
 #include "Theme.hpp"
@@ -55,7 +56,7 @@ public:
     bool loadResources() override { return AppResources::core.load(); }
 
     /**
-     * @brief Create two selectable sprites and the Dark and Plum launcher windows.
+     * @brief Create two sprites, their composition viewport and the launcher windows.
      * @return True on success. On failure the host calls shutdown() to release partial state.
      */
     bool init() override
@@ -89,6 +90,15 @@ public:
         orangeSpark = orange.handle<Framework::Sprite>();
         blueSpark = blue.handle<Framework::Sprite>();
 
+        auto& viewport = canvas->create<CompositionViewport>({
+            .name = "Composition",
+            .sizing = UI::stretch(),
+            .world = *world,
+            .renderer = renderer,
+            .selection = selection
+        });
+        viewport.setStrata(UI::Strata::Background);
+
         auto& sandbox = canvas->create<SandboxWindow>({
             .name = "ToasterSandbox",
             .size = {260, 110},
@@ -116,18 +126,13 @@ public:
     }
 
     /**
-     * @brief Route mouse input to the canvas first and use unclaimed left presses to select or clear.
+     * @brief Translate SDL mouse and focus events for the canvas, including its viewport.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
     {
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-        {
-            const SDL_FPoint point{event.button.x, event.button.y};
-            auto* widget = canvas->pointerDown(point, event.button.button, event.button.clicks);
-            if (!widget && event.button.button == SDL_BUTTON_LEFT)
-                selection.select(renderer.hitTest(world->renderScene(), point));
-        }
+            canvas->pointerDown({event.button.x, event.button.y}, event.button.button, event.button.clicks);
         else if (event.type == SDL_EVENT_MOUSE_MOTION)
             canvas->pointerMove({event.motion.x, event.motion.y});
         else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
@@ -156,20 +161,9 @@ public:
             blue->transform.rotation = std::fmod(seconds * -55.0, 360.0);
     }
 
-    /// Draw selection above the scene and below every UI window.
+    /// Draw the viewport and windows in canvas order.
     void render() override
     {
-        if (!renderer.render(world->renderScene()))
-            SDL_Log("Scene drawing failed: %s", SDL_GetError());
-
-        // A selected object can be non-visual. The dark backing keeps cyan legible on bright images.
-        if (const auto* visual = dynamic_cast<const Framework::Visual2D*>(selection.get()))
-        {
-            constexpr Graphics::Stroke backing{.colour = {8, 15, 24, 215}, .thickness = 4};
-            constexpr Graphics::Stroke outline{.colour = {64, 220, 255, 255}, .thickness = 2};
-            if (!renderer.drawBounds(*visual, backing) || !renderer.drawBounds(*visual, outline))
-                SDL_Log("Bounds drawing failed: %s", SDL_GetError());
-        }
         canvas->render(Graphics::renderer());
     }
 
@@ -246,11 +240,11 @@ private:
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
     std::optional<Framework::World2D> world; ///< Constructed at init and released before textures unload.
-    Graphics::Renderer2D renderer; ///< Draws the world before the UI.
+    Graphics::Renderer2D renderer; ///< Borrowed by the composition viewport.
     Framework::ObjectHandle<Framework::Sprite> orangeSpark; ///< Clockwise world sprite.
     Framework::ObjectHandle<Framework::Sprite> blueSpark; ///< Translucent counterclockwise world sprite.
     Selection selection; ///< Current editor target, independent of the sprite animation handles.
-    std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.
+    std::unique_ptr<UI::Canvas> canvas; ///< Owns the viewport and windows. Released before the world.
     UI::Theme plum; ///< Second theme borrowing the same core font resources as Dark.
     unsigned windowCount = 0; ///< Left launcher's running spawn number.
     unsigned plumCount = 0; ///< Right launcher's independent spawn number.

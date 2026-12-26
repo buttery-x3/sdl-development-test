@@ -1,0 +1,73 @@
+/**
+ * @file
+ * @brief World picking and selection feedback in the composition editor.
+ * @ingroup sandbox
+ */
+#pragma once
+
+#include "../framework/UI/Viewport2D.hpp"
+#include "Selection.hpp"
+
+/**
+ * @brief Show one composition and edit the application's shared selection.
+ * @ingroup sandbox
+ * The canvas owns the widget. Its world, renderer and selection must outlive it.
+ */
+class CompositionViewport : public UI::Viewport2D
+{
+public:
+    /// Placement and application services for this view.
+    struct Options
+    {
+        std::string_view name = {}; ///< Optional diagnostic name copied by the widget.
+        UI::Size size = {}; ///< Dimensions for fixed axes.
+        UI::Positioning position = {}; ///< Position within the parent.
+        UI::Sizing sizing = {}; ///< Use UI::stretch() for a full-canvas view.
+        std::optional<UI::Theme> theme = {}; ///< Optional theme for this branch.
+        Framework::World2D& world; ///< Borrowed composition.
+        Graphics::Renderer2D& renderer; ///< Borrowed scene renderer.
+        Selection& selection; ///< Borrowed application selection.
+    };
+
+    /**
+     * @brief Give the base viewport its layout and scene, retaining the shared selection.
+     * @param selected Effective theme supplied by the canvas or parent.
+     * @param options Layout requests and borrowed services.
+     */
+    CompositionViewport(UI::ThemeHandle selected, const Options& options)
+        : UI::Viewport2D(std::move(selected), {
+              .name = options.name, .size = options.size, .position = options.position,
+              .sizing = options.sizing, .world = options.world, .renderer = options.renderer
+          }),
+          selection(options.selection) {}
+
+private:
+    /**
+     * @brief Select the frontmost visual or clear selection on empty space.
+     * @param event Direct viewport press after the canvas has resolved overlapping widgets.
+     */
+    void onPointerDown(UI::PointerEvent& event) override
+    {
+        if (event.button == SDL_BUTTON_LEFT)
+            selection.select(hitTestWorld(event.localPosition()));
+    }
+
+    /**
+     * @brief Outline the selected visual above the scene, inside the viewport clip.
+     * @param target SDL renderer already positioned by the base viewport.
+     */
+    void renderOverlay(SDL_Renderer* target) const override
+    {
+        const auto* visual = dynamic_cast<const Framework::Visual2D*>(selection.get());
+        if (!visual || &visual->world() != &world)
+            return;
+
+        // The wider dark stroke keeps the cyan edge legible over bright images.
+        constexpr Graphics::Stroke backing{.colour = {8, 15, 24, 215}, .thickness = 4};
+        constexpr Graphics::Stroke outline{.colour = {64, 220, 255, 255}, .thickness = 2};
+        if (!renderer.drawBounds(*visual, backing, target) || !renderer.drawBounds(*visual, outline, target))
+            SDL_Log("Bounds drawing failed: %s", SDL_GetError());
+    }
+
+    Selection& selection; ///< Shared with other editor controls, owned by App.
+};
