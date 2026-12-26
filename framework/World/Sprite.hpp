@@ -31,6 +31,7 @@ namespace Framework
             std::string_view name = {}; ///< Optional display name.
             Transform2D transform = {}; ///< Initial world placement.
             bool visible = true; ///< Whether to draw the sprite initially.
+            bool hitTestable = true; ///< Allow hits anywhere inside the transformed image rectangle.
             int zIndex = 0; ///< Higher priorities draw in front.
             Graphics::SpriteAppearance appearance = {}; ///< Borrowed texture, anchor and tint.
         };
@@ -50,7 +51,7 @@ namespace Framework
          * @param options Initial transform, drawing priority and appearance.
          */
         Sprite(World& world, const Options& options)
-            : Visual2D(world, {options.name, options.transform}, options.visible, options.zIndex),
+            : Visual2D(world, {options.name, options.transform}, options.visible, options.hitTestable, options.zIndex),
               appearance(options.appearance) {}
     };
 }

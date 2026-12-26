@@ -6,6 +6,7 @@
 #pragma once
 
 #include "RenderScene2D.hpp"
+#include <ranges>
 
 namespace Graphics
 {
@@ -18,6 +19,26 @@ namespace Graphics
     class Renderer2D
     {
     public:
+        /**
+         * @brief Find the frontmost visible and hit-testable visual without drawing or selecting it.
+         * @param scene Live scene. Refresh its cached order if input arrives before PreRender.
+         * @param point Renderer coordinates, currently identical to world coordinates.
+         * @return Safe handle to the first hit, or an empty handle on a miss.
+         * @note Sprite hits include transparent texels. A fully transparent tint disables hits.
+         */
+        Framework::ObjectHandle<Framework::Visual2D> hitTest(RenderScene2D& scene, SDL_FPoint point) const
+        {
+            scene.ensureDrawOrder();
+            for (const auto& entry : std::views::reverse(scene.order))
+            {
+                if (!entry.visual->visible || !entry.visual->hitTestable)
+                    continue;
+                if (std::visit([point](const auto& data) { return containsPoint(data, point); }, entry.data))
+                    return entry.visual->handle<Framework::Visual2D>();
+            }
+            return {};
+        }
+
         /**
          * @brief Refresh stale ordering and draw visible entries from back to front.
          * @param scene Live scene borrowed for this pass on the application thread.
@@ -38,6 +59,25 @@ namespace Graphics
         }
 
     private:
+        /**
+         * @brief Undo sprite placement and test the unscaled, anchor-relative texture rectangle.
+         * @param data Borrowed sprite inputs shared with the drawing pass.
+         * @param point World point to test.
+         * @return True inside the image, including the top and left edges and excluding bottom and right.
+         */
+        static bool containsPoint(const SpriteRenderData& data, SDL_FPoint point)
+        {
+            const auto& image = *data.appearance;
+            const auto& transform = *data.transform;
+            if (!image.texture || !image.colour.a || transform.scale.x <= 0 || transform.scale.y <= 0)
+                return false;
+
+            const auto local = transform.worldToLocal(point);
+            const auto area = image.localBounds();
+            return local && local->x >= area.x && local->x < area.x + area.w &&
+                            local->y >= area.y && local->y < area.y + area.h;
+        }
+
         /**
          * @brief Forward live sprite data to the existing immediate drawing implementation.
          * @param data Cached references to the owning object's members.

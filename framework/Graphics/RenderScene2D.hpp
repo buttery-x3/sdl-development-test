@@ -42,6 +42,7 @@ namespace Framework
 
     public:
         bool visible; ///< Checked on every draw. Hiding preserves registration order.
+        bool hitTestable; ///< False passes hits through this visual without hiding or reordering it.
 
         /// @return Signed priority. Higher values draw later.
         int zIndex() const { return depth; }
@@ -64,10 +65,11 @@ namespace Framework
          * @param world Owning two-dimensional world.
          * @param options Name and transform.
          * @param visible Initial drawing preference.
+         * @param hitTestable Whether the visual participates in point queries.
          * @param zIndex Initial drawing priority.
          */
-        Visual2D(World& world, const Object2D::Options& options, bool visible, int zIndex)
-            : Object2D(world, options), visible(visible), depth(zIndex) {}
+        Visual2D(World& world, const Object2D::Options& options, bool visible, bool hitTestable, int zIndex)
+            : Object2D(world, options), visible(visible), hitTestable(hitTestable), depth(zIndex) {}
 
     private:
         /// Invalidate cached member pointers immediately. No destructor calls back into the scene.

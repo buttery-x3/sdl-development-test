@@ -116,13 +116,24 @@ public:
     }
 
     /**
-     * @brief Forward mouse input and focus changes to the canvas.
+     * @brief Route mouse input to the canvas first and log unclaimed left presses in the world.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
     {
         if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-            canvas->pointerDown({event.button.x, event.button.y}, event.button.button, event.button.clicks);
+        {
+            const SDL_FPoint point{event.button.x, event.button.y};
+            auto* widget = canvas->pointerDown(point, event.button.button, event.button.clicks);
+            if (!widget && event.button.button == SDL_BUTTON_LEFT)
+            {
+                auto hit = renderer.hitTest(world->renderScene(), point);
+                if (const auto* visual = hit.get())
+                    SDL_Log("World hit at (%.1f, %.1f): %s (Z %d)", point.x, point.y, visual->name.c_str(), visual->zIndex());
+                else
+                    SDL_Log("World miss at (%.1f, %.1f)", point.x, point.y);
+            }
+        }
         else if (event.type == SDL_EVENT_MOUSE_MOTION)
             canvas->pointerMove({event.motion.x, event.motion.y});
         else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)

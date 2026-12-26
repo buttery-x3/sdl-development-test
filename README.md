@@ -241,6 +241,8 @@ Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world
 
 In [App.hpp](app/App.hpp), the sparks overlap and swap Z-indices every three seconds. Higher values draw in front, with later registrations in front on ties. Watch the console for one initial order rebuild and one per swap. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Rotation, tint and visibility are read live. The [renderer](framework/Graphics/Renderer2D.hpp) draws the world before the UI.
 
+Left-click the overlap before and after a swap to see the frontmost spark's name and Z-index in the console. Empty space logs a miss. UI widgets receive the press first. World hit testing uses the rotated image rectangle, including transparent pixels. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
+
 The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
 
 ```cpp
