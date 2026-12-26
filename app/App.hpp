@@ -15,6 +15,7 @@
 #include "Resources.hpp"
 #include "SandboxWindow.hpp"
 #include "Theme.hpp"
+#include "WorldDemo.hpp"
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -60,14 +61,12 @@ public:
     {
         auto* spark = AppTextures::spark();
         orangeSpark = {
-            .texture = spark,
-            .scale = {4, 4},
-            .colour = {255, 149, 48, 255}
+            .transform = {.scale = {4, 4}},
+            .appearance = {.texture = spark, .colour = {255, 149, 48, 255}}
         };
         blueSpark = {
-            .texture = spark,
-            .scale = {3, 3},
-            .colour = {64, 207, 255, 215}
+            .transform = {.scale = {3, 3}},
+            .appearance = {.texture = spark, .colour = {64, 207, 255, 215}}
         };
 
         const auto dark = AppTheme::dark();
@@ -103,6 +102,7 @@ public:
 
         spawnConnection = sandbox.spawnWindowRequested.connect(this, &App::spawnDefault);
         plumConnection = alternate.spawnWindowRequested.connect(this, &App::spawnPlum);
+        worldDemo.start();
         return true;
     }
 
@@ -135,8 +135,8 @@ public:
     void update() override
     {
         const double seconds = EngineTime::runtime();
-        orangeSpark.rotation = std::fmod(seconds * 30.0, 360.0);
-        blueSpark.rotation = std::fmod(seconds * -55.0, 360.0);
+        orangeSpark.transform.rotation = std::fmod(seconds * 30.0, 360.0);
+        blueSpark.transform.rotation = std::fmod(seconds * -55.0, 360.0);
     }
 
     /// Keep the pair centred on the render output and draw the UI over both sprites.
@@ -145,8 +145,8 @@ public:
         const auto extent = canvas->size();
         const float x = extent.width * 0.5f;
         const float y = extent.height * 0.5f;
-        orangeSpark.position = {x - 80, y};
-        blueSpark.position = {x + 80, y};
+        orangeSpark.transform.position = {x - 80, y};
+        blueSpark.transform.position = {x + 80, y};
         if (!Graphics::draw(orangeSpark))
             SDL_Log("Orange spark drawing failed: %s", SDL_GetError());
         if (!Graphics::draw(blueSpark))
@@ -158,6 +158,7 @@ public:
     /// Disconnect the app and release widget and sprite references before unloading assets.
     void shutdown() override
     {
+        worldDemo.stop();
         spawnConnection.disconnect();
         plumConnection.disconnect();
         canvas.reset();
@@ -225,6 +226,7 @@ private:
     }
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
+    WorldDemo worldDemo; ///< Independent console demonstration of world ownership.
     Graphics::Sprite orangeSpark; ///< Larger clockwise instance of the shared spark texture.
     Graphics::Sprite blueSpark; ///< Smaller translucent instance rotating counterclockwise.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.

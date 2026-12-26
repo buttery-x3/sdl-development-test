@@ -1,0 +1,296 @@
+/**
+ * @file
+ * @brief World-owned objects, runtime identity and deferred destruction.
+ * @defgroup world Worlds and objects
+ * @brief Own objects independently of UI widgets and rendering.
+ */
+#pragma once
+
+#include "../Scheduling/Scheduler.hpp"
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <memory>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace Framework
+{
+    class World;
+    class Object;
+    template<typename T = Object> class ObjectHandle;
+
+    /**
+     * @brief Runtime key valid only within the issuing world. Never use as a save-file ID.
+     * @ingroup world
+     * A recycled slot gets a new generation. Different worlds can issue identical keys.
+     */
+    struct ObjectID
+    {
+        std::size_t index = 0; ///< Storage slot, independent of rendering order.
+        std::uint32_t generation = 0; ///< Zero denotes an empty ID. Live generations start at one.
+
+        /// @return True when both slot and generation match.
+        bool operator==(const ObjectID&) const = default;
+    };
+
+    /**
+     * @brief Non-spatial base for objects owned exclusively by a world.
+     * @ingroup world
+     * Objects have stable addresses until swept. Use handles for longer-lived references.
+     */
+    class Object
+    {
+        friend class World;
+
+    public:
+        using WorldType = World; ///< Non-spatial objects can live in any world.
+
+        /// Settings for a plain object.
+        struct Options
+        {
+            std::string_view name = {}; ///< Optional display name copied on creation.
+        };
+
+        /// Allow the world to release derived objects through its owning pointers.
+        virtual ~Object() = default;
+        /// A world identity cannot be copied.
+        Object(const Object&) = delete;
+        /// An existing identity cannot be replaced.
+        Object& operator=(const Object&) = delete;
+
+        std::string name; ///< Editable, non-unique label independent of identity.
+
+        /// @return Owning world, which outlives the object.
+        World& world() const { return owner; }
+        /// @return Local key assigned when creation finishes.
+        ObjectID id() const { return identity; }
+
+        /**
+         * @brief Retain a non-owning reference across frames.
+         * @tparam T Requested object type. Defaults to Object.
+         * @return Handle that only resolves while this object is live and compatible with T.
+         */
+        template<typename T = Object>
+        ObjectHandle<T> handle() const;
+
+        /**
+         * @brief Retire immediately from lookup and request release at EndFrame.
+         * @return True only for the first accepted request.
+         * @warning The current callback can finish. Discard borrowed references before the sweep.
+         */
+        bool destroy();
+
+        /// @return Whether the world has accepted a destruction request.
+        bool isPendingDestruction() const { return pending; }
+
+    protected:
+        /**
+         * @brief Initialise an object before the world publishes its identity.
+         * @param world Owning world. Wait until create() returns to request a handle or destruction.
+         * @param options Initial display name.
+         */
+        Object(World& world, Options options) : name(options.name), owner(world) {}
+
+    private:
+        World& owner; ///< Stable owner for the object's lifetime.
+        ObjectID identity; ///< Assigned after construction, before returning to the caller.
+        bool pending = false; ///< Set once when queued for destruction.
+    };
+
+    /**
+     * @brief Own objects and coordinate their retirement on the application thread.
+     * @ingroup world
+     * Creation order and storage slots do not define drawing order. One scheduler
+     * registration handles every destruction request for this world.
+     */
+    class World
+    {
+        friend class Object;
+        template<typename T> friend class ObjectHandle;
+
+    public:
+        /// Expire all handles and cancel queued work before releasing the owned objects.
+        virtual ~World()
+        {
+            destructionTask.reset();
+            lifetime.reset();
+        }
+
+        /// Objects and scheduler callbacks depend on a stable owner address.
+        World(const World&) = delete;
+        /// A world cannot take over another world's identity.
+        World& operator=(const World&) = delete;
+
+        /**
+         * @brief Look up a key issued by this world.
+         * @param id World-local runtime key. Use a handle to retain world identity too.
+         * @return Borrowed live object, or nullptr for an empty, stale or pending key.
+         */
+        Object* find(ObjectID id) const
+        {
+            if (id.index >= slots.size())
+                return nullptr;
+            const auto& slot = slots[id.index];
+            if (slot.generation != id.generation || !slot.object || slot.object->pending)
+                return nullptr;
+            return slot.object.get();
+        }
+
+        /// @return Number of live objects, excluding those awaiting the sweep.
+        std::size_t count() const { return liveCount; }
+
+        /// Retire all current objects through the normal deferred path. New creations remain live.
+        void clear()
+        {
+            for (auto& slot : slots)
+                if (slot.object)
+                    slot.object->destroy();
+        }
+
+    protected:
+        /// Establish a distinct lifetime and an initially idle EndFrame task.
+        World()
+            : lifetime(std::make_shared<Lifetime>(*this)),
+              destructionTask(Scheduling::registerTask(
+                  {"World destruction", Scheduling::Phase::EndFrame}, this, &World::processDestruction)) {}
+
+        /**
+         * @brief Construct first, then publish a stable address in a fresh or recycled slot.
+         * @tparam T Object type admitted by the concrete world. Grant World access to protected constructors.
+         * @param options Initial properties passed to T.
+         * @return Borrowed object valid until its sweep or world shutdown.
+         */
+        template<typename T>
+        T& createObject(const typename T::Options& options)
+        {
+            auto object = std::unique_ptr<T>(new T(*this, options));
+            auto& result = *object;
+            std::size_t index;
+            if (freeSlots.empty())
+            {
+                index = slots.size();
+                slots.emplace_back();
+            }
+            else
+            {
+                index = freeSlots.back();
+                freeSlots.pop_back();
+            }
+
+            auto& slot = slots[index];
+            object->identity = {index, slot.generation};
+            slot.object = std::move(object);
+            ++liveCount;
+            return result;
+        }
+
+    private:
+        /// One token per world. Only the world keeps a strong reference between lookups.
+        struct Lifetime
+        {
+            World& world; ///< Borrowed only while the issuing world exists.
+        };
+
+        /// Reusable location for a single object. Vector growth moves pointers, never objects.
+        struct Slot
+        {
+            std::unique_ptr<Object> object; ///< Sole owner until EndFrame or shutdown.
+            std::uint32_t generation = 1; ///< Advanced before publishing a replacement.
+        };
+
+        /**
+         * @brief Remove a live object from lookup and queue its slot once.
+         * @param object Member of this world requesting destruction.
+         * @return False during construction, teardown or after a previous request.
+         */
+        bool retire(Object& object)
+        {
+            if (object.pending || !object.identity.generation || !lifetime)
+                return false;
+
+            retired.push_back(object.identity);
+            object.pending = true;
+            --liveCount;
+            destructionTask.request();
+            return true;
+        }
+
+        /// Release just the queued objects. Destructors can queue more work for the next EndFrame.
+        void processDestruction()
+        {
+            auto batch = std::exchange(retired, {});
+            for (const auto id : batch)
+            {
+                auto& slot = slots[id.index];
+                // Remove ownership before running user destructors, which might grow the slot vector.
+                auto object = std::move(slot.object);
+                if (slot.generation != std::numeric_limits<std::uint32_t>::max())
+                {
+                    ++slot.generation;
+                    freeSlots.push_back(id.index);
+                }
+                // Exhausted slots stay empty so a very old handle can never become valid again.
+            }
+        }
+
+        std::shared_ptr<Lifetime> lifetime; ///< Weak handle lookups expire before teardown.
+        std::size_t liveCount = 0; ///< Updated on creation and retirement.
+        std::vector<std::size_t> freeSlots; ///< Vacant indices eligible for another generation.
+        std::vector<ObjectID> retired; ///< Exactly one entry per pending object.
+        std::vector<Slot> slots; ///< Owns spatial and non-spatial objects together.
+        Scheduling::TaskRegistration destructionTask; ///< Coalesces all requests for this owner.
+    };
+
+    /**
+     * @brief Copyable, non-owning reference that survives slot reuse and world teardown.
+     * @ingroup world
+     * @tparam T Object type required at lookup. Use Object for a heterogeneous selection.
+     * @note Resolve and use on the application thread. Retain the handle across frames, not get()'s result.
+     */
+    template<typename T>
+    class ObjectHandle
+    {
+        friend class Object;
+
+    public:
+        /// An empty selection resolves to nullptr.
+        ObjectHandle() = default;
+
+        /// @return Borrowed object, or nullptr after retirement, type mismatch or world shutdown.
+        T* get() const
+        {
+            static_assert(std::derived_from<T, Object>, "Handles require an Object type.");
+            auto owner = lifetime.lock();
+            return owner ? dynamic_cast<T*>(owner->world.find(identity)) : nullptr;
+        }
+
+        /// @return Whether the requested type can be borrowed now.
+        explicit operator bool() const { return get() != nullptr; }
+
+    private:
+        /**
+         * @brief Bind the local key to its issuing world.
+         * @param object Source of both the lifetime token and the key.
+         */
+        explicit ObjectHandle(const Object& object)
+            : lifetime(object.world().lifetime), identity(object.id()) {}
+
+        std::weak_ptr<World::Lifetime> lifetime; ///< Never prolongs world ownership.
+        ObjectID identity; ///< Slot and generation captured together.
+    };
+
+    template<typename T>
+    inline ObjectHandle<T> Object::handle() const
+    {
+        return ObjectHandle<T>(*this);
+    }
+
+    inline bool Object::destroy()
+    {
+        return owner.retire(*this);
+    }
+}

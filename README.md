@@ -42,17 +42,20 @@ sdl-development-test/
 │   ├── Resources.hpp        # Core collection and named font references
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark and Plum style selections
-│   └── SandboxWindow.hpp    # Persistent controls and spawn request
+│   ├── SandboxWindow.hpp    # Persistent controls and spawn request
+│   └── WorldDemo.hpp        # One-shot console check of object lifetimes
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
 │   ├── Application.hpp      # Overridable application hooks
 │   ├── EngineTime.hpp       # Shared frame timing
 │   ├── Timer.hpp            # Independent stopwatches
+│   ├── Transform2D.hpp      # Position, scale and rotation shared by sprites and world objects
 │   ├── Events/              # Signals and connection lifetimes
 │   ├── Graphics/            # Renderer, text engine, fonts, textures and sprites
 │   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
-│   └── UI/                  # Canvas, widgets, layout and pointer events
+│   ├── UI/                  # Canvas, widgets, layout and pointer events
+│   └── World/               # Object ownership, handles and 2D transforms
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
 ├── CMakeLists.txt           # Shared build configuration
@@ -230,9 +233,11 @@ To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.h
 
 Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
 
+The [world demo](app/WorldDemo.hpp) logs once during startup and the first `EndFrame`. It creates a plain object and a spatial object in a temporary [World2D](framework/World/World2D.hpp). Watch Sun's slot change generation when Moon reuses it. [Object handles](framework/World/World.hpp) stop resolving as soon as destruction is requested and remain safe to query after the world closes. The two visible sparks still draw independently of this demo.
+
 [App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add bundled files and licences to `app_assets` in CMakeLists.txt.
 
-Both builds require SDL 3.4 or newer for PNG loading. The orange and blue sparks share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each [sprite](framework/Graphics/Sprite.hpp) has its own scale, anchor, rotation and tint. In [App.hpp](app/App.hpp), `update()` sets their angles and `render()` draws both before the UI so windows can cover them.
+Both builds require SDL 3.4 or newer for PNG loading. The orange and blue sparks share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each [sprite](framework/Graphics/Sprite.hpp) pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). In [App.hpp](app/App.hpp), `update()` sets each `transform.rotation` and `render()` draws both before the UI. Calling `Graphics::draw(sprite)` forwards to `Graphics::draw(sprite.transform, sprite.appearance)`.
 
 The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
 
