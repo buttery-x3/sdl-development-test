@@ -192,7 +192,7 @@ public:
                         static_cast<unsigned>(lastRebuild), orange->zIndex(), blue->zIndex());
         }
 
-        if (!drawPrimitiveDemo() || !drawLineComparison())
+        if (!drawPrimitiveDemo() || !drawLineComparison() || !drawJoinComparison())
             SDL_Log("Primitive drawing failed: %s", SDL_GetError());
         canvas->render(Graphics::renderer());
     }
@@ -244,7 +244,7 @@ private:
     {
         const auto extent = canvas->size();
         const float x = std::floor(extent.width * 0.5f) + 0.5f;
-        const float y = std::floor(extent.height * 0.5f) + 140.5f;
+        const float y = std::floor(extent.height * 0.5f) + 174.5f;
         const double seconds = EngineTime::runtime();
         const double angle = seconds * 0.5;
         const float dx = 64 * std::cos(angle);
@@ -259,6 +259,44 @@ private:
                Graphics::draw(Graphics::Line{
                    .start = {x + 160 - dx, y - dy}, .end = {x + 160 + dx, y + dy},
                    .stroke = {.thickness = width}});
+    }
+
+    /// @return Whether the three join and cap comparisons and closed outline drew successfully.
+    bool drawJoinComparison() const
+    {
+        const auto extent = canvas->size();
+        const float x = std::floor(extent.width * 0.5f);
+        const float y = std::floor(extent.height * 0.5f);
+        const float left = x - 232;
+        const float right = x + 232;
+        // Vertical guides mark the requested endpoints before the caps extend the stroke.
+        for (float guide : {right - 72, right + 72})
+        {
+            if (!Graphics::draw(Graphics::Line{
+                    .start = {guide, y - 96}, .end = {guide, y + 96},
+                    .stroke = {.colour = {156, 180, 218, 150}}}))
+                return false;
+        }
+
+        const auto row = [left, right](float cy, Graphics::Stroke stroke) {
+            const SDL_FPoint points[] = {
+                {left - 84, cy + 14}, {left - 42, cy - 14}, {left, cy + 14},
+                {left + 42, cy - 14}, {left + 84, cy + 14}
+            };
+            return Graphics::draw(Graphics::Polyline{.points = points, .stroke = stroke}) &&
+                   Graphics::draw(Graphics::Line{
+                       .start = {right - 72, cy}, .end = {right + 72, cy}, .stroke = stroke});
+        };
+        const SDL_FPoint diamond[] = {{x, y - 68}, {x + 88, y}, {x, y + 68}, {x - 88, y}};
+        return row(y - 72, {.colour = {64, 207, 255, 255}, .thickness = 20,
+                            .cap = Graphics::LineCap::Butt, .join = Graphics::LineJoin::Miter}) &&
+               row(y, {.colour = {255, 149, 48, 255}, .thickness = 20,
+                       .cap = Graphics::LineCap::Square, .join = Graphics::LineJoin::Bevel}) &&
+               row(y + 72, {.colour = {94, 230, 181, 255}, .thickness = 20,
+                            .cap = Graphics::LineCap::Round, .join = Graphics::LineJoin::Round}) &&
+               Graphics::draw(Graphics::Polyline{
+                   .points = diamond, .stroke = {.colour = {156, 180, 218, 145}, .thickness = 2},
+                   .closed = true});
     }
 
     /// Inherit the canvas theme for the left column.
