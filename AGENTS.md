@@ -35,6 +35,12 @@ When explicitly authorised to implement:
 - Explain what changed, why it changed and how it fits into the existing system.
 - Treat further improvements as suggestions rather than automatically implementing them.
 
+## Native build verification
+
+- Use `build-codex/` for native builds and launch `build-codex/sandbox.exe` for runtime checks. Leave VS Code's `build/` and the user's running sandbox alone.
+- To configure or recreate the verification build, run `cmake -S . -B build-codex -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_COMPILER=C:/msys64/ucrt64/bin/g++.exe`.
+- Build with `cmake --build build-codex --target sandbox`. Use the full executable path to distinguish the two processes when testing.
+
 ## Code documentation
 
 - Keep documentation in the source beside the declaration. Update affected comments and examples as part of each code change.
