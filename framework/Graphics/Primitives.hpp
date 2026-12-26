@@ -9,6 +9,7 @@
 #pragma once
 
 #include "Graphics.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -34,6 +35,15 @@ namespace Graphics
         SDL_FPoint start = {}; ///< First endpoint.
         SDL_FPoint end = {}; ///< Last endpoint.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA stroke.
+    };
+
+    /// A straight, flat-ended stroke with a soft edge on all four sides.
+    struct SmoothLine
+    {
+        SDL_FPoint start = {}; ///< Centre of the first end in renderer coordinates.
+        SDL_FPoint end = {}; ///< Centre of the last end in renderer coordinates.
+        SDL_Color colour = {255, 255, 255, 255}; ///< RGBA before edge coverage.
+        float thickness = 1; ///< Full width in renderer units. Fractional widths are allowed.
     };
 
     /// A connected path. Keep the source array alive until draw() returns.
@@ -117,6 +127,62 @@ namespace Graphics
     {
         return Internal::drawPrimitive(target, line.colour, [&] {
             return SDL_RenderLine(target, line.start.x, line.start.y, line.end.x, line.end.y);
+        });
+    }
+
+    /**
+     * @brief Approximate anti-aliasing with a one-renderer-unit alpha ramp around a line.
+     * @param line Finite endpoints and nonnegative finite width. Zero width or length draws nothing.
+     * @param target Borrowed renderer, defaulting to the framework renderer.
+     * @return False for invalid dimensions or SDL failure. Check SDL_GetError() for details.
+     * @note The ramp scales with the renderer. Widths below one unit reduce peak opacity.
+     * @code
+     * Graphics::draw(Graphics::SmoothLine{.start = {10, 20}, .end = {80, 40}, .thickness = 2.5f});
+     * @endcode
+     */
+    inline bool draw(const SmoothLine& line, SDL_Renderer* target = renderer())
+    {
+        const float dx = line.end.x - line.start.x;
+        const float dy = line.end.y - line.start.y;
+        const float length = std::hypot(dx, dy);
+        if (!std::isfinite(length) || !std::isfinite(line.thickness) || line.thickness < 0)
+            return SDL_SetError("SmoothLine requires finite length and finite nonnegative thickness");
+        if (!length || !line.thickness || !line.colour.a)
+            return true;
+
+        const SDL_FPoint along{dx / length, dy / length};
+        const SDL_FPoint across{-along.y, along.x};
+        const auto colour = line.colour;
+        const float alpha = (colour.a / 255.f) * std::min(1.f, line.thickness) * std::min(1.f, length);
+
+        // Measure each corner along and across the line, relative to its start.
+        const auto vertex = [&](float distance, float offset, float opacity) -> SDL_Vertex {
+            return {{line.start.x + along.x * distance + across.x * offset,
+                     line.start.y + along.y * distance + across.y * offset},
+                    {colour.r / 255.f, colour.g / 255.f, colour.b / 255.f, opacity}, {}};
+        };
+
+        // Centre the fade on the requested edge. At width 1 the inner corners
+        // meet on the centreline and the two side ramps form the entire stroke.
+        const float inner = std::max(0.f, (line.thickness - 1) * 0.5f);
+        const float outer = inner + 1;
+        const float inset = std::min(0.5f, length * 0.5f);
+        const SDL_Vertex vertices[] = {
+            vertex(inset, -inner, alpha), vertex(length - inset, -inner, alpha),
+            vertex(length - inset, inner, alpha), vertex(inset, inner, alpha),
+            vertex(inset - 1, -outer, 0), vertex(length - inset + 1, -outer, 0),
+            vertex(length - inset + 1, outer, 0), vertex(inset - 1, outer, 0)
+        };
+        // Two triangles per rectangle or trapezoid. Shared edges avoid double blending.
+        static constexpr int indices[] = {
+            0, 1, 2, 0, 2, 3, // Core
+            4, 5, 1, 4, 1, 0, // First side
+            5, 6, 2, 5, 2, 1, // End
+            6, 7, 3, 6, 3, 2, // Opposite side
+            7, 4, 0, 7, 0, 3  // Start
+        };
+        return Internal::drawPrimitive(target, colour, [&] {
+            return SDL_RenderGeometry(target, nullptr, vertices, std::size(vertices), indices, std::size(indices));
         });
     }
 

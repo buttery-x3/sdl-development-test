@@ -191,7 +191,7 @@ public:
                         static_cast<unsigned>(lastRebuild), orange->zIndex(), blue->zIndex());
         }
 
-        if (!drawPrimitiveDemo())
+        if (!drawPrimitiveDemo() || !drawLineComparison())
             SDL_Log("Primitive drawing failed: %s", SDL_GetError());
         canvas->render(Graphics::renderer());
     }
@@ -216,12 +216,12 @@ public:
     }
 
 private:
-    /// @return Whether the sample shapes below the sparks drew successfully.
+    /// @return Whether the sample shapes above the sparks drew successfully.
     bool drawPrimitiveDemo() const
     {
         const auto extent = canvas->size();
         const float x = std::floor(extent.width * 0.5f);
-        const float y = std::floor(extent.height * 0.5f) + 120;
+        const float y = std::floor(extent.height * 0.5f) - 130;
         constexpr SDL_Color orange{255, 149, 48, 255};
         constexpr SDL_Color blue{64, 207, 255, 255};
         const SDL_FRect square{x - 78, y - 18, 36, 36};
@@ -236,6 +236,27 @@ private:
                Graphics::draw(Graphics::Point{.position = {x + 60, y}}) &&
                Graphics::draw(Graphics::Line{.start = {x - 78, y + 34}, .end = {x + 78, y + 34},
                                              .colour = {255, 255, 255, 100}});
+    }
+
+    /// @return Whether the native, smooth and variable-width samples below the sparks drew successfully.
+    bool drawLineComparison() const
+    {
+        const auto extent = canvas->size();
+        const float x = std::floor(extent.width * 0.5f) + 0.5f;
+        const float y = std::floor(extent.height * 0.5f) + 140.5f;
+        const double seconds = EngineTime::runtime();
+        const double angle = seconds * 0.5;
+        const float dx = 64 * std::cos(angle);
+        const float dy = 64 * std::sin(angle);
+        const float width = 5.5 + 4.5 * std::sin(seconds * 1.5);
+
+        // Use the same direction, length and colour to isolate the effect of edge smoothing.
+        return Graphics::draw(Graphics::Line{
+                   .start = {x - 160 - dx, y - dy}, .end = {x - 160 + dx, y + dy}}) &&
+               Graphics::draw(Graphics::SmoothLine{
+                   .start = {x - dx, y - dy}, .end = {x + dx, y + dy}}) &&
+               Graphics::draw(Graphics::SmoothLine{
+                   .start = {x + 160 - dx, y - dy}, .end = {x + 160 + dx, y + dy}, .thickness = width});
     }
 
     /// Inherit the canvas theme for the left column.
