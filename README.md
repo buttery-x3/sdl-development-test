@@ -51,11 +51,11 @@ sdl-development-test/
 │   ├── Timer.hpp            # Independent stopwatches
 │   ├── Transform2D.hpp      # Position, scale and rotation shared by sprites and world objects
 │   ├── Events/              # Signals and connection lifetimes
-│   ├── Graphics/            # Renderer, text engine, fonts, textures and sprites
+│   ├── Graphics/            # Scene ordering, rendering, text engine, fonts and textures
 │   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
-│   └── World/               # Object ownership, handles and 2D transforms
+│   └── World/               # Object ownership, handles, transforms and world sprites
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
 ├── CMakeLists.txt           # Shared build configuration
@@ -237,7 +237,9 @@ The [world demo](app/WorldDemo.hpp) logs once during startup and the first `EndF
 
 [App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add bundled files and licences to `app_assets` in CMakeLists.txt.
 
-Both builds require SDL 3.4 or newer for PNG loading. The orange and blue sparks share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each [sprite](framework/Graphics/Sprite.hpp) pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). In [App.hpp](app/App.hpp), `update()` sets each `transform.rotation` and `render()` draws both before the UI. Calling `Graphics::draw(sprite)` forwards to `Graphics::draw(sprite.transform, sprite.appearance)`.
+Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world sprites](framework/World/Sprite.hpp) share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). [Standalone sprites](framework/Graphics/Sprite.hpp) still support immediate drawing without a world.
+
+In [App.hpp](app/App.hpp), the sparks overlap and swap Z-indices every three seconds. Higher values draw in front, with later registrations in front on ties. Watch the console for one initial order rebuild and one per swap. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Rotation, tint and visibility are read live. The [renderer](framework/Graphics/Renderer2D.hpp) draws the world before the UI.
 
 The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
 

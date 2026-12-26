@@ -22,15 +22,15 @@ public:
         world.emplace();
         world->create<Framework::Object>({.name = "Playback"});
         auto& sun = world->create<Framework::Object2D>({
-            .name = "Sun", .transform = {.position = {400, 300}}, .zIndex = 10
+            .name = "Sun", .transform = {.position = {400, 300}}
         });
         selection = sun.handle<Framework::Object2D>();
         if (auto* selected = selection.get())
         {
             selected->transform.rotation = 45;
-            SDL_Log("World demo: %u live. %s [%u:%u] rotation %.0f, Z %d",
+            SDL_Log("World demo: %u live. %s [%u:%u] rotation %.0f",
                     static_cast<unsigned>(world->count()), selected->name.c_str(), static_cast<unsigned>(selected->id().index),
-                    selected->id().generation, selected->transform.rotation, selected->zIndex());
+                    selected->id().generation, selected->transform.rotation);
         }
 
         sun.destroy();

@@ -9,7 +9,8 @@
 #include "../framework/EngineTime.hpp"
 #include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
-#include "../framework/Graphics/Sprite.hpp"
+#include "../framework/Graphics/Renderer2D.hpp"
+#include "../framework/World/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "../framework/UI/Window.hpp"
 #include "Resources.hpp"
@@ -59,15 +60,23 @@ public:
      */
     bool init() override
     {
+        world.emplace();
         auto* spark = AppTextures::spark();
-        orangeSpark = {
+        auto& orange = world->create<Framework::Sprite>({
+            .name = "Orange Spark",
             .transform = {.scale = {4, 4}},
+            .zIndex = 10,
             .appearance = {.texture = spark, .colour = {255, 149, 48, 255}}
-        };
-        blueSpark = {
+        });
+        auto& blue = world->create<Framework::Sprite>({
+            .name = "Blue Spark",
             .transform = {.scale = {3, 3}},
+            .zIndex = 20,
             .appearance = {.texture = spark, .colour = {64, 207, 255, 215}}
-        };
+        });
+        orangeSpark = orange.handle<Framework::Sprite>();
+        blueSpark = blue.handle<Framework::Sprite>();
+        lastRebuild = 0;
 
         const auto dark = AppTheme::dark();
         plum = AppTheme::plum();
@@ -131,26 +140,43 @@ public:
         }
     }
 
-    /// Rotate independently in degrees per second, using elapsed time to avoid frame-rate dependence.
+    /// Rotate continuously and switch the front spark every three seconds, independent of frame rate.
     void update() override
     {
         const double seconds = EngineTime::runtime();
-        orangeSpark.transform.rotation = std::fmod(seconds * 30.0, 360.0);
-        blueSpark.transform.rotation = std::fmod(seconds * -55.0, 360.0);
-    }
-
-    /// Keep the pair centred on the render output and draw the UI over both sprites.
-    void render() override
-    {
+        const bool orangeInFront = std::fmod(seconds, 6.0) >= 3.0;
         const auto extent = canvas->size();
         const float x = extent.width * 0.5f;
         const float y = extent.height * 0.5f;
-        orangeSpark.transform.position = {x - 80, y};
-        blueSpark.transform.position = {x + 80, y};
-        if (!Graphics::draw(orangeSpark))
-            SDL_Log("Orange spark drawing failed: %s", SDL_GetError());
-        if (!Graphics::draw(blueSpark))
-            SDL_Log("Blue spark drawing failed: %s", SDL_GetError());
+        if (auto* orange = orangeSpark.get())
+        {
+            orange->transform.position = {x - 12, y};
+            orange->transform.rotation = std::fmod(seconds * 30.0, 360.0);
+            orange->setZIndex(orangeInFront ? 20 : 10);
+        }
+        if (auto* blue = blueSpark.get())
+        {
+            blue->transform.position = {x + 12, y};
+            blue->transform.rotation = std::fmod(seconds * -55.0, 360.0);
+            blue->setZIndex(orangeInFront ? 10 : 20);
+        }
+    }
+
+    /// Draw the world below the UI and log completed order rebuilds, including on-demand refreshes.
+    void render() override
+    {
+        auto& scene = world->renderScene();
+        if (!renderer.render(scene))
+            SDL_Log("Scene drawing failed: %s", SDL_GetError());
+        if (lastRebuild != scene.rebuildCount())
+        {
+            lastRebuild = scene.rebuildCount();
+            const auto* orange = orangeSpark.get();
+            const auto* blue = blueSpark.get();
+            if (orange && blue)
+                SDL_Log("Scene order rebuilt #%u: orange Z %d, blue Z %d",
+                        static_cast<unsigned>(lastRebuild), orange->zIndex(), blue->zIndex());
+        }
 
         canvas->render(Graphics::renderer());
     }
@@ -164,6 +190,7 @@ public:
         canvas.reset();
         orangeSpark = {};
         blueSpark = {};
+        world.reset();
     }
 
     /// Release the saved Plum theme before unloading the core collection.
@@ -227,8 +254,11 @@ private:
 
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
     WorldDemo worldDemo; ///< Independent console demonstration of world ownership.
-    Graphics::Sprite orangeSpark; ///< Larger clockwise instance of the shared spark texture.
-    Graphics::Sprite blueSpark; ///< Smaller translucent instance rotating counterclockwise.
+    std::optional<Framework::World2D> world; ///< Constructed at init and released before textures unload.
+    Graphics::Renderer2D renderer; ///< Draws the world before the UI.
+    Framework::ObjectHandle<Framework::Sprite> orangeSpark; ///< Clockwise world sprite.
+    Framework::ObjectHandle<Framework::Sprite> blueSpark; ///< Translucent counterclockwise world sprite.
+    std::size_t lastRebuild = 0; ///< Last scene order revision reported to the console.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the persistent UI and disposable test windows.
     UI::Theme plum; ///< Second theme borrowing the same core font resources as Dark.
     unsigned windowCount = 0; ///< Left launcher's running spawn number.

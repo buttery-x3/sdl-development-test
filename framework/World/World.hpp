@@ -95,6 +95,9 @@ namespace Framework
          */
         Object(World& world, Options options) : name(options.name), owner(world) {}
 
+        /// Drop borrowed data immediately after retirement, before any EndFrame destructors run.
+        virtual void onRetired() {}
+
     private:
         World& owner; ///< Stable owner for the object's lifetime.
         ObjectID identity; ///< Assigned after construction, before returning to the caller.
@@ -216,6 +219,7 @@ namespace Framework
             object.pending = true;
             --liveCount;
             destructionTask.request();
+            object.onRetired();
             return true;
         }
 

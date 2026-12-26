@@ -6,6 +6,9 @@
 #pragma once
 
 #include <SDL3/SDL_rect.h>
+#include <cmath>
+#include <numbers>
+#include <optional>
 
 namespace Framework
 {
@@ -20,5 +23,40 @@ namespace Framework
         SDL_FPoint position = {}; ///< Location of the local origin.
         SDL_FPoint scale = {1, 1}; ///< Independent horizontal and vertical multipliers.
         double rotation = 0; ///< Clockwise degrees around the local origin.
+
+        /**
+         * @brief Scale about the local origin, rotate clockwise, then translate.
+         * @param point Local coordinates relative to the origin, before scaling.
+         * @return Point in the same coordinate space as position.
+         */
+        SDL_FPoint localToWorld(SDL_FPoint point) const
+        {
+            const double radians = rotation * std::numbers::pi / 180.0;
+            const double c = std::cos(radians);
+            const double s = std::sin(radians);
+            const double x = point.x * scale.x;
+            const double y = point.y * scale.y;
+            return {static_cast<float>(position.x + x * c - y * s),
+                    static_cast<float>(position.y + x * s + y * c)};
+        }
+
+        /**
+         * @brief Undo translation, rotation and finally scale, in reverse order.
+         * @param point Point in the same coordinate space as position.
+         * @return Unscaled local coordinates, or no point if either scale axis is zero.
+         */
+        std::optional<SDL_FPoint> worldToLocal(SDL_FPoint point) const
+        {
+            if (scale.x == 0 || scale.y == 0)
+                return std::nullopt;
+
+            const double radians = rotation * std::numbers::pi / 180.0;
+            const double c = std::cos(radians);
+            const double s = std::sin(radians);
+            const double x = point.x - position.x;
+            const double y = point.y - position.y;
+            return SDL_FPoint{static_cast<float>((x * c + y * s) / scale.x),
+                              static_cast<float>((y * c - x * s) / scale.y)};
+        }
     };
 }

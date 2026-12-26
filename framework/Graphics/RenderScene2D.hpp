@@ -1,0 +1,192 @@
+/**
+ * @file
+ * @brief Visual objects and the scene that caches their drawing order.
+ * @ingroup graphics
+ */
+#pragma once
+
+#include "Sprite.hpp"
+#include "../World/Object2D.hpp"
+#include <algorithm>
+#include <variant>
+#include <vector>
+
+namespace Graphics
+{
+    class RenderScene2D;
+    class Renderer2D;
+
+    /// Borrow stable members of the registered object so edits appear without re-sorting.
+    struct SpriteRenderData
+    {
+        const Framework::Transform2D* transform; ///< Owner's placement in world units.
+        const SpriteAppearance* appearance; ///< Owner's live image settings.
+    };
+
+    /// One drawing primitive per visual. Add alternatives as new primitives are introduced.
+    using RenderData2D = std::variant<SpriteRenderData>;
+
+}
+
+namespace Framework
+{
+    /**
+     * @brief Spatial object that describes one visual representation without drawing it.
+     * @ingroup world
+     * World2D registers the fully constructed object. Its scene discards borrowed
+     * data on retirement and is destroyed before the world's object storage.
+     */
+    class Visual2D : public Object2D
+    {
+        friend class Graphics::RenderScene2D;
+
+    public:
+        bool visible; ///< Checked on every draw. Hiding preserves registration order.
+
+        /// @return Signed priority. Higher values draw later.
+        int zIndex() const { return depth; }
+
+        /**
+         * @brief Request a new drawing order only if the priority changes.
+         * @param value New priority. Equal priorities draw in registration order.
+         */
+        void setZIndex(int value);
+
+        /**
+         * @brief Describe this visual during a cache rebuild without mutating the scene.
+         * @return Pointers to members whose addresses stay stable until retirement.
+         */
+        virtual Graphics::RenderData2D renderData() const = 0;
+
+    protected:
+        /**
+         * @brief Initialise visual properties before registration.
+         * @param world Owning two-dimensional world.
+         * @param options Name and transform.
+         * @param visible Initial drawing preference.
+         * @param zIndex Initial drawing priority.
+         */
+        Visual2D(World& world, const Object2D::Options& options, bool visible, int zIndex)
+            : Object2D(world, options), visible(visible), depth(zIndex) {}
+
+    private:
+        /// Invalidate cached member pointers immediately. No destructor calls back into the scene.
+        void onRetired() final;
+
+        int depth; ///< Priority controlled by setZIndex().
+        Graphics::RenderScene2D* scene = nullptr; ///< Borrowed between registration and retirement.
+    };
+}
+
+namespace Graphics
+{
+    /**
+     * @brief Persistent visual registrations and a shared, lazily refreshed drawing order.
+     * @ingroup graphics
+     * Only World2D registers objects. Creation, retirement and changed Z-index invalidate
+     * the cache. PreRender coalesces requests, and an earlier render can rebuild on demand.
+     */
+    class RenderScene2D
+    {
+        friend class Framework::World2D;
+        friend class Framework::Visual2D;
+        friend class Renderer2D;
+
+    public:
+        /// Disconnect surviving visuals before the base world starts running object destructors.
+        ~RenderScene2D()
+        {
+            for (const auto& handle : registrations)
+                if (auto* visual = handle.get())
+                    visual->scene = nullptr;
+        }
+
+        /// @return Completed rebuilds for diagnostics, excluding requests that found a clean cache.
+        std::size_t rebuildCount() const { return rebuilds; }
+
+        /// The scheduler callback and visual registrations require a stable scene address.
+        RenderScene2D(const RenderScene2D&) = delete;
+        /// Scenes belong to exactly one world.
+        RenderScene2D& operator=(const RenderScene2D&) = delete;
+
+    private:
+        /// Cached drawing inputs, discarded before the owner is swept.
+        struct Entry
+        {
+            const Framework::Visual2D* visual; ///< Live visibility and Z-index.
+            RenderData2D data; ///< Borrowed transform and appearance.
+        };
+
+        /// Register one idle task per scene, cancelled automatically during teardown.
+        RenderScene2D()
+            : rebuildTask(Scheduling::registerTask({"Scene drawing order", Scheduling::Phase::PreRender},
+                                                    this, &RenderScene2D::ensureDrawOrder)) {}
+
+        /**
+         * @brief Register a fully constructed visual with a published world identity.
+         * @param visual New member of the owning world.
+         */
+        void attach(Framework::Visual2D& visual)
+        {
+            registrations.push_back(visual.handle<Framework::Visual2D>());
+            visual.scene = this;
+            invalidate();
+        }
+
+        /// Drop borrowed pointers before EndFrame, even if no renderer consumes this scene.
+        void invalidate()
+        {
+            if (dirty)
+                return;
+            order.clear();
+            dirty = true;
+            rebuildTask.request();
+        }
+
+        /// Rebuild from live handles in creation order, preserving that order for equal priorities.
+        void ensureDrawOrder()
+        {
+            if (!dirty)
+                return;
+
+            std::erase_if(registrations, [](const auto& handle) { return !handle; });
+            order.reserve(registrations.size());
+            for (const auto& handle : registrations)
+            {
+                const auto* visual = handle.get();
+                order.push_back({visual, visual->renderData()});
+            }
+
+            std::stable_sort(order.begin(), order.end(), [](const Entry& a, const Entry& b) {
+                return a.visual->zIndex() < b.visual->zIndex();
+            });
+            dirty = false;
+            ++rebuilds;
+        }
+
+        std::vector<Framework::ObjectHandle<Framework::Visual2D>> registrations; ///< In creation order, never slot order.
+        std::vector<Entry> order; ///< Back to front. Empty whenever the cache is dirty.
+        bool dirty = false; ///< A rebuild is needed before consuming the list.
+        std::size_t rebuilds = 0; ///< Diagnostic count for this scene's lifetime.
+        Scheduling::TaskRegistration rebuildTask; ///< Disconnect before releasing the cached entries.
+    };
+}
+
+namespace Framework
+{
+    inline void Visual2D::setZIndex(int value)
+    {
+        if (depth == value)
+            return;
+        depth = value;
+        if (scene)
+            scene->invalidate();
+    }
+
+    inline void Visual2D::onRetired()
+    {
+        if (scene)
+            scene->invalidate();
+        scene = nullptr;
+    }
+}

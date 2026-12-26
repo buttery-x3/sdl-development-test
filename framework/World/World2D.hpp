@@ -5,62 +5,12 @@
  */
 #pragma once
 
-#include "World.hpp"
-#include "../Transform2D.hpp"
+#include "Object2D.hpp"
+#include "../Graphics/RenderScene2D.hpp"
 #include <concepts>
 
 namespace Framework
 {
-    class World2D;
-
-    /**
-     * @brief Spatial object with an inherent 2D transform and drawing properties.
-     * @ingroup world
-     * Coordinates use positive X to the right and positive Y down. No rendering
-     * or parenting is implied. A future renderer can read these properties.
-     */
-    class Object2D : public Object
-    {
-        friend class World;
-
-    public:
-        using WorldType = World2D; ///< Requires a two-dimensional world.
-
-        /// Initial transform and drawing properties, copied into the object.
-        struct Options
-        {
-            std::string_view name = {}; ///< Optional non-unique label.
-            Transform2D transform = {}; ///< Initial world-space position, scale and rotation.
-            bool visible = true; ///< Initial visibility.
-            int zIndex = 0; ///< Higher values indicate foreground placement.
-        };
-
-        Transform2D transform; ///< World-space placement independent of any camera or canvas.
-        bool visible; ///< Drawing preference independent of object lifetime.
-
-        /// @return Signed drawing priority, independent of the object's storage slot.
-        int zIndex() const { return depth; }
-
-        /**
-         * @brief Set drawing priority without changing identity or storage order.
-         * @param value Higher values belong in front of lower values.
-         */
-        void setZIndex(int value) { depth = value; }
-
-    protected:
-        /**
-         * @brief Copy spatial properties during World2D::create().
-         * @param world Owner checked by the creation template.
-         * @param options Initial properties.
-         */
-        Object2D(World& world, const Options& options)
-            : Object(world, {options.name}), transform(options.transform),
-              visible(options.visible), depth(options.zIndex) {}
-
-    private:
-        int depth; ///< Stored priority. The world itself never sorts or renders objects.
-    };
-
     /**
      * @brief Own plain objects and 2D objects independently of presentation.
      * @ingroup world
@@ -75,6 +25,9 @@ namespace Framework
     class World2D : public World
     {
     public:
+        /// @return The visual registrations shared by renderers viewing this world.
+        Graphics::RenderScene2D& renderScene() { return scene; }
+
         /**
          * @brief Create an object compatible with this world.
          * @tparam T Object subclass whose WorldType is World or World2D.
@@ -86,7 +39,13 @@ namespace Framework
         {
             static_assert(std::derived_from<World2D, typename T::WorldType>,
                           "This object requires a different world type.");
-            return createObject<T>(options);
+            auto& object = createObject<T>(options);
+            if constexpr (std::derived_from<T, Visual2D>)
+                scene.attach(object);
+            return object;
         }
+
+    private:
+        Graphics::RenderScene2D scene; ///< Released before the base world destroys its objects.
     };
 }

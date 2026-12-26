@@ -7,6 +7,7 @@
 
 #include "Graphics.hpp"
 #include "../Transform2D.hpp"
+#include <array>
 
 namespace Graphics
 {
@@ -20,6 +21,30 @@ namespace Graphics
         SDL_Texture* texture = nullptr; ///< Borrowed from a loaded Texture. Stop drawing before unload.
         SDL_FPoint anchor = {0.5f, 0.5f}; ///< Rotation pivot in image fractions, from (0,0) top left to (1,1) bottom right.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA multipliers. Opaque white preserves the source image.
+
+        /// @return Unscaled image rectangle relative to the anchor, or an empty rectangle without a texture.
+        SDL_FRect localBounds() const
+        {
+            if (!texture)
+                return {};
+            const float width = static_cast<float>(texture->w);
+            const float height = static_cast<float>(texture->h);
+            return {-anchor.x * width, -anchor.y * height, width, height};
+        }
+
+        /**
+         * @brief Transform the four image corners without drawing anything.
+         * @param transform Placement of the image anchor.
+         * @return Local top left, top right, bottom right and bottom left in world coordinates.
+         */
+        std::array<SDL_FPoint, 4> worldCorners(const Framework::Transform2D& transform) const
+        {
+            const auto area = localBounds();
+            return {transform.localToWorld({area.x, area.y}),
+                    transform.localToWorld({area.x + area.w, area.y}),
+                    transform.localToWorld({area.x + area.w, area.y + area.h}),
+                    transform.localToWorld({area.x, area.y + area.h})};
+        }
     };
 
     /// Standalone drawable with no world membership or resource ownership.
@@ -49,11 +74,11 @@ namespace Graphics
         if (!appearance.colour.a || !transform.scale.x || !transform.scale.y)
             return true;
 
-        const float width = texture->w * transform.scale.x;
-        const float height = texture->h * transform.scale.y;
+        const auto area = appearance.localBounds();
         // SDL measures the pivot from the destination's top left, after scaling.
-        const SDL_FPoint pivot{width * appearance.anchor.x, height * appearance.anchor.y};
-        const SDL_FRect destination{transform.position.x - pivot.x, transform.position.y - pivot.y, width, height};
+        const SDL_FPoint pivot{-area.x * transform.scale.x, -area.y * transform.scale.y};
+        const SDL_FRect destination{transform.position.x - pivot.x, transform.position.y - pivot.y,
+                                    area.w * transform.scale.x, area.h * transform.scale.y};
 
         SDL_FColor previous;
         if (!SDL_GetTextureColorModFloat(texture, &previous.r, &previous.g, &previous.b) ||
