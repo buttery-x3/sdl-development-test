@@ -9,6 +9,7 @@
 #pragma once
 
 #include "Graphics.hpp"
+#include "../Math/Vector2.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -142,23 +143,23 @@ namespace Graphics
      */
     inline bool draw(const SmoothLine& line, SDL_Renderer* target = renderer())
     {
-        const float dx = line.end.x - line.start.x;
-        const float dy = line.end.y - line.start.y;
-        const float length = std::hypot(dx, dy);
+        using namespace Math;
+        const auto delta = line.end - line.start;
+        const float length = Math::length(delta);
         if (!std::isfinite(length) || !std::isfinite(line.thickness) || line.thickness < 0)
             return SDL_SetError("SmoothLine requires finite length and finite nonnegative thickness");
         if (!length || !line.thickness || !line.colour.a)
             return true;
 
-        const SDL_FPoint along{dx / length, dy / length};
-        const SDL_FPoint across{-along.y, along.x};
+        // Reuse the length already needed for the end caps.
+        const auto along = delta / length;
+        const auto across = Math::perpendicular(along);
         const auto colour = line.colour;
         const float alpha = (colour.a / 255.f) * std::min(1.f, line.thickness) * std::min(1.f, length);
 
         // Measure each corner along and across the line, relative to its start.
         const auto vertex = [&](float distance, float offset, float opacity) -> SDL_Vertex {
-            return {{line.start.x + along.x * distance + across.x * offset,
-                     line.start.y + along.y * distance + across.y * offset},
+            return {line.start + along * distance + across * offset,
                     {colour.r / 255.f, colour.g / 255.f, colour.b / 255.f, opacity}, {}};
         };
 
