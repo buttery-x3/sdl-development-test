@@ -57,14 +57,16 @@ namespace Graphics
     /**
      * @brief Draw a complete image at a supplied transform on the main thread.
      * @param transform Renderer-space anchor position, nonnegative scale and clockwise rotation.
-     * @param appearance Image and tint borrowing a texture created for the framework renderer.
+     * @param appearance Image and tint borrowing a texture created for target.
+     * @param target Borrowed renderer, defaulting to the framework renderer.
      * @return True on success, including an invisible sprite. Check SDL_GetError() on failure.
      * @note Draw order controls overlap. Restore shared texture modulation even if rendering fails.
      * @code
      * Graphics::draw({.position = {120, 80}, .rotation = 45}, {.texture = AppTextures::spark()});
      * @endcode
      */
-    inline bool draw(const Framework::Transform2D& transform, const SpriteAppearance& appearance)
+    inline bool draw(const Framework::Transform2D& transform, const SpriteAppearance& appearance,
+                     SDL_Renderer* target = renderer())
     {
         auto* texture = appearance.texture;
         if (!texture)
@@ -88,7 +90,7 @@ namespace Graphics
         const auto tint = appearance.colour;
         const bool drawn = SDL_SetTextureColorMod(texture, tint.r, tint.g, tint.b) &&
                            SDL_SetTextureAlphaMod(texture, tint.a) &&
-                           SDL_RenderTextureRotated(renderer(), texture, nullptr, &destination,
+                           SDL_RenderTextureRotated(target, texture, nullptr, &destination,
                                                     transform.rotation, &pivot, SDL_FLIP_NONE);
 
         const bool colourRestored = SDL_SetTextureColorModFloat(texture, previous.r, previous.g, previous.b);

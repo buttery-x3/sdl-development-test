@@ -120,7 +120,7 @@ namespace UI
         void layout(SDL_Renderer* renderer = Graphics::renderer())
         {
             root.size = size(renderer);
-            root.layoutTree();
+            root.layoutTree(origin);
         }
 
         /**
@@ -259,7 +259,7 @@ namespace UI
                 return;
             for (const auto& layer : layers)
                 for (const Widget* widget : layer)
-                    widget->drawAt(renderer, origin);
+                    widget->drawAt(renderer);
             SDL_SetRenderClipRect(renderer, clipped ? &previous : nullptr);
         }
 

@@ -215,11 +215,14 @@ namespace UI
             Widget* top = this;
             while (top->parent)
                 top = top->parent;
-            top->layoutTree();
-            drawTree(renderer, origin);
+            top->layoutTree(origin);
+            drawTree(renderer);
         }
 
     protected:
+        /// @return Canvas origin used for the latest layout, including before the first draw.
+        SDL_FPoint canvasOrigin() const { return layoutOrigin; }
+
         /**
          * @brief Override for a widget's own press behaviour, before pointer().down.
          * @param event Direct hit only. Use pointer().down.connect() for application code.
@@ -531,12 +534,15 @@ namespace UI
             return {full.x + manual.x, full.y + manual.y, allocation.width, allocation.height};
         }
 
-        /// Measure the complete tree before assigning the root's rectangle and descending.
-        void layoutTree()
+        /**
+         * @brief Measure the complete tree before assigning the root's rectangle and descending.
+         * @param origin Canvas origin in renderer coordinates for this pass.
+         */
+        void layoutTree(SDL_FPoint origin)
         {
             measureTree();
             resolved.local = resolvePosition({}, {});
-            arrangeTree({});
+            arrangeTree({}, origin);
         }
 
         /**
@@ -577,48 +583,49 @@ namespace UI
         /**
          * @brief Translate the allocated rectangle and resolve child slots before descending.
          * @param parentPosition Parent's top-left corner in canvas coordinates.
+         * @param origin Canvas origin for converting input before drawing.
          */
-        void arrangeTree(SDL_FPoint parentPosition)
+        void arrangeTree(SDL_FPoint parentPosition, SDL_FPoint origin)
         {
             if (pendingDestruction)
                 return;
+            layoutOrigin = origin;
             resolved.canvas = resolved.local;
             resolved.canvas.x += parentPosition.x;
             resolved.canvas.y += parentPosition.y;
 
             arrangeChildren();
             for (const auto& child : children)
-                child->arrangeTree({resolved.canvas.x, resolved.canvas.y});
+                child->arrangeTree({resolved.canvas.x, resolved.canvas.y}, origin);
         }
 
         /**
          * @brief Draw a standalone branch using one completed layout for the whole tree.
          * @param renderer Borrowed renderer for this pass.
-         * @param origin Offset from canvas to renderer coordinates.
          */
-        void drawTree(SDL_Renderer* renderer, SDL_FPoint origin) const
+        void drawTree(SDL_Renderer* renderer) const
         {
             if (pendingDestruction)
                 return;
-            drawAt(renderer, origin);
+            drawAt(renderer);
             for (const auto& child : children)
-                child->drawTree(renderer, origin);
+                child->drawTree(renderer);
         }
 
         /**
          * @brief Draw only this widget at its resolved position after layout.
          * @param renderer Borrowed renderer for the current pass.
-         * @param origin Canvas origin in renderer coordinates.
          */
-        void drawAt(SDL_Renderer* renderer, SDL_FPoint origin) const
+        void drawAt(SDL_Renderer* renderer) const
         {
             SDL_FRect area = canvasBounds();
-            area.x += origin.x;
-            area.y += origin.y;
+            area.x += layoutOrigin.x;
+            area.y += layoutOrigin.y;
             draw(renderer, area);
         }
 
         LayoutResult resolved; ///< Last measured size and arranged rectangles, separate from requests.
+        SDL_FPoint layoutOrigin = {}; ///< Offset from canvas to renderer coordinates at layout time.
 #ifndef NDEBUG
         mutable bool warnedWidth = false;  ///< Suppress repeated warnings until width fits again.
         mutable bool warnedHeight = false; ///< Suppress repeated warnings until height fits again.

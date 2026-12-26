@@ -12,7 +12,7 @@
 namespace Graphics
 {
     /**
-     * @brief Draw an ordered scene using world coordinates directly as renderer coordinates.
+     * @brief Draw an ordered scene in the current SDL viewport's local coordinates.
      * @ingroup graphics
      * The caller controls clearing, UI overlays and presentation. Multiple renderers
      * can read the same scene without duplicating its order cache.
@@ -23,7 +23,7 @@ namespace Graphics
         /**
          * @brief Find the frontmost visible and hit-testable visual without drawing or selecting it.
          * @param scene Live scene. Refresh its cached order if input arrives before PreRender.
-         * @param point Renderer coordinates, currently identical to world coordinates.
+         * @param point World coordinates, currently identical to coordinates within the SDL viewport.
          * @return Safe handle to the first hit, or an empty handle on a miss.
          * @note Sprite hits include transparent texels. A fully transparent tint disables hits.
          */
@@ -43,9 +43,10 @@ namespace Graphics
         /**
          * @brief Refresh stale ordering and draw visible entries from back to front.
          * @param scene Live scene borrowed for this pass on the application thread.
+         * @param target Borrowed renderer owning the scene's textures.
          * @return False if any draw failed. Later entries are still attempted.
          */
-        bool render(RenderScene2D& scene) const
+        bool render(RenderScene2D& scene, SDL_Renderer* target = renderer()) const
         {
             scene.ensureDrawOrder();
             bool success = true;
@@ -53,7 +54,7 @@ namespace Graphics
             {
                 if (!entry.visual->visible)
                     continue;
-                if (!std::visit([](const auto& data) { return drawPrimitive(data); }, entry.data))
+                if (!std::visit([target](const auto& data) { return drawPrimitive(data, target); }, entry.data))
                     success = false;
             }
             return success;
@@ -63,13 +64,15 @@ namespace Graphics
          * @brief Outline one visual at its current transform, independent of scene ordering.
          * @param visual Borrowed visual. Visibility controls drawing, hitTestable only controls picking.
          * @param stroke Caller-selected outline appearance in renderer coordinates.
+         * @param target Borrowed renderer, defaulting to the framework renderer.
          * @return True on success, including hidden, retired or empty visuals.
          */
-        bool drawBounds(const Framework::Visual2D& visual, const Stroke& stroke) const
+        bool drawBounds(const Framework::Visual2D& visual, const Stroke& stroke,
+                        SDL_Renderer* target = renderer()) const
         {
             if (!visual.visible || visual.isPendingDestruction())
                 return true;
-            return std::visit([&stroke](const auto& data) { return drawPrimitiveBounds(data, stroke); },
+            return std::visit([&stroke, target](const auto& data) { return drawPrimitiveBounds(data, stroke, target); },
                               visual.renderData());
         }
 
@@ -78,9 +81,10 @@ namespace Graphics
          * @brief Outline the same rotated image rectangle used by sprite hit testing.
          * @param data Live transform and image settings, including the anchor.
          * @param stroke Outline appearance.
+         * @param target Renderer with the same viewport as the scene.
          * @return True if drawn or the sprite has no visible extent.
          */
-        static bool drawPrimitiveBounds(const SpriteRenderData& data, const Stroke& stroke)
+        static bool drawPrimitiveBounds(const SpriteRenderData& data, const Stroke& stroke, SDL_Renderer* target)
         {
             const auto& image = *data.appearance;
             const auto& transform = *data.transform;
@@ -88,7 +92,7 @@ namespace Graphics
                 return true;
 
             const auto corners = image.worldCorners(transform);
-            return Graphics::draw(Polyline{.points = corners, .stroke = stroke, .closed = true});
+            return Graphics::draw(Polyline{.points = corners, .stroke = stroke, .closed = true}, target);
         }
 
         /**
@@ -113,11 +117,12 @@ namespace Graphics
         /**
          * @brief Forward live sprite data to the existing immediate drawing implementation.
          * @param data Cached references to the owning object's members.
+         * @param target Renderer owning the texture.
          * @return Whether the sprite drew successfully.
          */
-        static bool drawPrimitive(const SpriteRenderData& data)
+        static bool drawPrimitive(const SpriteRenderData& data, SDL_Renderer* target)
         {
-            return Graphics::draw(*data.transform, *data.appearance);
+            return Graphics::draw(*data.transform, *data.appearance, target);
         }
     };
 }
