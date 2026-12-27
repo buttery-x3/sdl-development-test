@@ -172,88 +172,74 @@ namespace UI
         }
 
         /**
-         * @brief Translate one SDL mouse or window event into canvas pointer input.
-         * @param event Borrowed event from the framework window. Other event types are ignored.
-         * @note Assumes window positions already match renderer coordinates. For custom coordinate
-         * mappings, call pointerDown(), pointerMove() and pointerUp() with converted positions.
-         * @code
-         * void handleEvent(const SDL_Event& event) override
-         * {
-         *     canvas->handleEvent(event);
-         * }
-         * @endcode
+         * @brief Route host pointer samples and synchronise hover on window transitions.
+         * @param event Borrowed application input, shared with any widget that consumes it.
+         * @note Host coordinates currently match renderer coordinates. Keyboard events
+         * remain available to the application. Entering the host only refreshes hover.
          */
-        void handleEvent(const SDL_Event& event)
+        void handleInput(Input::Event& event)
         {
-            switch (event.type)
+            if (const auto* pointer = event.get<Input::Pointer>())
+                routePointer(event, *pointer);
+            else if (const auto* window = event.get<Input::Window>())
             {
-                case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                    pointerDown({event.button.x, event.button.y}, event.button.button, event.button.clicks);
-                    break;
-                case SDL_EVENT_MOUSE_MOTION:
-                    pointerMove({event.motion.x, event.motion.y});
-                    break;
-                case SDL_EVENT_MOUSE_BUTTON_UP:
-                    pointerUp({event.button.x, event.button.y}, event.button.button, event.button.clicks);
-                    break;
-                case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-                    pointerLeave();
-                    break;
-                case SDL_EVENT_WINDOW_FOCUS_LOST:
-                case SDL_EVENT_WINDOW_HIDDEN:
-                    cancelPointer();
-                    break;
-                case SDL_EVENT_WINDOW_MOUSE_ENTER:
-                case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                switch (window->action)
                 {
-                    // Keyboard focus can return while the pointer is still outside.
-                    if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && SDL_GetMouseFocus() != Graphics::window())
+                    case Input::WindowAction::PointerLeave:
+                        pointerLeave();
                         break;
-                    SDL_FPoint mouse;
-                    SDL_GetMouseState(&mouse.x, &mouse.y);
-                    pointerMove(mouse);
-                    break;
+                    case Input::WindowAction::FocusLost:
+                    case Input::WindowAction::Hidden:
+                        cancelPointer();
+                        break;
+                    case Input::WindowAction::PointerEnter:
+                    case Input::WindowAction::FocusGained:
+                        if (window->position)
+                            updateHover(*window->position);
+                        break;
                 }
             }
         }
 
+        /// @return Last known pointer position relative to the current canvas origin.
+        SDL_FPoint pointerPosition() const
+        {
+            return {lastPosition.x - origin.x, lastPosition.y - origin.y};
+        }
+
         /**
-         * @brief Route a press through ancestors, its target and back through ancestors.
-         * A left press raises the hit window within each stratum before handlers run.
-         * The original hit still receives the press through the normal route.
+         * @brief Inject a press directly into this canvas without affecting global polling.
          * @param position Renderer coordinates, including the canvas origin.
          * @param button SDL button number.
-         * @param clicks Consecutive click count supplied by SDL.
-         * @return Borrowed original target, or nullptr when nothing was hit.
-         * @warning Keep the canvas and route widgets alive until dispatch returns.
+         * @param clicks Consecutive click count.
+         * @return Borrowed original target or nullptr on a miss.
          */
         Widget* pointerDown(SDL_FPoint position, Uint8 button, Uint8 clicks = 1)
         {
-            updateHover(position);
-            return route(PointerEventType::Down, hoveredTarget, button, clicks);
+            Input::Event event(Input::Pointer{Input::PointerAction::Down, position, button, clicks});
+            return routePointer(event, *event.get<Input::Pointer>());
         }
 
         /**
-         * @brief Update physical hover and route motion through the capture owner or hit.
-         * @param position Renderer coordinates.
+         * @brief Inject movement directly into this canvas through capture or hit testing.
+         * @param position Renderer coordinates, including the canvas origin.
          */
         void pointerMove(SDL_FPoint position)
         {
-            updateHover(position);
-            route(PointerEventType::Move, capture.owner ? capture.owner : hoveredTarget);
+            Input::Event event(Input::Pointer{Input::PointerAction::Move, position});
+            handleInput(event);
         }
 
         /**
-         * @brief Deliver a release and end capture for the matching button.
-         * @param position Renderer coordinates.
+         * @brief Inject a release directly into this canvas and end matching capture.
+         * @param position Renderer coordinates, including the canvas origin.
          * @param button SDL button number.
-         * @param clicks Consecutive click count supplied by SDL.
+         * @param clicks Consecutive click count.
          */
         void pointerUp(SDL_FPoint position, Uint8 button, Uint8 clicks = 1)
         {
-            updateHover(position);
-            const bool matching = capture.owner && capture.button == button;
-            route(PointerEventType::Up, matching ? capture.owner : hoveredTarget, button, clicks);
+            Input::Event event(Input::Pointer{Input::PointerAction::Up, position, button, clicks});
+            handleInput(event);
         }
 
         /// Clear physical hover on window exit. A drag can still receive its release.
@@ -343,12 +329,6 @@ namespace UI
             return nullptr;
         }
 
-        /// @return Last known pointer position relative to the current canvas origin.
-        SDL_FPoint localPointer() const
-        {
-            return {lastPosition.x - origin.x, lastPosition.y - origin.y};
-        }
-
         /**
          * @brief Record incoming pointer input and refresh layout before routing.
          * @param position Pointer in renderer coordinates, reused on stationary frames.
@@ -407,7 +387,7 @@ namespace UI
             for (auto* w = hoveredTarget; w && w != &root && w != shared; w = w->parent)
             {
                 w->hovered = false;
-                notifyDirect(PointerEventType::Leave, w);
+                notifyDirect(InteractionEventType::PointerLeave, w);
             }
             // Leave or cancel callbacks may have retired the proposed target.
             hoveredTarget = hit;
@@ -416,7 +396,7 @@ namespace UI
                 if (w->isPendingDestruction())
                     break;
                 w->hovered = true;
-                notifyDirect(PointerEventType::Enter, w);
+                notifyDirect(InteractionEventType::PointerEnter, w);
             }
         }
 
@@ -428,19 +408,18 @@ namespace UI
             const auto previous = capture;
             previous.owner->captured = false;
             capture = {};
-            notifyDirect(PointerEventType::Cancel, previous.owner, previous.button);
+            notifyDirect(InteractionEventType::PointerCaptureCancelled, previous.owner);
         }
 
         /**
          * @brief Send a target-only transition, including cleanup on pending widgets.
-         * @param type Enter, Leave or Cancel.
+         * @param type Hover path change or interrupted capture.
          * @param widget Live recipient borrowed for this call.
-         * @param button Captured SDL button on cancellation, otherwise zero.
          */
-        void notifyDirect(PointerEventType type, Widget* widget, Uint8 button = 0)
+        void notifyDirect(InteractionEventType type, Widget* widget)
         {
-            PointerEvent event(capture, type, widget, localPointer(), button, 0);
-            visit(event, widget, EventPhase::Target);
+            InteractionEvent event{type, *this, *widget};
+            widget->dispatchInteractionEvent(event);
         }
 
         /**
@@ -450,7 +429,7 @@ namespace UI
          * @param phase Handler group to invoke.
          * @return True when propagation may continue to another widget.
          */
-        bool visit(PointerEvent& event, Widget* widget, EventPhase phase)
+        bool visit(PointerEvent& event, Widget* widget, RoutePhase phase)
         {
             const auto area = widget->canvasBounds();
             event.current = widget;
@@ -462,16 +441,20 @@ namespace UI
 
         /**
          * @brief Dispatch through ancestors, the target and back through ancestors.
-         * @param type Down, Move or Up.
-         * @param target Physical hit or capture owner, possibly null.
-         * @param button SDL button number, or zero for movement.
-         * @param clicks Consecutive click count, or zero for movement.
+         * @param input Original event carrying consumption state.
+         * @param pointer Sample borrowed from input.
          * @return Borrowed original target, or nullptr if absent or already pending.
-         * @note The route survives destroy() requests until dispatch finishes. An
-         * intercepted release cancels capture so the owner cannot remain pressed.
+         * @note Motion and matching release follow capture. Other buttons and wheel
+         * follow physical hover. The route survives destroy() until dispatch finishes.
          */
-        Widget* route(PointerEventType type, Widget* target, Uint8 button = 0, Uint8 clicks = 0)
+        Widget* routePointer(Input::Event& input, const Input::Pointer& pointer)
         {
+            updateHover(pointer.position);
+            const bool releasing = capture.owner && pointer.action == Input::PointerAction::Up &&
+                                   pointer.button == capture.button;
+            const bool captured = capture.owner && (releasing || pointer.action == Input::PointerAction::Move);
+            auto* target = captured ? capture.owner : hoveredTarget;
+
             // Check once so an active route still finishes after a destroy() request.
             if (!target || target->isPendingDestruction())
                 return nullptr;
@@ -480,7 +463,7 @@ namespace UI
             for (auto* parent = target->parent; parent != &root; parent = parent->parent)
                 ancestors.push_back(parent);
 
-            if (type == PointerEventType::Down && button == SDL_BUTTON_LEFT)
+            if (pointer.action == Input::PointerAction::Down && pointer.button == SDL_BUTTON_LEFT)
             {
                 // Reordering moves owning pointers only. The route remains valid.
                 auto* branch = ancestors.empty() ? target : ancestors.back();
@@ -488,12 +471,10 @@ namespace UI
                     bringToFront(*branch);
             }
 
-            PointerEvent event(capture, type, target, localPointer(), button, clicks);
-            const bool releasing = type == PointerEventType::Up && capture.owner == target &&
-                                   button == capture.button;
+            PointerEvent event(capture, input, pointer, target, pointerPosition());
             for (auto* widget : std::views::reverse(ancestors))
             {
-                if (!visit(event, widget, EventPhase::Capture))
+                if (!visit(event, widget, RoutePhase::Capture))
                 {
                     // An intercepted release cannot leave the target pressed.
                     if (releasing)
@@ -502,12 +483,12 @@ namespace UI
                 }
             }
 
-            visit(event, target, EventPhase::Target);
+            visit(event, target, RoutePhase::Target);
             if (releasing)
                 event.releasePointer();
             if (!event.propagationStopped())
                 for (auto* widget : ancestors)
-                    if (!visit(event, widget, EventPhase::Bubble))
+                    if (!visit(event, widget, RoutePhase::Bubble))
                         break;
             return target;
         }

@@ -178,8 +178,11 @@ namespace UI
          */
         void beginDrag(PointerEvent& event)
         {
-            if (event.button == SDL_BUTTON_LEFT && event.capturePointer())
+            if (event.pointer.button == SDL_BUTTON_LEFT && event.capturePointer())
+            {
+                event.consume();
                 grabPoint = event.localPosition();
+            }
         }
 
         /**
@@ -190,13 +193,14 @@ namespace UI
         void followPointer(PointerEvent& event)
         {
             if (!titleBar.hasPointerCapture() ||
-                (event.type == PointerEventType::Up && event.button != SDL_BUTTON_LEFT))
+                (event.pointer.action == Input::PointerAction::Up && event.pointer.button != SDL_BUTTON_LEFT))
                 return;
 
+            event.consume();
             const auto extent = parentExtent();
             const auto visible = localBounds();
             const auto area = constrainToCanvas({
-                event.position.x - grabPoint.x, event.position.y - grabPoint.y,
+                event.canvasPosition().x - grabPoint.x, event.canvasPosition().y - grabPoint.y,
                 visible.w, visible.h
             }, extent);
 

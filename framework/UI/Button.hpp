@@ -127,9 +127,9 @@ namespace UI
         }
 
         /// Restore pressed feedback when a captured pointer returns inside.
-        void onPointerEnter(PointerEvent&) override { refreshColour(); }
+        void onPointerEnter(InteractionEvent&) override { refreshColour(); }
         /// Remove hover feedback without cancelling a press that could return inside.
-        void onPointerLeave(PointerEvent&) override { refreshColour(); }
+        void onPointerLeave(InteractionEvent&) override { refreshColour(); }
 
         /**
          * @brief Begin a possible click only after acquiring left-button capture.
@@ -137,8 +137,9 @@ namespace UI
          */
         void onPointerDown(PointerEvent& event) override
         {
-            if (enabled && event.button == SDL_BUTTON_LEFT && event.capturePointer())
+            if (enabled && event.pointer.button == SDL_BUTTON_LEFT && event.capturePointer())
             {
+                event.consume();
                 pressed = true;
                 refreshColour();
             }
@@ -151,9 +152,10 @@ namespace UI
          */
         void onPointerUp(PointerEvent& event) override
         {
-            if (event.button != SDL_BUTTON_LEFT || !hasPointerCapture())
+            if (event.pointer.button != SDL_BUTTON_LEFT || !hasPointerCapture())
                 return;
 
+            event.consume();
             const bool activate = pressed && enabled && isHovered();
             event.releasePointer();
             pressed = false;
@@ -164,7 +166,7 @@ namespace UI
         }
 
         /// Clear the interrupted press without activating the button.
-        void onPointerCancel(PointerEvent&) override
+        void onPointerCaptureCancelled(InteractionEvent&) override
         {
             pressed = false;
             refreshColour();

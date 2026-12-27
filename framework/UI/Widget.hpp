@@ -8,7 +8,8 @@
 #include "Layout.hpp"
 #include "Theme.hpp"
 #include <optional>
-#include "PointerEvent.hpp"
+#include "Events/PointerEvent.hpp"
+#include "Events/InteractionEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
 #include <string>
@@ -124,6 +125,14 @@ namespace UI
             if (name.empty())
                 path += path.empty() ? "(unnamed)" : " > (unnamed)";
             return path;
+        }
+
+        /// @return Target-only interaction signals, allocated on first use. Keep connections alive.
+        InteractionEvents& interaction()
+        {
+            if (!interactionListeners)
+                interactionListeners = std::make_unique<InteractionEvents>();
+            return *interactionListeners;
         }
 
         /// @return Local targeting mode before ancestor restrictions.
@@ -242,22 +251,28 @@ namespace UI
         virtual void onPointerMove(PointerEvent& event) { (void)event; }
 
         /**
-         * @brief Respond after this widget joins the hover path. Target only.
-         * @param event Borrowed input delivered before pointer().enter listeners.
+         * @brief Respond to wheel input over this widget.
+         * @param event Borrowed input delivered before pointer().scroll listeners.
          */
-        virtual void onPointerEnter(PointerEvent& event) { (void)event; }
+        virtual void onPointerScroll(PointerEvent& event) { (void)event; }
+
+        /**
+         * @brief Respond after this widget joins the hover path. Target only.
+         * @param event Borrowed transition delivered before interaction().pointerEnter listeners.
+         */
+        virtual void onPointerEnter(InteractionEvent& event) { (void)event; }
 
         /**
          * @brief Respond after this widget leaves the hover path. Target only.
-         * @param event Borrowed input delivered before pointer().leave listeners.
+         * @param event Borrowed transition delivered before interaction().pointerLeave listeners.
          */
-        virtual void onPointerLeave(PointerEvent& event) { (void)event; }
+        virtual void onPointerLeave(InteractionEvent& event) { (void)event; }
 
         /**
          * @brief Clear interaction state after interrupted capture. Target only.
-         * @param event Borrowed input delivered before pointer().cancel listeners.
+         * @param event Borrowed transition delivered before interaction().captureCancelled listeners.
          */
-        virtual void onPointerCancel(PointerEvent& event) { (void)event; }
+        virtual void onPointerCaptureCancelled(InteractionEvent& event) { (void)event; }
 
         /**
          * @brief Override to intercept descendant input before pointer().capture.
@@ -419,36 +434,54 @@ namespace UI
                 if (pointerListeners)
                     (pointerListeners.get()->*signal).emitWhile(keepGoing, event);
             };
-            if (event.phase() == EventPhase::Capture)
+            if (event.phase() == RoutePhase::Capture)
             {
                 onPointerEventCapture(event);
                 return notify(&PointerEvents::capture);
             }
-            if (event.phase() == EventPhase::Bubble)
+            if (event.phase() == RoutePhase::Bubble)
             {
                 onPointerEventBubble(event);
                 return notify(&PointerEvents::bubble);
             }
-            switch (event.type)
+            switch (event.pointer.action)
             {
-                case PointerEventType::Down:
+                case Input::PointerAction::Down:
                     onPointerDown(event);
                     return notify(&PointerEvents::down);
-                case PointerEventType::Up:
+                case Input::PointerAction::Up:
                     onPointerUp(event);
                     return notify(&PointerEvents::up);
-                case PointerEventType::Move:
+                case Input::PointerAction::Move:
                     onPointerMove(event);
                     return notify(&PointerEvents::move);
-                case PointerEventType::Enter:
+                case Input::PointerAction::Scroll:
+                    onPointerScroll(event);
+                    return notify(&PointerEvents::scroll);
+            }
+        }
+
+        /**
+         * @brief Notify this widget directly, virtual handler first, then registered listeners.
+         * @param event Borrowed state change, independent of physical input.
+         */
+        void dispatchInteractionEvent(InteractionEvent& event)
+        {
+            auto notify = [&](auto signal) {
+                if (interactionListeners)
+                    (interactionListeners.get()->*signal).emit(event);
+            };
+            switch (event.type)
+            {
+                case InteractionEventType::PointerEnter:
                     onPointerEnter(event);
-                    return notify(&PointerEvents::enter);
-                case PointerEventType::Leave:
+                    return notify(&InteractionEvents::pointerEnter);
+                case InteractionEventType::PointerLeave:
                     onPointerLeave(event);
-                    return notify(&PointerEvents::leave);
-                case PointerEventType::Cancel:
-                    onPointerCancel(event);
-                    return notify(&PointerEvents::cancel);
+                    return notify(&InteractionEvents::pointerLeave);
+                case InteractionEventType::PointerCaptureCancelled:
+                    onPointerCaptureCancelled(event);
+                    return notify(&InteractionEvents::captureCancelled);
             }
         }
 
@@ -638,6 +671,8 @@ namespace UI
         bool captured = false; ///< Mirrors this widget's ownership of canvas pointer capture.
         /// Allocated on first pointer() access. Virtual handlers work without this collection.
         std::unique_ptr<PointerEvents> pointerListeners;
+        /// Allocated on first interaction() access, independent of routed pointer listeners.
+        std::unique_ptr<InteractionEvents> interactionListeners;
         /**
          * @brief Select the child's theme before its constructor builds any descendants.
          * @param requested Optional replacement for the whole subtree.
@@ -664,20 +699,20 @@ namespace UI
 
     inline bool PointerEvent::capturePointer()
     {
-        if (type != PointerEventType::Down || stage != EventPhase::Target)
+        if (pointer.action != Input::PointerAction::Down || phase() != RoutePhase::Target)
             return false;
         if (capture.owner)
-            return capture.owner == current && capture.button == button;
-        capture = {current, button};
-        current->captured = true;
+            return capture.owner == currentTarget() && capture.button == pointer.button;
+        capture = {currentTarget(), pointer.button};
+        currentTarget()->captured = true;
         return true;
     }
 
     inline void PointerEvent::releasePointer()
     {
-        if (capture.owner == current)
+        if (capture.owner == currentTarget())
         {
-            current->captured = false;
+            currentTarget()->captured = false;
             capture = {};
         }
     }

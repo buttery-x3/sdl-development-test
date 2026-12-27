@@ -58,9 +58,10 @@ private:
     void onPointerDown(UI::PointerEvent& event) override
     {
         using namespace Math;
-        if (event.button != SDL_BUTTON_LEFT || drag)
+        if (event.pointer.button != SDL_BUTTON_LEFT || drag)
             return;
 
+        event.consume();
         const auto local = event.localPosition();
         const auto hit = hitTestWorld(local);
         selection.select(hit);
@@ -86,7 +87,7 @@ private:
      */
     void onPointerUp(UI::PointerEvent& event) override
     {
-        if (drag && event.button == SDL_BUTTON_LEFT)
+        if (drag && event.pointer.button == SDL_BUTTON_LEFT)
         {
             updateDrag(event);
             drag.reset();
@@ -94,7 +95,7 @@ private:
     }
 
     /// End an interrupted drag at its last position, for example on focus loss.
-    void onPointerCancel(UI::PointerEvent&) override
+    void onPointerCaptureCancelled(UI::InteractionEvent&) override
     {
         drag.reset();
     }
@@ -106,6 +107,7 @@ private:
     void updateDrag(UI::PointerEvent& event)
     {
         using namespace Math;
+        event.consume();
         if (auto* visual = drag->target.get())
             visual->transform.position = localToWorld(event.localPosition()) - drag->offset;
         else

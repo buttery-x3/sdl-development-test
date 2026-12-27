@@ -55,6 +55,7 @@ sdl-development-test/
 │   ├── Transform2D.hpp      # Position, scale and rotation shared by sprites and world objects
 │   ├── Events/              # Signals and connection lifetimes
 │   ├── Graphics/            # Scene ordering, rendering, text engine, fonts and textures
+│   ├── Input/               # SDL translation, polling and application input events
 │   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
@@ -228,9 +229,13 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 | Callback | Responsibility |
 |---|---|
 | `SDL_AppInit` | Configure the host, initialise graphics, load resources, start App and reset frame timing |
-| `SDL_AppEvent` | Handle quit requests and forward other events to App |
+| `SDL_AppEvent` | Handle quit, dispatch translated input and forward remaining SDL events |
 | `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
 | `SDL_AppQuit` | Release application resources before shutting down graphics |
+
+[Input](framework/Input/Input.hpp) updates polling before `App::handleInput()` receives each translated event. Press and release flags survive through `EndFrame`. The app forwards input to the canvas and can check `event.handled()` before running shortcuts. Events outside this translation still reach `App::handleEvent()`.
+
+Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.interaction()` for direct hover and capture cancellation notifications, including changes caused by layout or destruction. Consuming input marks it handled for the app. Stopping propagation affects only the current widget route.
 
 [App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. The inspector places a label there and updates its text only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
 

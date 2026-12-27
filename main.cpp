@@ -15,6 +15,7 @@
  * - @ref timing — measure an interval or read frame statistics.
  * - @ref scheduling — request member callbacks at explicit frame boundaries.
  * - @ref events — connect listeners and send synchronous notifications.
+ * - @ref input — translate host input and poll physical keys.
  * - @ref graphics — access the shared renderer and text engine.
  * - @ref ui — build a widget tree and arrange its children.
  * - @ref sandbox — see how the example app uses these systems together.
@@ -29,6 +30,7 @@
 #include "app/App.hpp"
 #include "framework/EngineTime.hpp"
 #include "framework/Graphics/Graphics.hpp"
+#include "framework/Input/Input.hpp"
 #include "framework/Scheduling/Scheduler.hpp"
 
 /// Stable application instance borrowed by SDL callbacks until shutdown.
@@ -78,7 +80,7 @@ SDL_AppResult SDL_AppInit(void** appstate, int, char**)
 }
 
 /**
- * @brief Handle quit requests and forward other input to the application.
+ * @brief Handle quit, then dispatch each remaining event as translated input or raw SDL.
  * @param event Borrowed SDL event valid for this callback.
  * @return SDL_APP_SUCCESS on quit or SDL_APP_CONTINUE to keep running.
  */
@@ -87,7 +89,10 @@ SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
     if (event->type == SDL_EVENT_QUIT)
         return SDL_APP_SUCCESS;
 
-    app.handleEvent(*event);
+    if (auto input = Input::translate(*event, Graphics::window()))
+        app.handleInput(*input);
+    else
+        app.handleEvent(*event);
     return SDL_APP_CONTINUE;
 }
 
@@ -113,6 +118,7 @@ SDL_AppResult SDL_AppIterate(void*)
     app.render();
     SDL_RenderPresent(renderer);
     Scheduling::executePhase(Scheduling::Phase::EndFrame);
+    Input::endFrame();
 
     return SDL_APP_CONTINUE;
 }

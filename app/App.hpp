@@ -108,12 +108,12 @@ public:
     }
 
     /**
-     * @brief Forward host events to the canvas for pointer routing.
-     * @param event Borrowed SDL event forwarded by the host.
+     * @brief Give the canvas first opportunity to handle input.
+     * @param event Borrowed application event, including its consumption state.
      */
-    void handleEvent(const SDL_Event& event) override
+    void handleInput(Input::Event& event) override
     {
-        canvas->handleEvent(event);
+        canvas->handleInput(event);
     }
 
     /// Resolve selection and animation before sampling the inspector's live values.

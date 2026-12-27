@@ -6,6 +6,7 @@
 #pragma once
 
 #include "AppConfig.hpp"
+#include "Input/Event.hpp"
 #include <SDL3/SDL_events.h>
 
 /**
@@ -58,8 +59,14 @@ namespace Framework
         virtual bool init() { return true; }
 
         /**
-         * @brief Handle one event forwarded by the SDL entry point.
-         * The event is borrowed for this call. The host handles quit events.
+         * @brief Route translated input after polling state has been updated.
+         * @param event Borrowed for this call. Check handled() before fallback actions.
+         */
+        virtual void handleInput(Input::Event& event) { (void)event; }
+
+        /**
+         * @brief Receive SDL events outside the input framework, excluding quit.
+         * The event is borrowed for this call. Translated input arrives only via handleInput().
          */
         virtual void handleEvent(const SDL_Event&) {}
 
