@@ -1,21 +1,19 @@
 /**
  * @file
- * @brief A widget that owns one SDL_ttf text object and borrows its font and engine.
+ * @brief A themed widget displaying persistent Graphics::Text.
  * @ingroup ui
  */
 #pragma once
 
 #include "Theme.hpp"
 #include "Widget.hpp"
-#include "../Graphics/Graphics.hpp"
-#include <SDL3_ttf/SDL_ttf.h>
-#include <cmath>
-#include <memory>
+#include "../Graphics/Text.hpp"
+#include <algorithm>
 
 namespace UI
 {
     /**
-     * @brief A widget that owns one SDL_ttf text object and borrows its font and engine.
+     * @brief Resolve a text style and place persistent text inside the widget's padding.
      * @ingroup ui
      */
     class Label : public Widget
@@ -67,50 +65,45 @@ namespace UI
                      options.focusPolicy == FocusPolicy::Interaction || options.focusPolicy == FocusPolicy::ClickOnly
                          ? HitTestMode::Enabled : HitTestMode::ChildrenOnly,
                      options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize, options.focusPolicy),
-              text(nullptr, TTF_DestroyText)
-        {
-            const auto style = options.textStyle.orDefault(selected->label);
-            auto* font = options.font ? options.font : style.font;
-            if (!options.engine || !font)
-            {
-                SDL_SetError("Label requires a text engine and font. Initialise graphics and load the theme fonts first.");
-                return;
-            }
-            text.reset(TTF_CreateText(options.engine, font, options.text, 0));
-            const auto colour = style.colour;
-            if (text && !TTF_SetTextColor(text.get(), colour.r, colour.g, colour.b, colour.a))
-                text.reset();
-        }
+              text(textOptions(*selected, options)) {}
 
         /**
          * @brief Check whether SDL_ttf created the text object.
          * @return True when the label has a text object.
          */
-        bool valid() const { return text != nullptr; }
+        bool valid() const { return text.valid(); }
 
         /**
          * @brief Measure the displayed text independently of the layout rectangle.
          * @return Natural width and height in renderer units, or zero on failure.
          */
-        SDL_FPoint textSize() const
-        {
-            int width, height;
-            if (!text || !TTF_GetTextSize(text.get(), &width, &height))
-                return {};
-            return {static_cast<float>(width), static_cast<float>(height)};
-        }
+        SDL_FPoint textSize() const { return text.size(); }
 
         /**
          * @brief Replace the string. The next measurement refreshes dynamic dimensions.
          * @param value Null-terminated UTF-8 text.
          * @return False if the text object is missing or SDL_ttf rejects the update.
          */
-        bool setText(const char* value)
-        {
-            return text && TTF_SetTextString(text.get(), value, 0);
-        }
+        bool setText(const char* value) { return text.setText(value); }
 
     private:
+        /**
+         * @brief Resolve the inherited or local style before applying the optional font override.
+         * @param selected Effective widget theme.
+         * @param options Initial label settings.
+         * @return Graphics settings independent of widget sizing and padding.
+         */
+        static Graphics::Text::Options textOptions(const Theme& selected, const Options& options)
+        {
+            const auto style = options.textStyle.orDefault(selected.label);
+            return {
+                .engine = options.engine,
+                .font = options.font ? options.font : style.font,
+                .text = options.text,
+                .colour = style.colour
+            };
+        }
+
         /// @return Padded text size expanded to fit any participating children.
         Size measure() const override
         {
@@ -122,18 +115,16 @@ namespace UI
         }
 
         /**
-         * @brief Snap the final text origin to whole renderer units to avoid sampling
-         * neighbouring glyph pixels at half-pixel positions. Layout retains its precision.
+         * @brief Apply padding before Graphics::draw snaps the text origin to whole pixels.
          * @param area Resolved rectangle including the canvas origin. Only its position is used.
          */
         void draw(SDL_Renderer*, const SDL_FRect& area) const override
         {
             const auto inner = padding.inset(area);
-            if (text && !TTF_DrawRendererText(text.get(), std::round(inner.x), std::round(inner.y)))
+            if (text.valid() && !Graphics::draw(text, {inner.x, inner.y}))
                 SDL_Log("Text drawing failed: %s", SDL_GetError());
         }
 
-        /// Owned text released by TTF_DestroyText before its borrowed font and engine expire.
-        std::unique_ptr<TTF_Text, decltype(&TTF_DestroyText)> text;
+        Graphics::Text text; ///< Owned display text, released before the borrowed font and engine expire.
     };
 }
