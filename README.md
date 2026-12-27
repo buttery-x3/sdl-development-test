@@ -44,7 +44,7 @@ sdl-development-test/
 │   ├── Resources.hpp        # Core collection and named font references
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark canvas theme
-│   ├── InspectorWindow.hpp  # Live properties and a local Name editor
+│   ├── InspectorWindow.hpp  # Object renaming and live property readouts
 │   ├── PropertyRow.hpp      # Caption and control area
 │   └── WorldDemo.hpp        # One-shot console check of object lifetimes
 ├── framework/
@@ -239,7 +239,7 @@ Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.i
 
 [App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. Read-only labels update only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
 
-Select a spark and edit **Name** to try [TextInput](framework/UI/TextInput.hpp). Enter accepts the draft and keeps focus. Tab moves focus and accepts any outstanding edits. Escape restores the last accepted value and releases focus. Watch the console for `changed`, `submitted` and `cancelled`. Edits stay local to the field. Switching objects reloads the selected object's actual name.
+Select a spark and edit **Name** in the [text input](framework/UI/TextInput.hpp). Enter renames the object and keeps focus. Tab or clicking another spark commits outstanding edits to the original object. Escape discards the draft and releases focus. Names can be empty or duplicated and last for the current session.
 
 The [world lifetime demo](app/WorldDemo.hpp) and [graphics samples](app/GraphicsDemo.hpp) are available separately and disabled during normal use.
 

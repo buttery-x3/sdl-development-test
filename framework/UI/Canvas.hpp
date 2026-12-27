@@ -182,7 +182,7 @@ namespace UI
         /// @return Logical focus owner, or nullptr once it or its parent retires.
         Widget* focusedWidget() const
         {
-            return focused && !focused->isPendingDestruction() ? focused : nullptr;
+            return focused && focused->isVisible() && !focused->isPendingDestruction() ? focused : nullptr;
         }
 
         /// Release logical focus. Requests during a focus notification are ignored.
@@ -377,7 +377,8 @@ namespace UI
          */
         static bool eligible(const Widget& widget)
         {
-            return widget.policy != FocusPolicy::None && !widget.isPendingDestruction() && widget.acceptsFocus();
+            return widget.policy != FocusPolicy::None && widget.isVisible() &&
+                   !widget.isPendingDestruction() && widget.acceptsFocus();
         }
 
         /**
@@ -446,7 +447,7 @@ namespace UI
          */
         static void collectStops(Widget& widget, std::vector<Widget*>& stops)
         {
-            if (widget.pendingDestruction)
+            if (widget.pendingDestruction || widget.visibility() != Visibility::Visible)
                 return;
             if (widget.policy == FocusPolicy::Interaction && widget.acceptsFocus())
                 stops.push_back(&widget);
@@ -553,7 +554,8 @@ namespace UI
                 // Disabling a branch mid-drag must not strand a pressed widget.
                 for (auto* w = capture.owner; w != &root; w = w->parent)
                 {
-                    if (w->pendingDestruction || w->mode == HitTestMode::Disabled ||
+                    if (w->pendingDestruction || w->visibility() != Visibility::Visible ||
+                        w->mode == HitTestMode::Disabled ||
                         (w == capture.owner && w->mode != HitTestMode::Enabled))
                     {
                         cancelCapture();
@@ -572,9 +574,10 @@ namespace UI
          */
         void changeHover(Widget* hit)
         {
-            if (hit == hoveredTarget)
+            if (hit == hoveredTarget || changingHover)
                 return;
 
+            changingHover = true;
             // The first already-hovered ancestor is shared by the old and new paths.
             std::vector<Widget*> entering;
             Widget* shared = hit;
@@ -589,14 +592,30 @@ namespace UI
                 notifyDirect(InteractionEventType::PointerLeave, w);
             }
             // Leave or cancel callbacks may have retired the proposed target.
-            hoveredTarget = hit;
+            hoveredTarget = shared == &root ? nullptr : shared;
             for (auto* w : std::views::reverse(entering))
             {
-                if (w->isPendingDestruction())
+                if (w->isPendingDestruction() || !w->isVisible())
                     break;
+                hoveredTarget = w;
                 w->hovered = true;
                 notifyDirect(InteractionEventType::PointerEnter, w);
             }
+            changingHover = false;
+            // A transition listener can hide the proposed target. Keep only a complete hit path.
+            if (hoveredTarget && (hoveredTarget != hit || !hoveredTarget->isVisible()))
+                changeHover(nullptr);
+        }
+
+        /// Release input held by newly invisible branches. Active transitions recheck their own result.
+        void releaseHiddenInput()
+        {
+            if (capture.owner && !capture.owner->isVisible())
+                cancelCapture();
+            if (hoveredTarget && !hoveredTarget->isVisible())
+                changeHover(nullptr);
+            if (focused && !focused->isVisible())
+                changeFocus(nullptr, FocusReason::Programmatic);
         }
 
         /// Clear both capture records before notifying the previous owner of cancellation.
@@ -650,7 +669,7 @@ namespace UI
          * @brief Dispatch through ancestors, the target and back through ancestors.
          * @param input Original event carrying consumption state.
          * @param pointer Sample borrowed from input.
-         * @return Borrowed original target, or nullptr if absent or already pending.
+         * @return Borrowed original target, or nullptr if absent, hidden or already pending.
          * @note Motion and matching release follow capture. Other buttons and wheel
          * follow physical hover. The route survives destroy() until dispatch finishes.
          */
@@ -666,7 +685,7 @@ namespace UI
             if (leftPress)
                 focusFromClick(target);
             // Focus handlers may have retired the original hit.
-            if (!target || target->isPendingDestruction())
+            if (!target || target->isPendingDestruction() || !target->isVisible())
                 return nullptr;
 
             if (leftPress)
@@ -697,7 +716,7 @@ namespace UI
                 ancestors.push_back(parent);
             for (auto* widget : std::views::reverse(ancestors))
             {
-                if (!visit(event, widget, RoutePhase::Capture))
+                if (!visit(event, widget, RoutePhase::Capture) || !event.target->isVisible())
                 {
                     // An intercepted release cannot leave the target pressed.
                     if (releasing)
@@ -712,7 +731,7 @@ namespace UI
                     event.releasePointer();
             if (!event.propagationStopped())
                 for (auto* widget : ancestors)
-                    if (!visit(event, widget, RoutePhase::Bubble))
+                    if (!widget->isVisible() || !visit(event, widget, RoutePhase::Bubble))
                         break;
         }
 
@@ -742,7 +761,7 @@ namespace UI
             {
                 Widget::arrangeChildren();
                 for (const auto& child : childWidgets())
-                    if (!child->isPendingDestruction())
+                    if (child->participatesInLayout())
                         arrangeChild(*child, constrainToCanvas(child->localBounds(), size));
             }
 
@@ -750,6 +769,8 @@ namespace UI
             void draw(SDL_Renderer*, const SDL_FRect&) const override {}
             /// Forward descendant changes to the canvas's coalesced rebuild.
             void invalidateDrawOrder() override { owner.invalidateDrawOrder(); }
+            /// Release focus, hover and capture without waiting for another pointer event.
+            void releaseHiddenInput() override { owner.releaseHiddenInput(); }
             /// @return True whether the EndFrame sweep was newly queued or already pending.
             bool requestSweep() override
             {
@@ -835,7 +856,7 @@ namespace UI
         }
 
         /**
-         * @brief Append live descendants in parent-first sibling order within each layer.
+         * @brief Append visible live descendants in parent-first sibling order within each layer.
          * @param parent Owner whose children should be visited.
          * @param inherited Resolved layer used when a child inherits its strata.
          * @param allowHits False if an ancestor disabled input for this entire branch.
@@ -846,7 +867,7 @@ namespace UI
         {
             for (const auto& child : parent.children)
             {
-                if (child->pendingDestruction)
+                if (child->pendingDestruction || child->visibility() != Visibility::Visible)
                     continue;
                 const Strata layer = child->strata() == Strata::Inherit ? inherited : child->strata();
                 const auto index = static_cast<std::size_t>(layer);
@@ -867,13 +888,14 @@ namespace UI
         SDL_FPoint lastPosition = {}; ///< Renderer coordinates retained for stationary hover.
         bool pointerPresent = false; ///< Whether rendering should refresh hover at lastPosition.
         Widget* hoveredTarget = nullptr; ///< Borrowed physical hit, independent of capture.
+        bool changingHover = false; ///< Finish the current path before responding to visibility callbacks.
         Widget* focused = nullptr; ///< Logical keyboard owner until transfer or EndFrame cleanup.
         bool changingFocus = false; ///< Reject reentrant changes while delivering focus notifications.
         bool hostFocused = true; ///< Suspend keys while hidden or outside host keyboard focus.
         bool textActive = false; ///< SDL text entry started for the focused widget on this host.
         std::size_t nextRootOrder = 0; ///< Stable order for traversing top-level branches on Tab.
         Internal::PointerCapture capture; ///< Borrowed drag owner and initiating mouse button.
-        /// Borrowed widgets in back-to-front order, excluding pending branches after a rebuild.
+        /// Borrowed widgets in back-to-front order, excluding invisible and pending branches after a rebuild.
         std::array<std::vector<Widget*>, layerCount> layers;
         /// Eligible subset of layers, searched in reverse for the topmost hit.
         std::array<std::vector<Widget*>, layerCount> hitLayers;

@@ -14,7 +14,8 @@ namespace UI
     /**
      * @brief An invisible widget that arranges its direct children in creation order.
      * @ingroup ui
-     * Every live direct child occupies a slot, regardless of position or affectsParentSize.
+     * Hidden children keep their slot. Collapsed children consume no size, spacing or stretch share.
+     * Slots ignore the child's position and affectsParentSize.
      * Put independent overlays alongside this container in its parent.
      */
     class Container : public Widget
@@ -71,7 +72,7 @@ namespace UI
 
     private:
         /**
-         * @brief Sum live slots and intervening gaps, and fit the widest cross-axis requirement.
+         * @brief Sum participating slots and gaps, and fit the widest cross-axis requirement.
          * @return Natural stack size including padding on both sides of each axis.
          */
         Size measure() const override
@@ -80,7 +81,7 @@ namespace UI
             bool hasSlot = false;
             for (const auto& child : childWidgets())
             {
-                if (child->isPendingDestruction())
+                if (!child->participatesInLayout())
                     continue;
                 const Size slot = child->desiredSize();
                 const float gap = hasSlot ? spacing : 0;
@@ -122,7 +123,7 @@ namespace UI
             flexible.clear();
             for (const auto& child : childWidgets())
             {
-                if (child->isPendingDestruction())
+                if (!child->participatesInLayout())
                     continue;
                 if (!first)
                     remaining -= spacing;
@@ -165,7 +166,7 @@ namespace UI
         }
 
         /**
-         * @brief Arrange live children in sibling order along the selected axis.
+         * @brief Arrange participating children in sibling order along the selected axis.
          * Align all children across the padded interior, preserving their requested
          * positions for use outside the stack. Oversized children can overflow.
          */
@@ -181,7 +182,7 @@ namespace UI
             float cursor = vertical ? inner.y : inner.x;
             for (const auto& child : childWidgets())
             {
-                if (child->isPendingDestruction())
+                if (!child->participatesInLayout())
                     continue;
                 const auto slot = child->sizing.allocate(child->desiredSize(), available);
                 const float x = vertical ? inner.x + (inner.w - slot.width) * factor : cursor;

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Live property readouts and a local Name editing demo.
+ * @brief Edit the selected object's name and display its other live properties.
  * @ingroup sandbox
  */
 #pragma once
@@ -31,12 +31,18 @@ public:
 
     /**
      * @brief Reuse the current rows while the same kinds of properties apply.
+     * A selection change ends editing before rebinding the field. External renames
+     * refresh an idle field, while a focused draft stays intact until submitted or cancelled.
      * @param selection Shared editor selection, resolved for this call only.
      * @return False if the column or any displayed text could not be updated.
      */
     bool refresh(const Selection& selection)
     {
         const auto* object = selection.get();
+        // Programmatic selection changes can bypass the viewport's normal click focus transfer.
+        if (fields.name && fields.name->hasFocus() && fields.nameSource.get() != object)
+            fields.name->clearFocus();
+
         const auto* spatial = dynamic_cast<const Framework::Object2D*>(object);
         const auto* visual = dynamic_cast<const Framework::Visual2D*>(object);
         const auto required = visual ? Sections::Visual : spatial ? Sections::Transform :
@@ -52,8 +58,8 @@ public:
 
         const char* type = dynamic_cast<const Framework::Sprite*>(object) ? "Sprite" :
                            visual ? "Visual2D" : spatial ? "Object2D" : "Object";
-        // Reload only on selection change. Submissions are local to the demo field.
-        if (fields.nameSource.get() != object)
+        const bool newSource = fields.nameSource.get() != object;
+        if (newSource || (!fields.name->hasFocus() && fields.name->text() != object->name))
         {
             if (!fields.name->setText(object->name))
                 return false;
@@ -86,7 +92,6 @@ private:
         std::optional<double> previous; ///< Last numeric sample successfully displayed.
         Events::Connection gained; ///< Highlight the control panel while its value has focus.
         Events::Connection lost; ///< Restore the idle background on focus loss.
-        Events::Connection keyDown; ///< Trace target delivery without editing the readout.
 
         /**
          * @brief Skip SDL text updates when the displayed string is unchanged.
@@ -126,10 +131,8 @@ private:
     struct Fields
     {
         UI::TextInput* name = nullptr; ///< Borrowed editable field owned by the Name row.
-        Framework::ObjectHandle<> nameSource; ///< Selection that supplied the local editing baseline.
-        Events::Connection changed; ///< Reports each local edit, including restoration on Escape.
-        Events::Connection submitted; ///< Reports accepted drafts without renaming world objects.
-        Events::Connection cancelled; ///< Reports cancellation after the previous value is restored.
+        Framework::ObjectHandle<> nameSource; ///< Non-owning target that supplied the current draft.
+        Events::Connection submitted; ///< Disconnects the rename handler when the column is replaced.
         Readout type; ///< Most specific object type recognised by the inspector.
         Readout x; ///< Horizontal world position.
         Readout y; ///< Vertical world position.
@@ -192,7 +195,17 @@ private:
     }
 
     /**
-     * @brief Create the editor and trace its three signals without modifying the world.
+     * @brief Rename the object that supplied the draft, even if selection has since changed.
+     * @param input Name field submitting on Enter or focus loss. Retired objects are ignored.
+     */
+    void submitName(UI::TextInput& input)
+    {
+        if (auto* object = fields.nameSource.get())
+            object->name = input.text();
+    }
+
+    /**
+     * @brief Create the editor and connect accepted drafts to the world object.
      * @return Whether the caption and text input are ready.
      */
     bool nameRow()
@@ -205,15 +218,7 @@ private:
             .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
         });
         fields.name = &input;
-        fields.changed = input.changed.connect([](UI::TextInput& field) {
-            SDL_Log("Name changed [%s]", field.text().c_str());
-        });
-        fields.submitted = input.submitted.connect([](UI::TextInput& field) {
-            SDL_Log("Name submitted [%s]", field.text().c_str());
-        });
-        fields.cancelled = input.cancelled.connect([](UI::TextInput& field) {
-            SDL_Log("Name cancelled [%s]", field.text().c_str());
-        });
+        fields.submitted = input.submitted.connect(this, &InspectorWindow::submitName);
         return row.valid() && input.valid();
     }
 
@@ -235,16 +240,11 @@ private:
             .text = ""
         });
         // The panel owns the label. The readout disconnects before either is swept.
-        field.gained = field.label->interaction().focusGained.connect([&area](UI::InteractionEvent& event) {
+        field.gained = field.label->interaction().focusGained.connect([&area](UI::InteractionEvent&) {
             area.background = {38, 98, 157, 255};
-            SDL_Log("Focus gained: %s", event.target.debugPath().c_str());
         });
-        field.lost = field.label->interaction().focusLost.connect([&area](UI::InteractionEvent& event) {
+        field.lost = field.label->interaction().focusLost.connect([&area](UI::InteractionEvent&) {
             area.background = {0, 0, 0, 0};
-            SDL_Log("Focus lost: %s", event.target.debugPath().c_str());
-        });
-        field.keyDown = field.label->keyboard().down.connect([](UI::KeyEvent& event) {
-            SDL_Log("Key target: %s", event.target->debugPath().c_str());
         });
         return property.valid() && field.label->valid();
     }

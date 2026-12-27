@@ -13,6 +13,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace UI
 {
@@ -24,7 +25,11 @@ namespace UI
      * @ingroup ui
      * Enter keeps focus. Losing logical focus submits only a changed draft when enabled.
      * Escape restores the last submitted or programmatically assigned value and releases focus.
-     * The caller owns signal connections. Long lines currently draw beyond the field.
+     * Long lines scroll to reveal the focused caret. Unfocused fields show the start of the line.
+     * Shift extends selection with arrows, Home or End. Ctrl+Left/Right navigates word starts.
+     * Ctrl+Backspace deletes the selection or back to the previous Ctrl+Left stop.
+     * Ctrl+A selects all. Typing replaces the selection. Clicking or losing focus clears it.
+     * Text, highlight and caret are clipped to the padded interior. The caller owns signal connections.
      * @code
      * auto& input = row.content().createChild<UI::TextInput>({
      *     .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
@@ -77,6 +82,35 @@ namespace UI
         /// @return Whether the draft differs from the most recent submission or setText().
         bool hasChanges() const { return value != originalValue; }
 
+        /// @return Whether the caret and selection anchor enclose any text.
+        bool hasSelection() const { return cursor != selectionAnchor; }
+
+        /// @return First selected UTF-8 byte, or the caret for an empty range.
+        int selectionStart() const { return std::min(cursor, selectionAnchor); }
+
+        /// @return Exclusive end of the selection in UTF-8 bytes.
+        int selectionEnd() const { return std::max(cursor, selectionAnchor); }
+
+        /// @return Selected bytes in string order, borrowed until the next edit or destruction.
+        std::string_view selectedText() const
+        {
+            return std::string_view(value).substr(selectionStart(), selectionEnd() - selectionStart());
+        }
+
+        /// Select the entire line with the caret at the end, without changing focus.
+        void selectAll()
+        {
+            selectionAnchor = 0;
+            moveCaret(static_cast<int>(value.size()), true);
+        }
+
+        /// Collapse the selection at its active end without changing the draft.
+        void clearSelection()
+        {
+            selectionAnchor = cursor;
+            highlight.clear();
+        }
+
         /**
          * @brief Silently replace both draft and baseline, moving the caret to the end.
          * @param source UTF-8 text. Line breaks, tabs and other ASCII controls are discarded.
@@ -128,7 +162,7 @@ namespace UI
                      options.position, options.sizing, options.padding.value_or(appearance.padding),
                      options.affectsParentSize, options.focusPolicy),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text)),
-              originalValue(value), cursor(static_cast<int>(value.size())),
+              originalValue(value), cursor(static_cast<int>(value.size())), selectionAnchor(cursor),
               display(displayOptions(*selected, options, appearance, value.c_str())) {}
 
         /**
@@ -160,11 +194,78 @@ namespace UI
         /// @return True to request SDL text input while focused.
         bool acceptsTextInput() const override { return true; }
 
-        /// @param offset Layout-cluster boundary in UTF-8 bytes. Movement restarts the visible blink phase.
-        void moveCaret(int offset)
+        /**
+         * @brief Move the active end and cache text-local highlight rectangles for subsequent draws.
+         * @param offset Layout-cluster boundary in UTF-8 bytes.
+         * @param extend Keep the anchor fixed when selecting in either direction.
+         */
+        void moveCaret(int offset, bool extend = false)
         {
             cursor = offset;
+            if (extend && hasSelection())
+                highlight = display.rangeBounds(selectionStart(), selectionEnd() - selectionStart());
+            else
+                clearSelection();
             blink.reset();
+        }
+
+        /// Runs used for Ctrl+Arrow navigation within a single line.
+        enum class Run { Space, Word, Punctuation };
+
+        /**
+         * @param offset First byte of an existing layout cluster.
+         * @return Word, space or punctuation. ASCII punctuation (including underscores) forms
+         * separate runs. Non-ASCII characters other than recognised spaces stay in words.
+         */
+        Run runAt(int offset) const
+        {
+            const char* start = value.c_str() + offset;
+            const auto c = SDL_StepUTF8(&start, nullptr);
+            if (c == ' ' || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
+                c == 0x202F || c == 0x205F || c == 0x3000)
+                return Run::Space;
+            if (c < 128 && SDL_ispunct(c))
+                return Run::Punctuation;
+            return Run::Word;
+        }
+
+        /// @return Start of the preceding run, skipping spaces immediately left of the caret.
+        int previousWord() const
+        {
+            int at = cursor;
+            auto run = Run::Space;
+            while (at > 0)
+            {
+                const int before = display.previousOffset(at);
+                const auto current = runAt(before);
+                if (run != Run::Space && current != run)
+                    break;
+                run = current;
+                at = before;
+            }
+            return at;
+        }
+
+        /// @return Start of the next run after the current run and any following spaces.
+        int nextWord() const
+        {
+            int at = cursor;
+            const int end = static_cast<int>(value.size());
+            if (at == end)
+                return end;
+            auto run = runAt(at);
+            while (at < end)
+            {
+                const auto current = runAt(at);
+                if (current != run && current != Run::Space)
+                    break;
+                run = current;
+                const int next = display.nextOffset(at);
+                if (next <= at)
+                    break;
+                at = next;
+            }
+            return at;
         }
 
         /**
@@ -195,7 +296,9 @@ namespace UI
         void onTextInput(TextEvent& event) override
         {
             event.consume();
-            replace(cursor, cursor, singleLine(event.text.value));
+            const auto insertion = singleLine(event.text.value);
+            if (!insertion.empty())
+                replace(selectionStart(), selectionEnd(), insertion);
         }
 
         /// @param event Focus transfer. Preserve the caret and restart its visible phase.
@@ -208,6 +311,7 @@ namespace UI
         /// @param event Logical focus loss. Retirement discards the draft without submitting.
         void onFocusLost(InteractionEvent& event) override
         {
+            clearSelection();
             if (event.focusReason != FocusReason::Destruction && policy != SubmitPolicy::Enter && hasChanges())
                 submit();
         }
@@ -221,8 +325,14 @@ namespace UI
             auto area = canvasBounds();
             area.x += canvasOrigin().x;
             area.y += canvasOrigin().y;
-            const auto origin = textOrigin(area);
-            moveCaret(display.offsetAt({event.pointer.position.x - origin.x, event.pointer.position.y - origin.y}));
+            const auto content = contentBounds(area);
+            if (SDL_RectEmpty(&content))
+                return;
+            // Use the last drawn scroll position, even on the click that acquired focus.
+            const auto origin = textOrigin(content);
+            const float x = std::clamp(event.pointer.position.x, static_cast<float>(content.x),
+                                      static_cast<float>(content.x + content.w - 1));
+            moveCaret(display.offsetAt({x - origin.x, event.pointer.position.y - origin.y}));
         }
 
         /**
@@ -232,14 +342,39 @@ namespace UI
         void onKeyDown(KeyEvent& event) override
         {
             const auto code = event.key.code;
+            const auto mods = event.key.modifiers;
+            const bool extend = mods & SDL_KMOD_SHIFT;
+            const bool control = mods & SDL_KMOD_CTRL;
             switch (code)
             {
-                case SDLK_LEFT: moveCaret(display.previousOffset(cursor)); break;
-                case SDLK_RIGHT: moveCaret(display.nextOffset(cursor)); break;
-                case SDLK_HOME: moveCaret(0); break;
-                case SDLK_END: moveCaret(static_cast<int>(value.size())); break;
-                case SDLK_BACKSPACE: replace(display.previousOffset(cursor), cursor, {}); break;
-                case SDLK_DELETE: replace(cursor, display.nextOffset(cursor), {}); break;
+                case SDLK_A:
+                    if (!control || extend || (mods & (SDL_KMOD_ALT | SDL_KMOD_GUI)))
+                        return;
+                    selectAll();
+                    break;
+                case SDLK_LEFT:
+                    if (!extend && !control && hasSelection())
+                        moveCaret(selectionStart());
+                    else
+                        moveCaret(control ? previousWord() : display.previousOffset(cursor), extend);
+                    break;
+                case SDLK_RIGHT:
+                    if (!extend && !control && hasSelection())
+                        moveCaret(selectionEnd());
+                    else
+                        moveCaret(control ? nextWord() : display.nextOffset(cursor), extend);
+                    break;
+                case SDLK_HOME: moveCaret(0, extend); break;
+                case SDLK_END: moveCaret(static_cast<int>(value.size()), extend); break;
+                case SDLK_BACKSPACE:
+                case SDLK_DELETE:
+                    if (hasSelection())
+                        replace(selectionStart(), selectionEnd(), {});
+                    else if (code == SDLK_BACKSPACE)
+                        replace(control ? previousWord() : display.previousOffset(cursor), cursor, {});
+                    else
+                        replace(cursor, display.nextOffset(cursor), {});
+                    break;
                 case SDLK_RETURN:
                 case SDLK_KP_ENTER:
                     if (!event.key.repeat && policy != SubmitPolicy::FocusLost)
@@ -271,13 +406,86 @@ namespace UI
 
         /**
          * @param area Resolved field in renderer coordinates.
-         * @return Shared snapped origin for glyphs, caret and mouse positioning.
+         * @return Padded interior with both edges snapped to the same pixel grid as the glyphs.
          */
-        SDL_FPoint textOrigin(const SDL_FRect& area) const
+        SDL_Rect contentBounds(const SDL_FRect& area) const
         {
             const auto inner = padding.inset(area);
+            const int left = static_cast<int>(std::round(inner.x));
+            const int top = static_cast<int>(std::round(inner.y));
+            return {left, top, static_cast<int>(std::round(inner.x + inner.w)) - left,
+                               static_cast<int>(std::round(inner.y + inner.h)) - top};
+        }
+
+        /**
+         * @param content Snapped interior in renderer pixels.
+         * @return Shared scrolled origin for glyphs, caret and mouse positioning.
+         */
+        SDL_FPoint textOrigin(const SDL_Rect& content) const
+        {
             const float height = static_cast<float>(display.caretRect(0).h);
-            return Graphics::Text::drawOrigin({inner.x, inner.y + (inner.h - height) * 0.5f});
+            return Graphics::Text::drawOrigin({static_cast<float>(content.x - scrollX),
+                                               content.y + (content.h - height) * 0.5f});
+        }
+
+        /**
+         * @brief Keep the caret visible with minimal movement, including during its blink.
+         * @param width Positive interior width before any outer renderer clipping.
+         * @param caret Insertion rectangle in text-local pixels.
+         * @return Pixels to hide on the left. Shrinking text or widening the field reveals more of the line.
+         */
+        int scrollForCaret(int width, SDL_Rect caret) const
+        {
+            if (!hasFocus())
+                return 0;
+            const int right = caret.x + caret.w;
+            const int extent = std::max(static_cast<int>(display.size().x) + 1, right);
+            const int maxScroll = std::max(0, extent - width);
+            int offset = std::min(scrollX, maxScroll);
+            if (caret.x < offset)
+                offset = caret.x;
+            else if (right > offset + width)
+                offset = right - width;
+            return std::max(0, offset);
+        }
+
+        /**
+         * @brief Narrow any existing canvas clip for the line, then restore it for subsequent widgets.
+         * @param renderer Borrowed renderer associated with the text engine.
+         * @param content Padded interior in renderer pixels.
+         */
+        void drawContent(SDL_Renderer* renderer, SDL_Rect content) const
+        {
+            if (SDL_RectEmpty(&content))
+                return;
+            SDL_Rect previous{};
+            SDL_Rect clip = content;
+            const bool clipped = SDL_RenderClipEnabled(renderer);
+            if (clipped && (!SDL_GetRenderClipRect(renderer, &previous) ||
+                            !SDL_GetRectIntersection(&content, &previous, &clip)))
+                return;
+            if (!SDL_SetRenderClipRect(renderer, &clip))
+                return;
+
+            const auto caret = display.caretRect(cursor);
+            scrollX = scrollForCaret(content.w, caret);
+            const auto origin = textOrigin(content);
+            if (hasFocus())
+            {
+                for (const auto& rect : highlight)
+                {
+                    const SDL_FRect area{origin.x + rect.x, origin.y + rect.y,
+                                         static_cast<float>(rect.w), static_cast<float>(rect.h)};
+                    Graphics::draw(Graphics::Debug::Rectangle{area, style.selection, true}, renderer);
+                }
+            }
+            Graphics::draw(display, origin);
+            if (hasFocus() && std::fmod(blink.elapsed(), 1.0) < 0.5)
+            {
+                const SDL_FRect bounds{origin.x + caret.x, origin.y + caret.y, 1, static_cast<float>(caret.h)};
+                Graphics::draw(Graphics::Debug::Rectangle{bounds, style.caret, true}, renderer);
+            }
+            SDL_SetRenderClipRect(renderer, clipped ? &previous : nullptr);
         }
 
         /**
@@ -289,19 +497,10 @@ namespace UI
         {
             const auto fill = hasFocus() ? style.focused : isHovered() ? style.hovered : style.normal;
             Graphics::draw(Graphics::Debug::Rectangle{area, fill, true}, renderer);
-            if (!valid())
-                return;
-            const auto origin = textOrigin(area);
-            Graphics::draw(display, origin);
-            if (!hasFocus())
-                return;
-            Graphics::draw(Graphics::Debug::Rectangle{area, style.focusBorder}, renderer);
-            if (std::fmod(blink.elapsed(), 1.0) < 0.5)
-            {
-                const auto caret = display.caretRect(cursor);
-                const SDL_FRect bounds{origin.x + caret.x, origin.y + caret.y, 1, static_cast<float>(caret.h)};
-                Graphics::draw(Graphics::Debug::Rectangle{bounds, style.caret, true}, renderer);
-            }
+            if (valid())
+                drawContent(renderer, contentBounds(area));
+            if (hasFocus())
+                Graphics::draw(Graphics::Debug::Rectangle{area, style.focusBorder}, renderer);
         }
 
         TextInputStyle style; ///< Local appearance copied at construction.
@@ -309,6 +508,9 @@ namespace UI
         std::string value; ///< Current editable UTF-8 line.
         std::string originalValue; ///< Escape restores this most recently accepted value.
         int cursor; ///< Insertion boundary in UTF-8 bytes.
+        int selectionAnchor; ///< Fixed UTF-8 boundary while Shift moves the caret.
+        std::vector<SDL_Rect> highlight; ///< Text-local selection bounds, refreshed on caret moves and cleared on edits.
+        mutable int scrollX = 0; ///< Leftmost text pixel in the last draw, reused for pointer hit testing.
         Graphics::Text display; ///< Owned rendering and geometry for the current draft.
         Timer blink; ///< Time since the last focus, caret or edit action.
     };

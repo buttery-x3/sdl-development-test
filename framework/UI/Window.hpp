@@ -11,6 +11,13 @@
 
 namespace UI
 {
+    /// Action taken by a window's optional title-bar X.
+    enum class CloseBehaviour
+    {
+        Destroy, ///< Request deferred destruction of the window and its contents.
+        Hide     ///< Retain the entire window for reopening with Widget::show().
+    };
+
     /**
      * @brief An in-app panel with a title bar and a separate content area.
      * @ingroup ui
@@ -56,9 +63,10 @@ namespace UI
             TextStyle textStyle = {};
             /// Optional borrowed override for the title style's font only.
             TTF_Font* font = nullptr;
-            /// Add a title-bar X that requests deferred destruction on click.
-            /// Protected windows (allowDirectDestruction = false) always omit it.
+            /// Add a title-bar X. Protected windows allow Hide but omit a destructive X.
             bool allowsClosing = false;
+            /// Choose what the X does. Explicit destroy() still follows allowDirectDestruction.
+            CloseBehaviour closeBehaviour = CloseBehaviour::Destroy;
             /// Allow left-button title-bar dragging. Moving the window replaces alignment with manual positioning.
             bool allowsMoving = false;
         };
@@ -89,6 +97,7 @@ namespace UI
                      .background = appearance.background}),
               titleHeight(std::max(0.0f, appearance.titleHeight)),
               titleGap(appearance.titlePadding.right),
+              closeBehaviour(options.closeBehaviour),
               titleBar(createChild<Panel>({
                   .name = "TitleBar",
                   .size = {size.width, titleHeight},
@@ -125,7 +134,8 @@ namespace UI
                 dragEnd = input.up.connect(this, &Window::followPointer);
             }
 
-            if (!options.allowsClosing || !options.allowDirectDestruction)
+            if (!options.allowsClosing ||
+                (closeBehaviour == CloseBehaviour::Destroy && !options.allowDirectDestruction))
                 return;
 
             // Keep the X square and match the right inset to the vertical clearance.
@@ -215,8 +225,14 @@ namespace UI
             position = relative(area.x, area.y);
         }
 
-        /// Request removal of the whole window. The current event finishes before the canvas sweeps it.
-        void close(Button&) { destroy(); }
+        /// Hide reusable windows immediately or request the usual deferred destruction.
+        void close(Button&)
+        {
+            if (closeBehaviour == CloseBehaviour::Hide)
+                hide();
+            else
+                destroy();
+        }
 
         /**
          * @brief Fit content and title independently of the previous window size.
@@ -249,6 +265,7 @@ namespace UI
 
         float titleHeight; ///< Nonnegative bar height and content origin offset in canvas units.
         float titleGap; ///< Minimum title-to-X gap during dynamic width measurement.
+        const CloseBehaviour closeBehaviour; ///< Title-bar action selected at construction.
         // Construct the bar before its label. Internal children reject direct destruction.
         Panel& titleBar;     ///< Borrowed top panel owned by this window.
         Label& titleLabel;   ///< Borrowed caption owned by the title bar.

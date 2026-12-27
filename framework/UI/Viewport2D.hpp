@@ -118,7 +118,7 @@ namespace UI
         {
             const auto point = localToWorld(local);
             const auto bounds = screenBounds();
-            if (isPendingDestruction() || point.x < 0 || point.y < 0 || point.x >= bounds.w || point.y >= bounds.h)
+            if (!isVisible() || isPendingDestruction() || point.x < 0 || point.y < 0 || point.x >= bounds.w || point.y >= bounds.h)
                 return {};
             return renderer.hitTest(world.renderScene(), point);
         }

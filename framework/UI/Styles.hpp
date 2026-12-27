@@ -56,6 +56,7 @@ namespace UI
         SDL_Color focused = {20, 33, 51, 255}; ///< Background during editing.
         SDL_Color focusBorder = {103, 184, 246, 255}; ///< One-pixel outline while focused.
         SDL_Color caret = {255, 255, 255, 255}; ///< Blinking insertion marker.
+        SDL_Color selection = {38, 91, 153, 255}; ///< Highlight behind selected text while focused.
     };
 
     /// Appearance and layout of a window's frame. Content widgets select their own styles.

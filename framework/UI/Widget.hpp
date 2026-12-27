@@ -36,6 +36,14 @@ namespace UI
      */
     enum class Strata { Background, Low, Medium, High, Tooltip, Inherit };
 
+    /// Local visibility. An ancestor can suppress the entire branch without changing this choice.
+    enum class Visibility
+    {
+        Visible,   ///< Participate in layout, drawing and input under the usual widget policies.
+        Hidden,    ///< Reserve layout space, including container spacing, without drawing or input.
+        Collapsed  ///< Skip layout, drawing and input while retaining the widget and its children.
+    };
+
     /// Keyboard focus acquisition. Every policy except None allows explicit focus().
     enum class FocusPolicy
     {
@@ -92,6 +100,55 @@ namespace UI
             return pendingDestruction || (parent && parent->isPendingDestruction());
         }
 
+        /// @return Local setting, independent of ancestor visibility. Defaults to Visible.
+        Visibility visibility() const { return localVisibility; }
+
+        /// @return True if this widget and all its ancestors are Visible.
+        bool isVisible() const
+        {
+            return localVisibility == Visibility::Visible && (!parent || parent->isVisible());
+        }
+
+        /// @return Whether this branch still occupies layout space, including when hidden.
+        bool participatesInLayout() const
+        {
+            return occupiesSlot() && (!parent || parent->participatesInLayout());
+        }
+
+        /**
+         * @brief Change local visibility without altering child settings or requested geometry.
+         * @param next New setting. Hiding or collapsing releases input in this branch, including
+         * normal focus-loss submission. Layout settles on the next canvas layout pass.
+         * @code
+         * window.content().collapse();
+         * window.hide();
+         * window.show(); // Content remains collapsed.
+         * @endcode
+         */
+        void setVisibility(Visibility next)
+        {
+            if (localVisibility == next)
+                return;
+            localVisibility = next;
+            if (next == Visibility::Collapsed)
+                clearLayout();
+            invalidateDrawOrder();
+            if (next != Visibility::Visible)
+                releaseHiddenInput();
+        }
+
+        /// Restore local visibility. Hidden or collapsed ancestors still suppress this branch.
+        void show() { setVisibility(Visibility::Visible); }
+
+        /// Hide the branch while retaining its layout space.
+        void hide() { setVisibility(Visibility::Hidden); }
+
+        /// Remove the entire branch from layout, including any title bar.
+        void collapse() { setVisibility(Visibility::Collapsed); }
+
+        /// Switch between visible and hidden locally. A collapsed widget becomes visible.
+        void toggleVisibility() { localVisibility == Visibility::Visible ? hide() : show(); }
+
         /// Requested dimensions for fixed axes only.
         Size size;
 
@@ -104,7 +161,7 @@ namespace UI
         /// Insets for inside-aligned children and container slots in canvas units.
         Padding padding;
 
-        /// Include in ordinary parent measurement. Containers always measure all live children.
+        /// Include in ordinary parent measurement. Containers measure every participating slot.
         bool affectsParentSize;
 
         /// Optional diagnostic name. Names need not be unique.
@@ -267,7 +324,7 @@ namespace UI
          */
         void render(SDL_Renderer* renderer, SDL_FPoint origin = {})
         {
-            if (isPendingDestruction())
+            if (isPendingDestruction() || !isVisible())
                 return;
             // Include ancestor layout when rendering just one attached branch.
             Widget* top = this;
@@ -438,7 +495,7 @@ namespace UI
         }
 
         /**
-         * @brief Measure natural content after all live children have been measured.
+         * @brief Measure natural content after all participating children have been measured.
          * @return Largest required extent on each dynamic axis, at least the combined padding.
          * @note Called only when sizing needs content. Fixed axes and limits are
          * applied by measureTree(). Read child desiredSize(), never old arrangements.
@@ -448,7 +505,7 @@ namespace UI
             Size result = padding.extent();
             for (const auto& child : children)
             {
-                if (child->pendingDestruction || !child->affectsParentSize)
+                if (!child->occupiesSlot() || !child->affectsParentSize)
                     continue;
                 const Size needed = measureChild(*child);
                 result.width = std::max(result.width, needed.width);
@@ -493,7 +550,7 @@ namespace UI
             const SDL_FRect full{0, 0, resolved.local.w, resolved.local.h};
             const auto inner = padding.inset(full);
             for (const auto& child : children)
-                if (!child->pendingDestruction)
+                if (child->occupiesSlot())
                     arrangeChild(*child, child->resolvePosition(full, inner));
         }
 
@@ -505,7 +562,7 @@ namespace UI
          */
         void arrangeChild(Widget& child, SDL_FRect area)
         {
-            if (child.parent == this)
+            if (child.parent == this && child.occupiesSlot())
                 child.resolved.local = area;
         }
 
@@ -684,6 +741,24 @@ namespace UI
                 parent->invalidateDrawOrder();
         }
 
+        /// Forward an input eligibility change to the owning canvas, if attached.
+        virtual void releaseHiddenInput()
+        {
+            if (parent)
+                parent->releaseHiddenInput();
+        }
+
+        /// @return Local layout eligibility when the traversal has already checked ancestors.
+        bool occupiesSlot() const { return !pendingDestruction && localVisibility != Visibility::Collapsed; }
+
+        /// Discard stale measurements and positions once when a branch leaves layout.
+        void clearLayout()
+        {
+            resolved = {};
+            for (const auto& child : children)
+                child->clearLayout();
+        }
+
         /**
          * @brief Forward an explicit focus change to the owning canvas root.
          * @param target Descendant requesting focus, or nullptr to clear it.
@@ -774,7 +849,7 @@ namespace UI
         /// Constrain each child's size before measuring its parent. Fixed widgets skip content measurement.
         void measureTree()
         {
-            if (pendingDestruction)
+            if (!occupiesSlot())
                 return;
             for (const auto& child : children)
                 child->measureTree();
@@ -788,7 +863,7 @@ namespace UI
          */
         void arrangeTree(SDL_FPoint parentPosition, SDL_FPoint origin)
         {
-            if (pendingDestruction)
+            if (!occupiesSlot())
                 return;
             layoutOrigin = origin;
             resolved.canvas = resolved.local;
@@ -806,7 +881,7 @@ namespace UI
          */
         void drawTree(SDL_Renderer* renderer) const
         {
-            if (pendingDestruction)
+            if (pendingDestruction || localVisibility != Visibility::Visible)
                 return;
             drawAt(renderer);
             for (const auto& child : children)
@@ -832,6 +907,7 @@ namespace UI
         mutable bool warnedHeight = false; ///< Suppress repeated warnings until height fits again.
 #endif
         Strata assignedStrata = Strata::Inherit; ///< Local choice before resolving inheritance.
+        Visibility localVisibility = Visibility::Visible; ///< Preserved when an ancestor hides or collapses.
         HitTestMode mode; ///< Local policy before ancestor restrictions.
         const FocusPolicy policy; ///< Keyboard eligibility chosen during construction.
         bool focused = false; ///< Mirrors the canvas focus owner before each transition notification.
@@ -874,7 +950,8 @@ namespace UI
 
     inline bool PointerEvent::capturePointer()
     {
-        if (pointer.action != Input::PointerAction::Down || phase() != RoutePhase::Target)
+        if (pointer.action != Input::PointerAction::Down || phase() != RoutePhase::Target ||
+            !currentTarget()->isVisible())
             return false;
         if (capture.owner)
             return capture.owner == currentTarget() && capture.button == pointer.button;
