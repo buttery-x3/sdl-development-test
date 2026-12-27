@@ -126,28 +126,12 @@ public:
     }
 
     /**
-     * @brief Translate SDL mouse and focus events for the canvas, including its viewport.
+     * @brief Forward host events to the canvas for pointer routing.
      * @param event Borrowed SDL event forwarded by the host.
      */
     void handleEvent(const SDL_Event& event) override
     {
-        if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-            canvas->pointerDown({event.button.x, event.button.y}, event.button.button, event.button.clicks);
-        else if (event.type == SDL_EVENT_MOUSE_MOTION)
-            canvas->pointerMove({event.motion.x, event.motion.y});
-        else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP)
-            canvas->pointerUp({event.button.x, event.button.y}, event.button.button, event.button.clicks);
-        else if (event.type == SDL_EVENT_WINDOW_MOUSE_LEAVE)
-            canvas->pointerLeave();
-        else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST || event.type == SDL_EVENT_WINDOW_HIDDEN)
-            canvas->cancelPointer();
-        else if (event.type == SDL_EVENT_WINDOW_MOUSE_ENTER ||
-                 (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && SDL_GetMouseFocus() == Graphics::window()))
-        {
-            SDL_FPoint mouse;
-            SDL_GetMouseState(&mouse.x, &mouse.y);
-            canvas->pointerMove(mouse);
-        }
+        canvas->handleEvent(event);
     }
 
     /// Announce expired selections and rotate the sparks without changing position or depth.

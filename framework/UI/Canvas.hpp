@@ -172,6 +172,52 @@ namespace UI
         }
 
         /**
+         * @brief Translate one SDL mouse or window event into canvas pointer input.
+         * @param event Borrowed event from the framework window. Other event types are ignored.
+         * @note Assumes window positions already match renderer coordinates. For custom coordinate
+         * mappings, call pointerDown(), pointerMove() and pointerUp() with converted positions.
+         * @code
+         * void handleEvent(const SDL_Event& event) override
+         * {
+         *     canvas->handleEvent(event);
+         * }
+         * @endcode
+         */
+        void handleEvent(const SDL_Event& event)
+        {
+            switch (event.type)
+            {
+                case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                    pointerDown({event.button.x, event.button.y}, event.button.button, event.button.clicks);
+                    break;
+                case SDL_EVENT_MOUSE_MOTION:
+                    pointerMove({event.motion.x, event.motion.y});
+                    break;
+                case SDL_EVENT_MOUSE_BUTTON_UP:
+                    pointerUp({event.button.x, event.button.y}, event.button.button, event.button.clicks);
+                    break;
+                case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+                    pointerLeave();
+                    break;
+                case SDL_EVENT_WINDOW_FOCUS_LOST:
+                case SDL_EVENT_WINDOW_HIDDEN:
+                    cancelPointer();
+                    break;
+                case SDL_EVENT_WINDOW_MOUSE_ENTER:
+                case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                {
+                    // Keyboard focus can return while the pointer is still outside.
+                    if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED && SDL_GetMouseFocus() != Graphics::window())
+                        break;
+                    SDL_FPoint mouse;
+                    SDL_GetMouseState(&mouse.x, &mouse.y);
+                    pointerMove(mouse);
+                    break;
+                }
+            }
+        }
+
+        /**
          * @brief Route a press through ancestors, its target and back through ancestors.
          * A left press raises the hit window within each stratum before handlers run.
          * The original hit still receives the press through the normal route.

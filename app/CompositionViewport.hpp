@@ -1,12 +1,14 @@
 /**
  * @file
- * @brief World picking and selection feedback in the composition editor.
+ * @brief World picking, dragging and selection feedback in the composition editor.
  * @ingroup sandbox
  */
 #pragma once
 
+#include "../framework/Math/Vector2.hpp"
 #include "../framework/UI/Viewport2D.hpp"
 #include "Selection.hpp"
+#include <optional>
 
 /**
  * @brief Show one composition and edit the application's shared selection.
@@ -42,14 +44,75 @@ public:
           selection(options.selection) {}
 
 private:
+    /// A drag stays with the original hit even if another control changes selection.
+    struct Drag
+    {
+        Framework::ObjectHandle<Framework::Visual2D> target; ///< Non-owning, expires on retirement.
+        SDL_FPoint offset; ///< World-space vector from the visual's origin to the initial press.
+    };
+
     /**
-     * @brief Select the frontmost visual or clear selection on empty space.
+     * @brief Select the frontmost visual and capture a left drag. Empty space clears selection.
      * @param event Direct viewport press after the canvas has resolved overlapping widgets.
      */
     void onPointerDown(UI::PointerEvent& event) override
     {
-        if (event.button == SDL_BUTTON_LEFT)
-            selection.select(hitTestWorld(event.localPosition()));
+        using namespace Math;
+        if (event.button != SDL_BUTTON_LEFT || drag)
+            return;
+
+        const auto local = event.localPosition();
+        const auto hit = hitTestWorld(local);
+        selection.select(hit);
+
+        // Selection listeners can retire the object before we start dragging.
+        if (auto* visual = hit.get(); visual && event.capturePointer())
+            drag = Drag{hit, localToWorld(local) - visual->transform.position};
+    }
+
+    /**
+     * @brief Follow the pointer even outside the viewport while captured.
+     * @param event Canvas motion, including ordinary hover when idle.
+     */
+    void onPointerMove(UI::PointerEvent& event) override
+    {
+        if (drag)
+            updateDrag(event);
+    }
+
+    /**
+     * @brief Apply the final left release position before the canvas releases capture.
+     * @param event Button release, which can arrive without a preceding move.
+     */
+    void onPointerUp(UI::PointerEvent& event) override
+    {
+        if (drag && event.button == SDL_BUTTON_LEFT)
+        {
+            updateDrag(event);
+            drag.reset();
+        }
+    }
+
+    /// End an interrupted drag at its last position, for example on focus loss.
+    void onPointerCancel(UI::PointerEvent&) override
+    {
+        drag.reset();
+    }
+
+    /**
+     * @brief Move the captured visual without rotating the grab offset as the sprite spins.
+     * @param event Motion or release during an active drag.
+     */
+    void updateDrag(UI::PointerEvent& event)
+    {
+        using namespace Math;
+        if (auto* visual = drag->target.get())
+            visual->transform.position = localToWorld(event.localPosition()) - drag->offset;
+        else
+        {
+            drag.reset();
+            event.releasePointer();
+        }
     }
 
     /**
@@ -70,4 +133,5 @@ private:
     }
 
     Selection& selection; ///< Shared with other editor controls, owned by App.
+    std::optional<Drag> drag; ///< Active from a captured press until release, cancellation or target loss.
 };
