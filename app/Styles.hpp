@@ -14,9 +14,6 @@ namespace AppStyles
     /// @return Standard body copy and the fallback for captions.
     inline UI::TextStyle body() { return {.font = AppFonts::regular(15)}; }
 
-    /// @return Cool blue sample text on dark panels.
-    inline UI::TextStyle sky() { return {.font = AppFonts::regular(16), .colour = {123, 200, 240, 255}}; }
-
     /// @return Blue controls using the theme's label style.
     inline UI::ButtonStyle blue()
     {
@@ -24,18 +21,6 @@ namespace AppStyles
             .normal = {33, 98, 170, 255},
             .hovered = {38, 119, 201, 255},
             .pressed = {19, 65, 120, 255}
-        };
-    }
-
-    /// @return Teal controls with a separate white caption.
-    inline UI::ButtonStyle teal()
-    {
-        return {
-            .textStyle = {.font = AppFonts::regular(16)},
-            .padding = UI::padding(20, 7),
-            .normal = {45, 110, 98, 255},
-            .hovered = {55, 130, 124, 255},
-            .pressed = {16, 74, 62, 255}
         };
     }
 
@@ -51,25 +36,9 @@ namespace AppStyles
         };
     }
 
-    /// @return Taller window with an amber title and a contrasting close control.
-    inline UI::WindowStyle plum()
-    {
-        UI::WindowStyle style{
-            .titleTextStyle = {.font = AppFonts::heading(18), .colour = {255, 235, 180, 255}},
-            .titleHeight = 46,
-            .titlePadding = {12, 4, 12, 4},
-            .titleBackground = {90, 56, 101, 255},
-            .background = {44, 31, 49, 255},
-            .padding = UI::padding(12),
-            .closeSize = 26
-        };
-        style.closeButton.normal = {160, 60, 80, 255};
-        return style;
-    }
+    /// @return Muted captions for the inspector's left column.
+    inline UI::TextStyle caption() { return {.font = AppFonts::regular(14), .colour = {188, 202, 222, 255}}; }
 
-    /// Sample surface for the Plum theme.
-    inline constexpr UI::PanelStyle lavender{.padding = UI::padding(7), .background = {90, 80, 110, 255}};
-
-    /// Shared local override used in every second sample window.
-    inline constexpr UI::PanelStyle inset{.padding = UI::padding(4), .background = {19, 23, 32, 255}};
+    /// @return Section headings within the inspector.
+    inline UI::TextStyle section() { return {.font = AppFonts::heading(14), .colour = {130, 208, 255, 255}}; }
 }

@@ -1,6 +1,6 @@
 /**
  * @file
- * @brief Combine reusable styles into sandbox themes.
+ * @brief Combine reusable styles into the sandbox theme.
  * @ingroup sandbox
  */
 #pragma once
@@ -20,17 +20,6 @@ namespace AppTheme
             .label = AppStyles::body(),
             .button = AppStyles::blue(),
             .window = AppStyles::slate()
-        };
-    }
-
-    /// @return Alternate subtree theme for the right launcher and its spawned windows.
-    inline UI::Theme plum()
-    {
-        return {
-            .label = AppStyles::sky(),
-            .button = AppStyles::teal(),
-            .window = AppStyles::plum(),
-            .panel = AppStyles::lavender
         };
     }
 }

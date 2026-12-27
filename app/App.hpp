@@ -7,28 +7,25 @@
 
 #include "../framework/Application.hpp"
 #include "../framework/EngineTime.hpp"
-#include "../framework/Events/Signal.hpp"
 #include "../framework/Graphics/Graphics.hpp"
 #include "../framework/Graphics/Renderer2D.hpp"
 #include "../framework/World/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
-#include "../framework/UI/Window.hpp"
 #include "CompositionViewport.hpp"
 #include "Resources.hpp"
-#include "SandboxWindow.hpp"
+#include "InspectorWindow.hpp"
 #include "Theme.hpp"
 #include "Selection.hpp"
 #include <cmath>
 #include <memory>
 #include <optional>
-#include <string>
 
 /** @defgroup sandbox Toaster Sandbox
  *  @brief Example application using the framework.
  */
 
 /**
- * @brief Owns the sandbox resources and creates windows in response to UI requests.
+ * @brief Owns the composition, its selection and the canvas displaying both.
  * @ingroup sandbox
  */
 class App : public Framework::Application
@@ -56,16 +53,14 @@ public:
     bool loadResources() override { return AppResources::core.load(); }
 
     /**
-     * @brief Create two sprites, their composition viewport and the launcher windows.
+     * @brief Create two sprites, their composition viewport and the inspector.
      * @return True on success. On failure the host calls shutdown() to release partial state.
      */
     bool init() override
     {
         const auto dark = AppTheme::dark();
-        plum = AppTheme::plum();
         canvas = std::make_unique<UI::Canvas>(dark);
-        if (!canvas->valid() || !dark.window.titleTextStyle.font ||
-            !plum.valid() || !plum.button.textStyle.font || !plum.window.titleTextStyle.font)
+        if (!canvas->valid() || !dark.window.titleTextStyle.font)
         {
             SDL_Log("Failed to load sandbox fonts: %s", SDL_GetError());
             return false;
@@ -99,30 +94,17 @@ public:
         });
         viewport.setStrata(UI::Strata::Background);
 
-        auto& sandbox = canvas->create<SandboxWindow>({
-            .name = "ToasterSandbox",
-            .size = {260, 110},
-            .position = UI::align(UI::Point::TopLeft, UI::inside(UI::Point::TopLeft), {24, 24}),
-            .allowDirectDestruction = false,
-            .title = title,
-            .allowsMoving = true
-        });
-
-        auto& alternate = canvas->create<SandboxWindow>({
-            .name = "PlumSandbox",
-            .size = {260, 138},
+        inspector = &canvas->create<InspectorWindow>({
+            .name = "Inspector",
+            .size = {264, 0},
             .position = UI::align(UI::Point::TopRight, UI::inside(UI::Point::TopRight), {24, 24}),
-            .theme = plum,
+            .sizing = {.height = UI::SizeMode::Dynamic},
             .allowDirectDestruction = false,
-            .title = "Plum Sandbox",
+            .title = "Inspector",
+            .padding = UI::padding(14),
             .allowsMoving = true
         });
-        if (!sandbox.ready() || !alternate.ready())
-            return false;
-
-        spawnConnection = sandbox.spawnWindowRequested.connect(this, &App::spawnDefault);
-        plumConnection = alternate.spawnWindowRequested.connect(this, &App::spawnPlum);
-        return true;
+        return inspector->valid() && inspector->refresh(selection);
     }
 
     /**
@@ -134,7 +116,7 @@ public:
         canvas->handleEvent(event);
     }
 
-    /// Announce expired selections and rotate the sparks without changing position or depth.
+    /// Resolve selection and animation before sampling the inspector's live values.
     void update() override
     {
         selection.refresh();
@@ -143,6 +125,9 @@ public:
             orange->transform.rotation = std::fmod(seconds * 30.0, 360.0);
         if (auto* blue = blueSpark.get())
             blue->transform.rotation = std::fmod(seconds * -55.0, 360.0);
+
+        if (!inspector->refresh(selection))
+            SDL_Log("Inspector update failed: %s", SDL_GetError());
     }
 
     /// Draw the viewport and windows in canvas order.
@@ -151,77 +136,21 @@ public:
         canvas->render(Graphics::renderer());
     }
 
-    /// Disconnect the app and release widget and sprite references before unloading assets.
+    /// Release widget and sprite references before unloading assets.
     void shutdown() override
     {
         selection.clear();
-        spawnConnection.disconnect();
-        plumConnection.disconnect();
+        inspector = nullptr;
         canvas.reset();
         orangeSpark = {};
         blueSpark = {};
         world.reset();
     }
 
-    /// Release the saved Plum theme before unloading the core collection.
-    void unloadResources() override
-    {
-        plum = {};
-        AppResources::core.unload();
-    }
+    /// Unload shared fonts and textures after shutdown.
+    void unloadResources() override { AppResources::core.unload(); }
 
 private:
-    /// Inherit the canvas theme for the left column.
-    void spawnDefault() { spawnWindow(std::nullopt, "Dark", UI::Point::TopLeft, windowCount); }
-
-    /// Spawned windows are canvas siblings, so select Plum again for this column.
-    void spawnPlum() { spawnWindow(plum, "Plum", UI::Point::TopRight, plumCount); }
-
-    /**
-     * @brief Compare inherited panels with a local override on every second window.
-     * @param selected Optional theme for this entire window. Omit to inherit from the canvas.
-     * @param themeName Name shown inside the example panel.
-     * @param corner Launcher corner from which successive windows cascade inward.
-     * @param count Number of windows spawned by this launcher, incremented here.
-     */
-    void spawnWindow(const std::optional<UI::Theme>& selected, const char* themeName,
-                     UI::Point corner, unsigned& count)
-    {
-        const float offset = 28.0f * (count % 5);
-        const auto titleText = "Test Window " + std::to_string(++count);
-        const bool useInset = count % 2 == 0;
-        const auto caption = std::string(themeName) + (useInset ? " / inset panel" : " theme");
-        auto& window = canvas->create<UI::Window>({
-            .name = caption + " / " + titleText,
-            .size = {260, 116},
-            .position = UI::align(corner, UI::inside(corner), {24 + offset, 186 + offset}),
-            .theme = selected,
-            .title = titleText.c_str(),
-            .allowsClosing = true,
-            .allowsMoving = true
-        });
-        UI::Panel::Options sample{
-            .name = "SamplePanel",
-            .size = {224, 38},
-            .position = UI::align(UI::Point::Middle)
-        };
-        if (useInset)
-            sample.style = AppStyles::inset;
-
-        auto& panel = window.content().createChild<UI::Panel>(sample);
-        auto& label = panel.createChild<UI::Label>({
-            .name = "ThemeName",
-            .position = UI::align(UI::Point::Middle),
-            .sizing = {.width = UI::SizeMode::Dynamic, .height = UI::SizeMode::Dynamic},
-            .text = caption.c_str()
-        });
-        if (!window.valid() || !label.valid())
-        {
-            SDL_Log("Failed to create %s: %s", titleText.c_str(), SDL_GetError());
-            window.destroy();
-        }
-    }
-
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
     std::optional<Framework::World2D> world; ///< Constructed at init and released before textures unload.
     Graphics::Renderer2D renderer; ///< Borrowed by the composition viewport.
@@ -229,9 +158,5 @@ private:
     Framework::ObjectHandle<Framework::Sprite> blueSpark; ///< Translucent counterclockwise world sprite.
     Selection selection; ///< Current editor target, independent of the sprite animation handles.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the viewport and windows. Released before the world.
-    UI::Theme plum; ///< Second theme borrowing the same core font resources as Dark.
-    unsigned windowCount = 0; ///< Left launcher's running spawn number.
-    unsigned plumCount = 0; ///< Right launcher's independent spawn number.
-    Events::Connection spawnConnection; ///< Left launcher subscription.
-    Events::Connection plumConnection; ///< Right launcher subscription.
+    InspectorWindow* inspector = nullptr; ///< Protected canvas child, borrowed until shutdown.
 };

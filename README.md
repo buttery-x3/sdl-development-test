@@ -2,11 +2,11 @@
 
 Toaster Sandbox is a small SDL3 application for developing a reusable C++ framework for future Flamehorn projects. The same source builds for Windows and the browser.
 
-The desktop window starts at 1280 × 720. The web build fills the browser viewport. The launchers follow their top corners until you move them. Drag the Plum launcher to the left and resize again to see it keep its new position relative to the canvas's top left.
+The desktop window starts at 1280 × 720. The web build fills the browser viewport. The Inspector follows the top-right corner until you drag its title bar.
 
-Shrink the host until a launcher touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
+Shrink the host until the Inspector touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
 
-Click **Spawn Window** in both launchers to compare the Dark and Plum themes on one canvas. Each launcher opens numbered windows below its starting position. Click a window to bring it forward, drag its title bar to move it, and click the **X** to dismiss a numbered window.
+Click a spark to inspect it. Drag it to watch its world position change while it rotates. Click empty space to clear the selection.
 
 ## Objectives
 
@@ -39,12 +39,13 @@ sdl-development-test/
 ├── main.cpp                 # SDL callbacks and frame lifecycle
 ├── app/
 │   ├── App.hpp              # Configuration, resources, input and window creation
-│   ├── CompositionViewport.hpp # World picking and selection outlines
+│   ├── CompositionViewport.hpp # Picking, dragging and selection outlines
 │   ├── Selection.hpp        # Shared editor selection
 │   ├── Resources.hpp        # Core collection and named font references
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
-│   ├── Theme.hpp            # Dark and Plum style selections
-│   ├── SandboxWindow.hpp    # Persistent controls and spawn request
+│   ├── Theme.hpp            # Dark canvas theme
+│   ├── InspectorWindow.hpp  # Live read-only selection properties
+│   ├── PropertyRow.hpp      # Caption and control area
 │   └── WorldDemo.hpp        # One-shot console check of object lifetimes
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
@@ -231,9 +232,7 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 | `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
 | `SDL_AppQuit` | Release application resources before shutting down graphics |
 
-To follow a click through the code, start in [SandboxWindow](app/SandboxWindow.hpp). Its button emits `clicked`, which the window forwards as `spawnWindowRequested`. [App](app/App.hpp) listens for that request and creates a [UI::Window](framework/UI/Window.hpp) with `allowsClosing = true` on the canvas.
-
-Each test window owns its close listener. Calling `destroy()` retires the window from new input and rendering. The current event finishes, then the canvas releases the window and its children at `EndFrame`.
+[App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. The inspector places a label there and updates its text only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
 
 The [world lifetime demo](app/WorldDemo.hpp) and [graphics samples](app/GraphicsDemo.hpp) are available separately and disabled during normal use.
 
@@ -241,21 +240,21 @@ The [world lifetime demo](app/WorldDemo.hpp) and [graphics samples](app/Graphics
 
 Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world sprites](framework/World/Sprite.hpp) share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). [Standalone sprites](framework/Graphics/Sprite.hpp) still support immediate drawing without a world.
 
-In [App.hpp](app/App.hpp), the sparks rotate in place at fixed world positions set at startup. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
+In [App.hpp](app/App.hpp), the sparks rotate in place around their current world positions. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 
 The [composition viewport](app/CompositionViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/Selection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 
-The [sandbox themes](app/Theme.hpp) combine [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
+The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
 
 ```cpp
 UI::Canvas canvas(AppTheme::dark());
-auto& column = canvas.create<UI::Container>({.size = {180, 100}, .theme = AppTheme::plum()});
+auto& column = canvas.create<UI::Container>({.size = {180, 100}});
 column.createChild<UI::Button>({.size = {160, 36}, .text = "Save"});
 ```
 
-Each widget inherits its parent's theme unless `.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts. Windows created by a launcher are canvas siblings, so the Plum launcher selects Plum again when spawning a window.
+Each widget inherits its parent's theme unless `.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
 
-A local `.style` replaces just one widget's style. In the sandbox every second window uses the same inset panel, with its label still inheriting Dark or Plum. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.padding = UI::padding(0)` to explicitly clear insets, `.textStyle` for a complete font and colour, `.font` for just the font, or `.engine` for another text engine.
+A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.padding = UI::padding(0)` to explicitly clear insets, `.textStyle` for a complete font and colour, `.font` for just the font, or `.engine` for another text engine.
 
 ```cpp
 auto danger = column.theme().button;
