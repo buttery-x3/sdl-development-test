@@ -39,6 +39,8 @@ namespace UI
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
+            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
+            FocusPolicy focusPolicy = FocusPolicy::None;
             /// Stack vertically by default.
             Direction direction = Direction::Vertical;
             /// Gap between consecutive children in renderer units.
@@ -53,8 +55,10 @@ namespace UI
          * @param options Initial geometry, stack direction, gaps and cross-axis default.
          */
         Container(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.size, options.name, HitTestMode::ChildrenOnly,
-                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
+            : Widget(selected, options.size, options.name,
+                     options.focusPolicy == FocusPolicy::Interaction || options.focusPolicy == FocusPolicy::ClickOnly
+                         ? HitTestMode::Enabled : HitTestMode::ChildrenOnly,
+                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize, options.focusPolicy),
               direction(options.direction),
               spacing(options.spacing), childAlignment(options.childAlignment) {}
 

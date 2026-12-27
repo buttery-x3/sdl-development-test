@@ -68,6 +68,26 @@ public:
     }
 
 private:
+    /**
+     * @brief Trace the start of a key press headed to an inspector value.
+     * @param event Key routed toward a focused descendant.
+     */
+    void onKeyEventCapture(UI::KeyEvent& event) override
+    {
+        if (event.key.action == Input::KeyAction::Down)
+            SDL_Log("Key capture: Inspector > %s", SDL_GetKeyName(event.key.code));
+    }
+
+    /**
+     * @brief Trace the return path before the canvas applies default Tab navigation.
+     * @param event Key bubbling from the read-only value.
+     */
+    void onKeyEventBubble(UI::KeyEvent& event) override
+    {
+        if (event.key.action == Input::KeyAction::Down)
+            SDL_Log("Key bubble: Inspector");
+    }
+
     /// Each level adds its properties to the previous levels.
     enum class Sections { Empty, Object, Transform, Visual };
 
@@ -77,6 +97,9 @@ private:
         UI::Label* label = nullptr; ///< Borrowed from the current column when this field applies.
         std::string displayed; ///< Last successful text, initially the empty label.
         std::optional<double> previous; ///< Last numeric sample successfully displayed.
+        Events::Connection gained; ///< Highlight the control panel while its value has focus.
+        Events::Connection lost; ///< Restore the idle background on focus loss.
+        Events::Connection keyDown; ///< Trace target delivery without editing the readout.
 
         /**
          * @brief Skip SDL text updates when the displayed string is unchanged.
@@ -186,11 +209,25 @@ private:
     bool row(const char* caption, Readout& field)
     {
         auto& property = column->createChild<PropertyRow>({.caption = caption});
-        field.label = &property.content().createChild<UI::Label>({
+        auto& area = property.content();
+        field.label = &area.createChild<UI::Label>({
             .name = "Value",
             .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
             .allowDirectDestruction = false,
+            .focusPolicy = UI::FocusPolicy::Interaction,
             .text = ""
+        });
+        // The panel owns the label. The readout disconnects before either is swept.
+        field.gained = field.label->interaction().focusGained.connect([&area](UI::InteractionEvent& event) {
+            area.background = {38, 98, 157, 255};
+            SDL_Log("Focus gained: %s", event.target.debugPath().c_str());
+        });
+        field.lost = field.label->interaction().focusLost.connect([&area](UI::InteractionEvent& event) {
+            area.background = {0, 0, 0, 0};
+            SDL_Log("Focus lost: %s", event.target.debugPath().c_str());
+        });
+        field.keyDown = field.label->keyboard().down.connect([](UI::KeyEvent& event) {
+            SDL_Log("Key target: %s", event.target->debugPath().c_str());
         });
         return property.valid() && field.label->valid();
     }

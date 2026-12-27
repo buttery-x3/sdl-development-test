@@ -40,6 +40,8 @@ namespace UI
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
+            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
+            FocusPolicy focusPolicy = FocusPolicy::None;
             /// Borrowed engine, defaulting to the framework renderer's text engine.
             TTF_TextEngine* engine = Graphics::textEngine();
             /// Optional complete text style. A missing font selects the inherited label style.
@@ -61,8 +63,10 @@ namespace UI
          * @see valid()
          */
         Label(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.size, options.name, HitTestMode::ChildrenOnly,
-                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize),
+            : Widget(selected, options.size, options.name,
+                     options.focusPolicy == FocusPolicy::Interaction || options.focusPolicy == FocusPolicy::ClickOnly
+                         ? HitTestMode::Enabled : HitTestMode::ChildrenOnly,
+                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize, options.focusPolicy),
               text(nullptr, TTF_DestroyText)
         {
             const auto style = options.textStyle.orDefault(selected->label);

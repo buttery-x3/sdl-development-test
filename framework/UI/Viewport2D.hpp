@@ -42,6 +42,8 @@ namespace UI
             Padding padding = {}; ///< Insets for child widgets only. The world fills the widget.
             bool affectsParentSize = true; ///< Include in ordinary parent measurement.
             bool allowDirectDestruction = true; ///< Allow this view to be retired independently.
+            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
+            FocusPolicy focusPolicy = FocusPolicy::None;
             Framework::World2D& world; ///< Borrowed scene owner.
             Graphics::Renderer2D& renderer; ///< Borrowed world renderer.
         };
@@ -54,7 +56,7 @@ namespace UI
         Viewport2D(ThemeHandle selected, const Options& options)
             : Widget(std::move(selected), options.size, options.name, HitTestMode::Enabled,
                      options.allowDirectDestruction, options.position, options.sizing,
-                     options.padding, options.affectsParentSize),
+                     options.padding, options.affectsParentSize, options.focusPolicy),
               world(options.world), renderer(options.renderer) {}
 
         /**

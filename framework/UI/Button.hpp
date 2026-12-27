@@ -42,6 +42,8 @@ namespace UI
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
+            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
+            FocusPolicy focusPolicy = FocusPolicy::Interaction;
             const char* text;           ///< UTF-8 caption copied during construction.
             /// Borrowed engine for the caption, defaulting to the shared renderer's engine.
             TTF_TextEngine* engine = Graphics::textEngine();
@@ -76,7 +78,8 @@ namespace UI
             : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
                      .sizing = options.sizing, .padding = options.padding.value_or(appearance.padding),
                      .affectsParentSize = options.affectsParentSize,
-                     .allowDirectDestruction = options.allowDirectDestruction}),
+                     .allowDirectDestruction = options.allowDirectDestruction,
+                     .focusPolicy = options.focusPolicy}),
               style(appearance), enabled(options.enabled),
               label(createChild<Label>({
                   .name = "Caption",
@@ -110,11 +113,17 @@ namespace UI
         {
             enabled = value;
             if (!enabled)
+            {
                 pressed = false;
+                clearFocus();
+            }
             refreshColour();
         }
 
     private:
+        /// @return Whether this button is enabled for keyboard focus.
+        bool acceptsFocus() const override { return enabled; }
+
         /// Resolve the fill from enabled, hover and press state. Disabled takes precedence.
         void refreshColour()
         {

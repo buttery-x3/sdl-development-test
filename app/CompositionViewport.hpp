@@ -26,6 +26,7 @@ public:
         UI::Positioning position = {}; ///< Position within the parent.
         UI::Sizing sizing = {}; ///< Use UI::stretch() for a full-canvas view.
         std::optional<UI::Theme> theme = {}; ///< Optional theme for this branch.
+        UI::FocusPolicy focusPolicy = UI::FocusPolicy::ClickOnly; ///< Click the scene to leave inspector navigation.
         Framework::World2D& world; ///< Borrowed composition.
         Graphics::Renderer2D& renderer; ///< Borrowed scene renderer.
         Selection& selection; ///< Borrowed application selection.
@@ -39,7 +40,8 @@ public:
     CompositionViewport(UI::ThemeHandle selected, const Options& options)
         : UI::Viewport2D(std::move(selected), {
               .name = options.name, .size = options.size, .position = options.position,
-              .sizing = options.sizing, .world = options.world, .renderer = options.renderer
+              .sizing = options.sizing, .focusPolicy = options.focusPolicy,
+              .world = options.world, .renderer = options.renderer
           }),
           selection(options.selection) {}
 

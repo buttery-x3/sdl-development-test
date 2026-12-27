@@ -42,6 +42,8 @@ namespace UI
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
+            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
+            FocusPolicy focusPolicy = FocusPolicy::None;
             /// Null-terminated UTF-8 title copied into the title label.
             const char* title;
             /// Borrowed engine shared by the title and close control.
@@ -83,6 +85,7 @@ namespace UI
                      .sizing = options.sizing, .padding = options.padding.value_or(appearance.padding),
                      .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction,
+                     .focusPolicy = options.focusPolicy,
                      .background = appearance.background}),
               titleHeight(std::max(0.0f, appearance.titleHeight)),
               titleGap(appearance.titlePadding.right),

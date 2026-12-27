@@ -13,6 +13,8 @@
 #include <cmath>
 #include <optional>
 #include <ranges>
+#include <type_traits>
+#include <utility>
 
 namespace UI
 {
@@ -133,7 +135,9 @@ namespace UI
         T& create(typename T::Options options)
         {
             // Construct here so Canvas can call Window's protected constructor.
-            return root.attach(std::unique_ptr<T>(new T(root.childTheme(options.theme), options)));
+            auto& widget = root.attach(std::unique_ptr<T>(new T(root.childTheme(options.theme), options)));
+            widget.rootOrder = nextRootOrder++;
+            return widget;
         }
 
         /**
@@ -171,16 +175,30 @@ namespace UI
             return findHit(position);
         }
 
+        /// @return Logical focus owner, or nullptr once it or its parent retires.
+        Widget* focusedWidget() const
+        {
+            return focused && !focused->isPendingDestruction() ? focused : nullptr;
+        }
+
+        /// Release logical focus. Requests during a focus notification are ignored.
+        void clearFocus() { changeFocus(nullptr, FocusReason::Programmatic); }
+
         /**
-         * @brief Route host pointer samples and synchronise hover on window transitions.
+         * @brief Route pointer samples, focused keys and host transitions.
          * @param event Borrowed application input, shared with any widget that consumes it.
-         * @note Host coordinates currently match renderer coordinates. Keyboard events
-         * remain available to the application. Entering the host only refreshes hover.
+         * @note Losing host focus cancels pointer capture but preserves logical focus.
+         * Host coordinates currently match renderer coordinates.
          */
         void handleInput(Input::Event& event)
         {
             if (const auto* pointer = event.get<Input::Pointer>())
                 routePointer(event, *pointer);
+            else if (const auto* key = event.get<Input::Key>())
+            {
+                if (hostFocused)
+                    routeKey(event, *key);
+            }
             else if (const auto* window = event.get<Input::Window>())
             {
                 switch (window->action)
@@ -190,10 +208,13 @@ namespace UI
                         break;
                     case Input::WindowAction::FocusLost:
                     case Input::WindowAction::Hidden:
+                        hostFocused = false;
                         cancelPointer();
                         break;
                     case Input::WindowAction::PointerEnter:
                     case Input::WindowAction::FocusGained:
+                        if (window->action == Input::WindowAction::FocusGained)
+                            hostFocused = true;
                         if (window->position)
                             updateHover(*window->position);
                         break;
@@ -296,6 +317,129 @@ namespace UI
         }
 
     private:
+        /**
+         * @brief Check a candidate at the moment of transfer, including after loss callbacks.
+         * @param widget Borrowed member of this canvas.
+         * @return Whether this live control permits logical keyboard focus.
+         */
+        static bool eligible(const Widget& widget)
+        {
+            return widget.policy != FocusPolicy::None && !widget.isPendingDestruction() && widget.acceptsFocus();
+        }
+
+        /**
+         * @brief Finish loss before announcing gain. Reject recursive requests during either callback.
+         * @param next Candidate in this tree, or nullptr to release focus.
+         * @param reason Cause reported to both recipients.
+         * @return Whether the requested state was reached.
+         */
+        bool changeFocus(Widget* next, FocusReason reason)
+        {
+            if (changingFocus || (next && !eligible(*next)))
+                return false;
+            if (next == focused)
+                return true;
+
+            changingFocus = true;
+            if (auto* previous = std::exchange(focused, nullptr))
+            {
+                previous->focused = false;
+                notifyDirect(InteractionEventType::FocusLost, previous,
+                             previous->isPendingDestruction() ? FocusReason::Destruction : reason);
+            }
+            // A loss listener may have retired or disabled the proposed recipient.
+            if (next && eligible(*next))
+            {
+                focused = next;
+                focused->focused = true;
+                notifyDirect(InteractionEventType::FocusGained, focused, reason);
+            }
+            changingFocus = false;
+            if (focused && !eligible(*focused))
+                changeFocus(nullptr, FocusReason::Programmatic);
+            return focused == next;
+        }
+
+        /**
+         * @brief Find the nearest click-focusable ancestor. Preserve focus on passive widgets.
+         * @param hit Physical hit, or nullptr for a miss. Only empty space inside this canvas clears focus.
+         */
+        void focusFromClick(Widget* hit)
+        {
+            if (!hit)
+            {
+                const auto clip = clipBounds();
+                if (lastPosition.x >= clip.x && lastPosition.x < clip.x + clip.w &&
+                    lastPosition.y >= clip.y && lastPosition.y < clip.y + clip.h)
+                    changeFocus(nullptr, FocusReason::Pointer);
+                return;
+            }
+            for (auto* w = hit; w != &root; w = w->parent)
+            {
+                if ((w->policy == FocusPolicy::Interaction || w->policy == FocusPolicy::ClickOnly) && eligible(*w))
+                {
+                    changeFocus(w, FocusReason::Pointer);
+                    return;
+                }
+            }
+        }
+
+        /**
+         * @brief Gather Tab stops in tree order, skipping retiring branches.
+         * @param widget Current root or descendant.
+         * @param[in,out] stops Borrowed eligible widgets for this navigation step.
+         */
+        static void collectStops(Widget& widget, std::vector<Widget*>& stops)
+        {
+            if (widget.pendingDestruction)
+                return;
+            if (widget.policy == FocusPolicy::Interaction && widget.acceptsFocus())
+                stops.push_back(&widget);
+            for (const auto& child : widget.children)
+                collectStops(*child, stops);
+        }
+
+        /**
+         * @brief Traverse Tab stops on demand, independent of strata and window raising.
+         * @param backwards Shift+Tab starts at the last stop and wraps in reverse.
+         * @return Whether a stop accepted focus, including wrapping to a sole stop.
+         */
+        bool advanceFocus(bool backwards)
+        {
+            std::vector<Widget*> branches, stops;
+            for (const auto& child : root.children)
+                branches.push_back(child.get());
+            std::ranges::sort(branches, {}, &Widget::rootOrder);
+            for (auto* branch : branches)
+                collectStops(*branch, stops);
+            if (stops.empty())
+                return false;
+            if (backwards)
+                std::ranges::reverse(stops);
+            auto next = std::ranges::find(stops, focused);
+            if (next == stops.end() || ++next == stops.end())
+                next = stops.begin();
+            return changeFocus(*next, FocusReason::Tab);
+        }
+
+        /**
+         * @brief Dispatch to the original focus owner before default Tab navigation.
+         * @param input Original event. Consumption suppresses default navigation.
+         * @param key Borrowed physical key transition.
+         */
+        void routeKey(Input::Event& input, const Input::Key& key)
+        {
+            if (auto* target = focusedWidget())
+            {
+                KeyEvent event(input, key, target);
+                route(event);
+            }
+            if (!input.handled() && key.action == Input::KeyAction::Down && key.code == SDLK_TAB &&
+                !(key.modifiers & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) &&
+                advanceFocus((key.modifiers & SDL_KMOD_SHIFT) != 0))
+                input.consume();
+        }
+
         /// @return Canvas bounds in renderer coordinates, rounded inward to whole pixels for drawing and hits.
         SDL_Rect clipBounds() const
         {
@@ -415,27 +559,35 @@ namespace UI
          * @brief Send a target-only transition, including cleanup on pending widgets.
          * @param type Hover path change or interrupted capture.
          * @param widget Live recipient borrowed for this call.
+         * @param reason Cause for keyboard focus notifications only.
          */
-        void notifyDirect(InteractionEventType type, Widget* widget)
+        void notifyDirect(InteractionEventType type, Widget* widget, FocusReason reason = FocusReason::None)
         {
-            InteractionEvent event{type, *this, *widget};
+            InteractionEvent event{type, *this, *widget, reason};
             widget->dispatchInteractionEvent(event);
         }
 
         /**
          * @brief Set the recipient, phase and local coordinates before invoking handlers.
+         * @tparam T Concrete routed event type.
          * @param event Shared event updated for this visit.
          * @param widget Borrowed recipient on the current route.
          * @param phase Handler group to invoke.
          * @return True when propagation may continue to another widget.
          */
-        bool visit(PointerEvent& event, Widget* widget, RoutePhase phase)
+        template<typename T>
+        bool visit(T& event, Widget* widget, RoutePhase phase)
         {
-            const auto area = widget->canvasBounds();
             event.current = widget;
             event.stage = phase;
-            event.local = {event.position.x - area.x, event.position.y - area.y};
-            widget->dispatchPointerEvent(event);
+            if constexpr (std::is_same_v<T, PointerEvent>)
+            {
+                const auto area = widget->canvasBounds();
+                event.local = {event.position.x - area.x, event.position.y - area.y};
+                widget->dispatchPointerEvent(event);
+            }
+            else
+                widget->dispatchKeyEvent(event);
             return !event.propagationStopped();
         }
 
@@ -455,23 +607,39 @@ namespace UI
             const bool captured = capture.owner && (releasing || pointer.action == Input::PointerAction::Move);
             auto* target = captured ? capture.owner : hoveredTarget;
 
-            // Check once so an active route still finishes after a destroy() request.
+            const bool leftPress = pointer.action == Input::PointerAction::Down && pointer.button == SDL_BUTTON_LEFT;
+            if (leftPress)
+                focusFromClick(target);
+            // Focus handlers may have retired the original hit.
             if (!target || target->isPendingDestruction())
                 return nullptr;
 
-            std::vector<Widget*> ancestors;
-            for (auto* parent = target->parent; parent != &root; parent = parent->parent)
-                ancestors.push_back(parent);
-
-            if (pointer.action == Input::PointerAction::Down && pointer.button == SDL_BUTTON_LEFT)
+            if (leftPress)
             {
-                // Reordering moves owning pointers only. The route remains valid.
-                auto* branch = ancestors.empty() ? target : ancestors.back();
+                auto* branch = target;
+                while (branch->parent != &root)
+                    branch = branch->parent;
                 if (branch->raisesOnPress())
                     bringToFront(*branch);
             }
 
             PointerEvent event(capture, input, pointer, target, pointerPosition());
+            route(event, releasing);
+            return target;
+        }
+
+        /**
+         * @brief Keep a fixed route through capture, target and bubble even if focus changes.
+         * @tparam T Concrete routed event type.
+         * @param event Synchronous dispatch with a live target chosen before traversal.
+         * @param releasing End matching pointer capture after target, or cancel if intercepted.
+         */
+        template<typename T>
+        void route(T& event, bool releasing = false)
+        {
+            std::vector<Widget*> ancestors;
+            for (auto* parent = event.target->parent; parent != &root; parent = parent->parent)
+                ancestors.push_back(parent);
             for (auto* widget : std::views::reverse(ancestors))
             {
                 if (!visit(event, widget, RoutePhase::Capture))
@@ -479,18 +647,18 @@ namespace UI
                     // An intercepted release cannot leave the target pressed.
                     if (releasing)
                         cancelCapture();
-                    return target;
+                    return;
                 }
             }
 
-            visit(event, target, RoutePhase::Target);
-            if (releasing)
-                event.releasePointer();
+            visit(event, event.target, RoutePhase::Target);
+            if constexpr (std::is_same_v<T, PointerEvent>)
+                if (releasing)
+                    event.releasePointer();
             if (!event.propagationStopped())
                 for (auto* widget : ancestors)
                     if (!visit(event, widget, RoutePhase::Bubble))
                         break;
-            return target;
         }
 
         /// Invisible owner of top-level widgets and bridge to the canvas scheduler.
@@ -505,6 +673,15 @@ namespace UI
             Root(Canvas& owner, ThemeHandle selected) : Widget(std::move(selected), {}), owner(owner) {}
 
         private:
+            /**
+             * @param target Requesting widget in this tree, or nullptr to release focus.
+             * @return Whether the canvas accepted the explicit request.
+             */
+            bool requestFocus(Widget* target) override
+            {
+                return owner.changeFocus(target, FocusReason::Programmatic);
+            }
+
             /// Adjust only top-level allocations before descendants arrange. Preserve all position requests.
             void arrangeChildren() override
             {
@@ -529,21 +706,23 @@ namespace UI
 
         /**
          * @brief Sweep retired branches at EndFrame after input dispatch and rendering.
-         * Cancel affected capture, clear affected hover and refresh the borrowed
+         * Clear affected capture, hover and focus, then refresh the borrowed
          * draw and hit lists while all widget addresses are still valid.
          * @warning Borrowed references into swept branches expire during this call.
          * @see Widget::destroy()
          */
         void processDestruction()
         {
-            // Cleanup callbacks can retire another branch. Resolve both borrowed
-            // pointers before releasing any ownership, even without a render pass.
+            // Cleanup callbacks can retire another branch. Resolve every borrowed
+            // pointer before releasing any ownership, even without a render pass.
             while (true)
             {
                 if (capture.owner && capture.owner->isPendingDestruction())
                     cancelCapture();
                 else if (hoveredTarget && hoveredTarget->isPendingDestruction())
                     changeHover(nullptr);
+                else if (focused && focused->isPendingDestruction())
+                    changeFocus(nullptr, FocusReason::Destruction);
                 else
                     break;
             }
@@ -633,6 +812,10 @@ namespace UI
         SDL_FPoint lastPosition = {}; ///< Renderer coordinates retained for stationary hover.
         bool pointerPresent = false; ///< Whether rendering should refresh hover at lastPosition.
         Widget* hoveredTarget = nullptr; ///< Borrowed physical hit, independent of capture.
+        Widget* focused = nullptr; ///< Logical keyboard owner until transfer or EndFrame cleanup.
+        bool changingFocus = false; ///< Reject reentrant changes while delivering focus notifications.
+        bool hostFocused = true; ///< Suspend keys while hidden or outside host keyboard focus.
+        std::size_t nextRootOrder = 0; ///< Stable order for traversing top-level branches on Tab.
         Internal::PointerCapture capture; ///< Borrowed drag owner and initiating mouse button.
         /// Borrowed widgets in back-to-front order, excluding pending branches after a rebuild.
         std::array<std::vector<Widget*>, layerCount> layers;

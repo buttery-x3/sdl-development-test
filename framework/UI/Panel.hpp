@@ -38,6 +38,8 @@ namespace UI
             bool affectsParentSize = true;
             /// Allow destroy() on this widget. Parent destruction always removes it.
             bool allowDirectDestruction = true;
+            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
+            FocusPolicy focusPolicy = FocusPolicy::None;
             /// RGBA fill. Alpha affects the panel background alone.
             std::optional<SDL_Color> background = {};
         };
@@ -50,7 +52,7 @@ namespace UI
         Panel(ThemeHandle selected, const Options& options)
             : Widget(selected, options.size, options.name, HitTestMode::Enabled,
                      options.allowDirectDestruction, options.position, options.sizing,
-                     options.padding.value_or(options.style.value_or(selected->panel).padding), options.affectsParentSize),
+                     options.padding.value_or(options.style.value_or(selected->panel).padding), options.affectsParentSize, options.focusPolicy),
               background(options.background.value_or(options.style.value_or(selected->panel).background)) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).

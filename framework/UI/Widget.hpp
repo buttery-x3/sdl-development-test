@@ -9,6 +9,7 @@
 #include "Theme.hpp"
 #include <optional>
 #include "Events/PointerEvent.hpp"
+#include "Events/KeyEvent.hpp"
 #include "Events/InteractionEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
@@ -33,6 +34,15 @@ namespace UI
      * @ingroup ui
      */
     enum class Strata { Background, Low, Medium, High, Tooltip, Inherit };
+
+    /// Keyboard focus acquisition. Every policy except None allows explicit focus().
+    enum class FocusPolicy
+    {
+        None,         ///< Never receive keyboard focus. An ordinary click preserves existing focus.
+        Programmatic, ///< Only focus() can grant focus.
+        Interaction,  ///< Left clicks and Tab can grant focus.
+        ClickOnly     ///< Left clicks can grant focus. Tab skips this widget.
+    };
 
     /**
      * @brief Controls pointer targeting independently of drawing and opacity.
@@ -127,12 +137,39 @@ namespace UI
             return path;
         }
 
+        /// @return Routed key signals, allocated on first use. Keep connections alive.
+        KeyboardEvents& keyboard()
+        {
+            if (!keyboardListeners)
+                keyboardListeners = std::make_unique<KeyboardEvents>();
+            return *keyboardListeners;
+        }
+
         /// @return Target-only interaction signals, allocated on first use. Keep connections alive.
         InteractionEvents& interaction()
         {
             if (!interactionListeners)
                 interactionListeners = std::make_unique<InteractionEvents>();
             return *interactionListeners;
+        }
+
+        /// @return Policy chosen at construction, independent of pointer hit testing.
+        FocusPolicy focusPolicy() const { return policy; }
+
+        /// @return True while this widget holds logical focus, even when the host loses focus.
+        bool hasFocus() const { return focused; }
+
+        /**
+         * @brief Request keyboard focus through the owning canvas.
+         * @return False for detached, ineligible or retiring widgets and recursive transfers.
+         */
+        bool focus() { return requestFocus(this); }
+
+        /// Release only this widget's focus. Other widgets keep theirs.
+        void clearFocus()
+        {
+            if (focused)
+                requestFocus(nullptr);
         }
 
         /// @return Local targeting mode before ancestor restrictions.
@@ -286,6 +323,45 @@ namespace UI
          */
         virtual void onPointerEventBubble(PointerEvent& event) { (void)event; }
 
+        /// @return False when a control temporarily disallows focus, for example a disabled button.
+        virtual bool acceptsFocus() const { return true; }
+
+        /**
+         * @brief React to acquiring logical focus before focusGained listeners run.
+         * @param event Target-only transition including its reason.
+         */
+        virtual void onFocusGained(InteractionEvent& event) { (void)event; }
+
+        /**
+         * @brief React to losing focus, possibly during deferred destruction.
+         * @param event Target-only transition including its reason.
+         */
+        virtual void onFocusLost(InteractionEvent& event) { (void)event; }
+
+        /**
+         * @brief Handle a focused press before keyboard().down listeners.
+         * @param event Key command, including any repeat flag.
+         */
+        virtual void onKeyDown(KeyEvent& event) { (void)event; }
+
+        /**
+         * @brief Handle a release at the current focus owner.
+         * @param event Key release, potentially following a focus change.
+         */
+        virtual void onKeyUp(KeyEvent& event) { (void)event; }
+
+        /**
+         * @brief Intercept a focused descendant's key before its target.
+         * @param event Borrowed capture-phase event.
+         */
+        virtual void onKeyEventCapture(KeyEvent& event) { (void)event; }
+
+        /**
+         * @brief Respond to a descendant's key after the target.
+         * @param event Borrowed bubble-phase event.
+         */
+        virtual void onKeyEventBubble(KeyEvent& event) { (void)event; }
+
         /**
          * @brief Initialise a widget's local rectangle.
          * @param selected Theme selected before construction so internal children inherit immediately.
@@ -297,14 +373,15 @@ namespace UI
          * @param sizing Initial size policies and limits.
          * @param padding Insets for the widget's interior.
          * @param affectsParentSize Include this widget in ordinary parent measurement.
+         * @param focusPolicy Allowed ways of acquiring logical keyboard focus.
          */
         explicit Widget(ThemeHandle selected, Size size, std::string_view name = {},
                         HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
                         Positioning position = {}, Sizing sizing = {}, Padding padding = {},
-                        bool affectsParentSize = true)
+                        bool affectsParentSize = true, FocusPolicy focusPolicy = FocusPolicy::None)
             : size(size), position(position), sizing(sizing), padding(padding),
               affectsParentSize(affectsParentSize),
-              name(name), mode(mode),
+              name(name), mode(mode), policy(focusPolicy),
               allowDirectDestruction(allowDirectDestruction), activeTheme(std::move(selected)) {}
 
         /**
@@ -462,6 +539,36 @@ namespace UI
         }
 
         /**
+         * @brief Run the virtual key handler, then any listeners still permitted on this visit.
+         * @param event Current keyboard route borrowed from the canvas.
+         */
+        void dispatchKeyEvent(KeyEvent& event)
+        {
+            auto notify = [&](auto signal) {
+                if (keyboardListeners)
+                    (keyboardListeners.get()->*signal).emitWhile(
+                        [&event] { return !event.immediatePropagationStopped(); }, event);
+            };
+            if (event.phase() == RoutePhase::Capture)
+            {
+                onKeyEventCapture(event);
+                return notify(&KeyboardEvents::capture);
+            }
+            if (event.phase() == RoutePhase::Bubble)
+            {
+                onKeyEventBubble(event);
+                return notify(&KeyboardEvents::bubble);
+            }
+            if (event.key.action == Input::KeyAction::Down)
+            {
+                onKeyDown(event);
+                return notify(&KeyboardEvents::down);
+            }
+            onKeyUp(event);
+            notify(&KeyboardEvents::up);
+        }
+
+        /**
          * @brief Notify this widget directly, virtual handler first, then registered listeners.
          * @param event Borrowed state change, independent of physical input.
          */
@@ -482,6 +589,12 @@ namespace UI
                 case InteractionEventType::PointerCaptureCancelled:
                     onPointerCaptureCancelled(event);
                     return notify(&InteractionEvents::captureCancelled);
+                case InteractionEventType::FocusGained:
+                    onFocusGained(event);
+                    return notify(&InteractionEvents::focusGained);
+                case InteractionEventType::FocusLost:
+                    onFocusLost(event);
+                    return notify(&InteractionEvents::focusLost);
             }
         }
 
@@ -524,6 +637,16 @@ namespace UI
         {
             if (parent)
                 parent->invalidateDrawOrder();
+        }
+
+        /**
+         * @brief Forward an explicit focus change to the owning canvas root.
+         * @param target Descendant requesting focus, or nullptr to clear it.
+         * @return Whether an attached canvas accepted the request.
+         */
+        virtual bool requestFocus(Widget* target)
+        {
+            return parent && parent->requestFocus(target);
         }
 
         /**
@@ -665,12 +788,17 @@ namespace UI
 #endif
         Strata assignedStrata = Strata::Inherit; ///< Local choice before resolving inheritance.
         HitTestMode mode; ///< Local policy before ancestor restrictions.
+        const FocusPolicy policy; ///< Keyboard eligibility chosen during construction.
+        bool focused = false; ///< Mirrors the canvas focus owner before each transition notification.
+        std::size_t rootOrder = 0; ///< Top-level creation order, unaffected by bringing windows forward.
         const bool allowDirectDestruction; ///< Protects required children from independent removal.
         bool pendingDestruction = false; ///< Direct mark. Ancestor marks also retire this widget.
         bool hovered = false; ///< Updated before enter and leave callbacks.
         bool captured = false; ///< Mirrors this widget's ownership of canvas pointer capture.
         /// Allocated on first pointer() access. Virtual handlers work without this collection.
         std::unique_ptr<PointerEvents> pointerListeners;
+        /// Allocated only for registered keyboard listeners.
+        std::unique_ptr<KeyboardEvents> keyboardListeners;
         /// Allocated on first interaction() access, independent of routed pointer listeners.
         std::unique_ptr<InteractionEvents> interactionListeners;
         /**
