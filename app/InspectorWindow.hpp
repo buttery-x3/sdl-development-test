@@ -1,14 +1,13 @@
 /**
  * @file
- * @brief Read-only properties of the selected composition object.
+ * @brief Live property readouts and a local Name editing demo.
  * @ingroup sandbox
  */
 #pragma once
 
 #include "PropertyRow.hpp"
 #include "Selection.hpp"
-#include "../framework/Graphics/DebugPrimitives.hpp"
-#include "../framework/Input/Input.hpp"
+#include "../framework/UI/TextInput.hpp"
 #include "../framework/UI/Window.hpp"
 #include "../framework/World/Sprite.hpp"
 #include <cstdio>
@@ -18,7 +17,7 @@
 /**
  * @brief Sample the selected object's live properties after animation and before rendering.
  * @ingroup sandbox
- * The canvas owns the window. No inspected object is retained between refreshes.
+ * The canvas owns the window. A non-owning handle identifies the object whose name seeded the draft.
  */
 class InspectorWindow : public UI::Window
 {
@@ -53,8 +52,14 @@ public:
 
         const char* type = dynamic_cast<const Framework::Sprite*>(object) ? "Sprite" :
                            visual ? "Visual2D" : spatial ? "Object2D" : "Object";
-        if (!fields.name.set(object->name.empty() ? "(unnamed)" : object->name.c_str()) ||
-            !fields.type.set(type))
+        // Reload only on selection change. Submissions are local to the demo field.
+        if (fields.nameSource.get() != object)
+        {
+            if (!fields.name->setText(object->name))
+                return false;
+            fields.nameSource = object->handle();
+        }
+        if (!fields.type.set(type))
             return false;
 
         if (spatial)
@@ -70,95 +75,6 @@ public:
     }
 
 private:
-    /**
-     * @brief Read-only text entry experiment for the Name row only.
-     * @ingroup sandbox
-     * Log test input without changing the selected object's name or the displayed value.
-     */
-    class TextProbe : public UI::Label
-    {
-    public:
-        using Label::Label;
-
-    private:
-        /**
-         * @brief Preview the cluster under the pointer and its nearest insertion edge.
-         * @param renderer Canvas renderer used by the label's text engine.
-         * @param area Resolved label bounds in renderer coordinates.
-         * @note Recompute while hovered so a stationary pointer follows layout and name changes.
-         */
-        void draw(SDL_Renderer* renderer, const SDL_FRect& area) const override
-        {
-            if (!isHovered() || !valid())
-                return Label::draw(renderer, area);
-
-            const auto origin = Graphics::Text::drawOrigin(textPosition(area));
-            const auto pointer = Input::pointerPosition();
-            const SDL_FPoint local{pointer.x - origin.x, pointer.y - origin.y};
-            SDL_Rect hovered{};
-            const int offset = displayText().offsetAt(local, &hovered);
-            const auto caret = displayText().caretRect(offset);
-
-            // Keep the highlight behind the glyphs and the insertion edge above them.
-            auto fill = [&](SDL_Rect rect, SDL_Color colour) {
-                if (rect.w > 0 && rect.h > 0)
-                    Graphics::draw(Graphics::Debug::Rectangle{
-                        .bounds = {origin.x + rect.x, origin.y + rect.y,
-                                   static_cast<float>(rect.w), static_cast<float>(rect.h)},
-                        .colour = colour, .filled = true
-                    }, renderer);
-            };
-            fill(hovered, {18, 126, 135, 255});
-            Label::draw(renderer, area);
-            fill(caret, {255, 209, 100, 255});
-        }
-
-        /// @return True so the canvas enables SDL text entry while this label has focus.
-        bool acceptsTextInput() const override { return true; }
-
-        /**
-         * @brief Trace one completed UTF-8 chunk independently of key commands.
-         * @param event Committed input for this diagnostic label.
-         */
-        void onTextInput(UI::TextEvent& event) override
-        {
-            SDL_Log("Name committed [%s]", std::string(event.text.value).c_str());
-            event.consume();
-        }
-
-        /**
-         * @brief Show temporary input and the host's composition selection.
-         * @param event Preview that replaces the previous one, including empty updates.
-         */
-        void onTextEditing(UI::TextEvent& event) override
-        {
-            const auto& text = event.text;
-            SDL_Log("Name composing [%s] start=%d length=%d", std::string(text.value).c_str(),
-                    int(text.start), int(text.length));
-            event.consume();
-        }
-    };
-
-    /**
-     * @brief Trace the start of a key press headed to an inspector value.
-     * @param event Key routed toward a focused descendant.
-     */
-    void onKeyEventCapture(UI::KeyEvent& event) override
-    {
-        if (event.key.action == Input::KeyAction::Down)
-            SDL_Log("Key capture: Inspector > %s", SDL_GetKeyName(event.key.code));
-    }
-
-    /**
-     * @brief Trace the return path before the canvas applies default Tab navigation.
-     * @param event Key bubbling from the read-only value.
-     */
-    void onKeyEventBubble(UI::KeyEvent& event) override
-    {
-        if (event.key.action == Input::KeyAction::Down)
-            SDL_Log("Key bubble: Inspector");
-    }
-
     /// Each level adds its properties to the previous levels.
     enum class Sections { Empty, Object, Transform, Visual };
 
@@ -209,7 +125,11 @@ private:
     /// All borrowed labels and their caches are discarded together when the column changes.
     struct Fields
     {
-        Readout name; ///< Display name or an unnamed placeholder.
+        UI::TextInput* name = nullptr; ///< Borrowed editable field owned by the Name row.
+        Framework::ObjectHandle<> nameSource; ///< Selection that supplied the local editing baseline.
+        Events::Connection changed; ///< Reports each local edit, including restoration on Escape.
+        Events::Connection submitted; ///< Reports accepted drafts without renaming world objects.
+        Events::Connection cancelled; ///< Reports cancellation after the previous value is restored.
         Readout type; ///< Most specific object type recognised by the inspector.
         Readout x; ///< Horizontal world position.
         Readout y; ///< Vertical world position.
@@ -239,7 +159,7 @@ private:
         if (required == Sections::Empty)
             return heading("No object selected");
 
-        if (!heading("Object") || !row<TextProbe>("Name", fields.name) || !row("Type", fields.type))
+        if (!heading("Object") || !nameRow() || !row("Type", fields.type))
             return false;
         if (required == Sections::Object)
             return true;
@@ -272,18 +192,42 @@ private:
     }
 
     /**
+     * @brief Create the editor and trace its three signals without modifying the world.
+     * @return Whether the caption and text input are ready.
+     */
+    bool nameRow()
+    {
+        auto& row = column->createChild<PropertyRow>({.caption = "Name"});
+        auto& input = row.content().createChild<UI::TextInput>({
+            .name = "NameInput",
+            .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+            .allowDirectDestruction = false,
+            .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
+        });
+        fields.name = &input;
+        fields.changed = input.changed.connect([](UI::TextInput& field) {
+            SDL_Log("Name changed [%s]", field.text().c_str());
+        });
+        fields.submitted = input.submitted.connect([](UI::TextInput& field) {
+            SDL_Log("Name submitted [%s]", field.text().c_str());
+        });
+        fields.cancelled = input.cancelled.connect([](UI::TextInput& field) {
+            SDL_Log("Name cancelled [%s]", field.text().c_str());
+        });
+        return row.valid() && input.valid();
+    }
+
+    /**
      * @brief Put a read-only label into the row's control area.
-     * @tparam T Label type used for this value. Only the Name probe requests text input.
      * @param caption Property name shown on the left.
      * @param field Receives a borrowed label for this column's lifetime.
      * @return Whether both labels are usable.
      */
-    template<typename T = UI::Label>
     bool row(const char* caption, Readout& field)
     {
         auto& property = column->createChild<PropertyRow>({.caption = caption});
         auto& area = property.content();
-        field.label = &area.createChild<T>({
+        field.label = &area.createChild<UI::Label>({
             .name = "Value",
             .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
             .allowDirectDestruction = false,

@@ -44,7 +44,7 @@ sdl-development-test/
 │   ├── Resources.hpp        # Core collection and named font references
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark canvas theme
-│   ├── InspectorWindow.hpp  # Live read-only selection properties
+│   ├── InspectorWindow.hpp  # Live properties and a local Name editor
 │   ├── PropertyRow.hpp      # Caption and control area
 │   └── WorldDemo.hpp        # One-shot console check of object lifetimes
 ├── framework/
@@ -237,7 +237,9 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 
 Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.interaction()` for direct hover and capture cancellation notifications, including changes caused by layout or destruction. Consuming input marks it handled for the app. Stopping propagation affects only the current widget route.
 
-[App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. The inspector places a label there and updates its text only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
+[App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. Read-only labels update only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
+
+Select a spark and edit **Name** to try [TextInput](framework/UI/TextInput.hpp). Enter accepts the draft and keeps focus. Tab moves focus and accepts any outstanding edits. Escape restores the last accepted value and releases focus. Watch the console for `changed`, `submitted` and `cancelled`. Edits stay local to the field. Switching objects reloads the selected object's actual name.
 
 The [world lifetime demo](app/WorldDemo.hpp) and [graphics samples](app/GraphicsDemo.hpp) are available separately and disabled during normal use.
 

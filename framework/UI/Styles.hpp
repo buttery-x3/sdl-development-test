@@ -46,6 +46,18 @@ namespace UI
         SDL_Color disabled = {55, 60, 70, 255};  ///< Activation disabled.
     };
 
+    /// Single-line field appearance. Focus takes precedence over hover.
+    struct TextInputStyle
+    {
+        TextStyle textStyle = {}; ///< Inherit the theme's label style when the font is omitted.
+        Padding padding = UI::padding(6, 4); ///< Space around the text and insertion caret.
+        SDL_Color normal = {23, 30, 42, 255}; ///< Idle background.
+        SDL_Color hovered = {30, 42, 59, 255}; ///< Background under the pointer.
+        SDL_Color focused = {20, 33, 51, 255}; ///< Background during editing.
+        SDL_Color focusBorder = {103, 184, 246, 255}; ///< One-pixel outline while focused.
+        SDL_Color caret = {255, 255, 255, 255}; ///< Blinking insertion marker.
+    };
+
     /// Appearance and layout of a window's frame. Content widgets select their own styles.
     struct WindowStyle
     {

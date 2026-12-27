@@ -26,6 +26,7 @@ namespace UI
         ButtonStyle button = {}; ///< Ordinary button appearance.
         WindowStyle window = {}; ///< Window frame, title and close control.
         PanelStyle panel = {};   ///< Standalone panels, independent of composite widget internals.
+        TextInputStyle textInput = {}; ///< Single-line fields and their caret.
 
         /// @return Whether this theme can supply text for every widget.
         bool valid() const { return label.font != nullptr; }
@@ -35,6 +36,7 @@ namespace UI
         {
             auto copy = *this;
             copy.button.textStyle = button.textStyle.orDefault(label);
+            copy.textInput.textStyle = textInput.textStyle.orDefault(label);
             copy.window.titleTextStyle = window.titleTextStyle.orDefault(label);
             return std::make_shared<const Theme>(copy);
         }
