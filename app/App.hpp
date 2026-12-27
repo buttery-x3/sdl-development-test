@@ -14,6 +14,7 @@
 #include "CompositionViewport.hpp"
 #include "Resources.hpp"
 #include "InspectorWindow.hpp"
+#include "Toolbar.hpp"
 #include "Theme.hpp"
 #include "Selection.hpp"
 #include <cmath>
@@ -53,7 +54,7 @@ public:
     bool loadResources() override { return AppResources::core.load(); }
 
     /**
-     * @brief Create two sprites, their composition viewport and the inspector.
+     * @brief Create the composition, viewport and protected windows before their toolbar.
      * @return True on success. On failure the host calls shutdown() to release partial state.
      */
     bool init() override
@@ -102,9 +103,13 @@ public:
             .allowDirectDestruction = false,
             .title = "Inspector",
             .padding = UI::padding(14),
-            .allowsMoving = true
+            .allowsClosing = true,
+            .closeBehaviour = UI::CloseBehaviour::Hide,
+            .allowsMoving = true,
+            .allowsCollapsing = true
         });
-        return inspector->valid() && inspector->refresh(selection);
+        toolbar = &canvas->create<Toolbar>({.canvas = *canvas, .inspector = *inspector});
+        return inspector->valid() && toolbar->valid() && inspector->refresh(selection);
     }
 
     /**
@@ -126,6 +131,7 @@ public:
         if (auto* blue = blueSpark.get())
             blue->transform.rotation = std::fmod(seconds * -55.0, 360.0);
 
+        toolbar->refresh();
         if (!inspector->refresh(selection))
             SDL_Log("Inspector update failed: %s", SDL_GetError());
     }
@@ -140,6 +146,7 @@ public:
     void shutdown() override
     {
         selection.clear();
+        toolbar = nullptr;
         inspector = nullptr;
         canvas.reset();
         orangeSpark = {};
@@ -159,4 +166,5 @@ private:
     Selection selection; ///< Current editor target, independent of the sprite animation handles.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the viewport and windows. Released before the world.
     InspectorWindow* inspector = nullptr; ///< Protected canvas child, borrowed until shutdown.
+    Toolbar* toolbar = nullptr; ///< Protected canvas overlay, borrowed until shutdown.
 };

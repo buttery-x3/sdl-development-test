@@ -44,6 +44,8 @@ namespace UI
         SDL_Color hovered  = {55, 90, 140, 255}; ///< Pointer inside.
         SDL_Color pressed  = {25, 45, 75, 255};  ///< Left button held inside.
         SDL_Color disabled = {55, 60, 70, 255};  ///< Activation disabled.
+        SDL_Color selected = {33, 98, 170, 255}; ///< Persistent selection set by the owner.
+        SDL_Color selectedHovered = {38, 119, 201, 255}; ///< Pointer over a selected button.
     };
 
     /// Single-line field appearance. Focus takes precedence over hover.
@@ -64,17 +66,24 @@ namespace UI
     {
         TextStyle titleTextStyle = {}; ///< Defaults to the label style in a theme.
         float titleHeight = 32; ///< Height of the bar above the content in canvas units.
-        Padding titlePadding = UI::padding(8, 0); ///< Right margin separates title and X when present.
+        Padding titlePadding = UI::padding(8, 0); ///< Right margin separates title and controls when present.
         SDL_Color titleBackground = {39, 66, 106, 255}; ///< Title bar fill.
         SDL_Color background = {40, 50, 65, 255}; ///< Window fill behind the content.
         Padding padding = {}; ///< Margins around the content below the bar.
-        float closeSize = 30; ///< Square hit area, limited to the padded bar height.
+        float closeSize = 30; ///< Shared square size for title controls, limited to the padded bar height.
         /// A separate button style. An omitted caption style follows the window title.
         ButtonStyle closeButton = {
             .padding = {},
             .normal = {0, 0, 0, 0},
             .hovered = {190, 55, 65, 255},
             .pressed = {140, 35, 45, 255}
+        };
+        /// Collapse and expand share a neutral button style and inherit the title font by default.
+        ButtonStyle collapseButton = {
+            .padding = {},
+            .normal = {0, 0, 0, 0},
+            .hovered = {255, 255, 255, 40},
+            .pressed = {0, 0, 0, 50}
         };
     };
 

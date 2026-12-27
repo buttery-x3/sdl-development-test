@@ -4,6 +4,8 @@ Toaster Sandbox is a small SDL3 application for developing a reusable C++ framew
 
 The desktop window starts at 1280 × 720. The web build fills the browser viewport. The Inspector follows the top-right corner until you drag its title bar.
 
+Use **Inspector** on the left toolbar to hide or reopen the window. The X hides it and the arrow folds it to the title bar. Reopening preserves its position and folded state. Create and Edit are disabled previews.
+
 Shrink the host until the Inspector touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
 
 Click a spark to inspect it. Drag it to watch its world position change while it rotates. Click empty space to clear the selection.
@@ -45,6 +47,7 @@ sdl-development-test/
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark canvas theme
 │   ├── InspectorWindow.hpp  # Object renaming and live property readouts
+│   ├── Toolbar.hpp          # Tool buttons and vector icons over the viewport
 │   ├── PropertyRow.hpp      # Caption and control area
 │   └── WorldDemo.hpp        # One-shot console check of object lifetimes
 ├── framework/

@@ -56,6 +56,7 @@ namespace UI
             /// Optional borrowed override for the style's font only.
             TTF_Font* font = nullptr;
             bool enabled = true;        ///< Allow activation initially.
+            bool selected = false;      ///< Persistent visual state, independent of presses.
         };
 
         /**
@@ -80,7 +81,7 @@ namespace UI
                      .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction,
                      .focusPolicy = options.focusPolicy}),
-              style(appearance), enabled(options.enabled),
+              style(appearance), enabled(options.enabled), selectedState(options.selected),
               label(createChild<Label>({
                   .name = "Caption",
                   .position = align(Point::Middle),
@@ -102,8 +103,30 @@ namespace UI
         /// @return True when the caption's text object was created.
         bool valid() const { return label.valid(); }
 
+        /**
+         * @brief Replace the centred caption without rebuilding the button.
+         * @param text Null-terminated UTF-8 copied by the label.
+         * @return Whether the caption accepted the new text.
+         */
+        bool setText(const char* text) { return label.setText(text); }
+
         /// @return True when a new press can activate the button.
         bool isEnabled() const { return enabled; }
+
+        /// @return Whether the owner has marked this button as selected.
+        bool isSelected() const { return selectedState; }
+
+        /**
+         * @brief Reflect persistent application state without emitting clicked.
+         * @param value True to use selected colours. Clicks never toggle this automatically.
+         */
+        void setSelected(bool value)
+        {
+            if (selectedState == value)
+                return;
+            selectedState = value;
+            refreshColour();
+        }
 
         /**
          * @brief Allow or suppress activation while retaining normal hit testing.
@@ -124,15 +147,17 @@ namespace UI
         /// @return Whether this button is enabled for keyboard focus.
         bool acceptsFocus() const override { return enabled; }
 
-        /// Resolve the fill from enabled, hover and press state. Disabled takes precedence.
+        /// Disabled and active presses take precedence. Selection survives both.
         void refreshColour()
         {
             if (!enabled)
                 background = style.disabled;
-            else if (!isHovered())
-                background = style.normal;
+            else if (pressed && isHovered())
+                background = style.pressed;
+            else if (selectedState)
+                background = isHovered() ? style.selectedHovered : style.selected;
             else
-                background = pressed ? style.pressed : style.hovered;
+                background = isHovered() ? style.hovered : style.normal;
         }
 
         /// Restore pressed feedback when a captured pointer returns inside.
@@ -183,6 +208,7 @@ namespace UI
 
         ButtonStyle style; ///< Local state colours.
         bool enabled; ///< Controls activation independently of hit testing.
+        bool selectedState; ///< Owner-controlled selection, retained while disabled.
         bool pressed = false; ///< Pending click, cleared on disable even if capture continues.
         Label& label; ///< Borrowed caption owned by this button and protected from direct removal.
     };

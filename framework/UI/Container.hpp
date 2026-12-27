@@ -129,7 +129,7 @@ namespace UI
                     remaining -= spacing;
                 first = false;
 
-                const auto& policy = child->sizing;
+                const auto policy = child->layoutSizing();
                 const auto desired = child->desiredSize();
                 const float extent = vertical ? desired.height : desired.width;
                 if ((vertical ? policy.height : policy.width) == SizeMode::Stretch)
@@ -184,7 +184,7 @@ namespace UI
             {
                 if (!child->participatesInLayout())
                     continue;
-                const auto slot = child->sizing.allocate(child->desiredSize(), available);
+                const auto slot = child->layoutSizing().allocate(child->desiredSize(), available);
                 const float x = vertical ? inner.x + (inner.w - slot.width) * factor : cursor;
                 const float y = vertical ? cursor : inner.y + (inner.h - slot.height) * factor;
                 arrangeChild(*child, {x, y, slot.width, slot.height});

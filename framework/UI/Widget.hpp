@@ -158,6 +158,12 @@ namespace UI
         /// Independent width and height policies, applied at the next layout.
         Sizing sizing;
 
+        /**
+         * @brief Read the sizing rules used for measurement and allocation.
+         * @return The requested rules unless a widget temporarily overrides them, e.g. a folded window.
+         */
+        virtual Sizing layoutSizing() const { return sizing; }
+
         /// Insets for inside-aligned children and container slots in canvas units.
         Padding padding;
 
@@ -802,7 +808,7 @@ namespace UI
         {
             const auto* aligned = std::get_if<Placement>(&position);
             const auto area = aligned && aligned->alignment.direction == OffsetDirection::Inside ? inner : full;
-            const auto allocation = sizing.allocate(resolved.desired, {area.w, area.h});
+            const auto allocation = layoutSizing().allocate(resolved.desired, {area.w, area.h});
             if (aligned)
                 return aligned->resolve(area, allocation);
 
@@ -853,7 +859,8 @@ namespace UI
                 return;
             for (const auto& child : children)
                 child->measureTree();
-            resolved.desired = sizing.resolve(size, sizing.needsContent() ? measure() : Size{});
+            const auto rules = layoutSizing();
+            resolved.desired = rules.resolve(size, rules.needsContent() ? measure() : Size{});
         }
 
         /**

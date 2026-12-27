@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Button.hpp"
+#include "Container.hpp"
 #include "Label.hpp"
 #include "Panel.hpp"
 
@@ -23,6 +24,15 @@ namespace UI
      * @ingroup ui
      * A left press anywhere in the window raises it within its strata, even
      * when moving is disabled. Only a direct title-bar press starts a drag.
+     * setCollapsed(true) keeps the bar usable. Widget::collapse() removes the entire window from layout.
+     * @code
+     * auto& tools = canvas.create<UI::Window>({
+     *     .size = {280, 320}, .title = "Tools",
+     *     .allowsClosing = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+     *     .allowsMoving = true, .allowsCollapsing = true
+     * });
+     * tools.setCollapsed(true);
+     * @endcode
      */
     class Window : public Panel
     {
@@ -59,7 +69,7 @@ namespace UI
             std::optional<WindowStyle> style = {};
             /// Override the content margins below the bar.
             std::optional<Padding> padding = {};
-            /// Override the title style and any close glyph that inherits it.
+            /// Override the title style and any title control that inherits it.
             TextStyle textStyle = {};
             /// Optional borrowed override for the title style's font only.
             TTF_Font* font = nullptr;
@@ -69,6 +79,8 @@ namespace UI
             CloseBehaviour closeBehaviour = CloseBehaviour::Destroy;
             /// Allow left-button title-bar dragging. Moving the window replaces alignment with manual positioning.
             bool allowsMoving = false;
+            /// Add a title button to fold or expand the content. Code can always call setCollapsed().
+            bool allowsCollapsing = false;
         };
 
     protected:
@@ -134,33 +146,48 @@ namespace UI
                 dragEnd = input.up.connect(this, &Window::followPointer);
             }
 
-            if (!options.allowsClosing ||
-                (closeBehaviour == CloseBehaviour::Destroy && !options.allowDirectDestruction))
+            const bool canClose = options.allowsClosing &&
+                                  (closeBehaviour == CloseBehaviour::Hide || options.allowDirectDestruction);
+            if (!options.allowsCollapsing && !canClose)
                 return;
 
-            // Keep the X square and match the right inset to the vertical clearance.
+            // Button order follows creation order. Match the right inset to the vertical clearance.
             const float available = std::max(0.0f, titleHeight - titleBar.padding.extent().height);
-            const float closeSize = std::clamp(appearance.closeSize, 0.0f, available);
-            titleBar.padding.right = (available - closeSize) / 2;
-            auto closeStyle = appearance.closeButton;
-            if (!closeStyle.textStyle.font)
-            {
-                closeStyle.textStyle = options.textStyle.orDefault(
-                    appearance.titleTextStyle.orDefault(selected->window.titleTextStyle));
-                if (options.font)
-                    closeStyle.textStyle.font = options.font;
-            }
-            closeButton = &titleBar.createChild<Button>({
-                .name = "CloseButton",
-                .size = {closeSize, closeSize},
+            const float side = std::clamp(appearance.closeSize, 0.0f, available);
+            titleBar.padding.right = (available - side) / 2;
+            controls = &titleBar.createChild<Container>({
+                .name = "TitleControls",
                 .position = align(Point::Right),
-                .affectsParentSize = false,
+                .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                 .allowDirectDestruction = false,
-                .text = "X",
-                .engine = options.engine,
-                .style = closeStyle
+                .direction = Direction::Horizontal
             });
-            closeConnection = closeButton->clicked.connect(this, &Window::close);
+
+            auto titleStyle = options.textStyle.orDefault(
+                appearance.titleTextStyle.orDefault(selected->window.titleTextStyle));
+            if (options.font)
+                titleStyle.font = options.font;
+            const auto addButton = [&](const char* name, const char* glyph, ButtonStyle style) {
+                style.textStyle = style.textStyle.orDefault(titleStyle);
+                return &controls->createChild<Button>({
+                    .name = name,
+                    .size = {side, side},
+                    .allowDirectDestruction = false,
+                    .text = glyph,
+                    .engine = options.engine,
+                    .style = style
+                });
+            };
+            if (options.allowsCollapsing)
+            {
+                collapseButton = addButton("CollapseButton", "▲", appearance.collapseButton);
+                collapseConnection = collapseButton->clicked.connect(this, &Window::toggleCollapsed);
+            }
+            if (canClose)
+            {
+                closeButton = addButton("CloseButton", "X", appearance.closeButton);
+                closeConnection = closeButton->clicked.connect(this, &Window::close);
+            }
         }
 
     public:
@@ -172,13 +199,38 @@ namespace UI
          */
         Panel& content() { return contentPanel; }
 
+        /// @return True while the content is collapsed, independent of whole-window visibility.
+        bool isCollapsed() const { return contentPanel.visibility() == Visibility::Collapsed; }
+
+        /**
+         * @brief Keep the title bar available while removing content from layout and input.
+         * @param collapsed True folds the window. False restores the content and normal sizing rules.
+         * @note Child visibility settings survive. Hiding and showing the window preserves this state.
+         */
+        void setCollapsed(bool collapsed)
+        {
+            if (collapsed != isCollapsed())
+                contentPanel.setVisibility(collapsed ? Visibility::Collapsed : Visibility::Visible);
+        }
+
+        /// @return Original sizing with height pinned to the bar only while the content is collapsed.
+        Sizing layoutSizing() const override
+        {
+            auto rules = sizing;
+            if (isCollapsed())
+                rules.minHeight = rules.maxHeight = titleHeight;
+            return rules;
+        }
+
         /**
          * @brief Check title bar creation.
-         * @return True when the title and any requested close control are ready.
+         * @return True when the title and all enabled controls are ready.
          */
         bool valid() const
         {
-            return titleLabel.valid() && (!closeButton || (closeButton->valid() && closeConnection.connected()));
+            return titleLabel.valid() &&
+                   (!collapseButton || (collapseButton->valid() && collapseConnection.connected())) &&
+                   (!closeButton || (closeButton->valid() && closeConnection.connected()));
         }
 
     private:
@@ -225,6 +277,9 @@ namespace UI
             position = relative(area.x, area.y);
         }
 
+        /// Toggle only the content so the same button can expand the window again.
+        void toggleCollapsed(Button&) { setCollapsed(!isCollapsed()); }
+
         /// Hide reusable windows immediately or request the usual deferred destruction.
         void close(Button&)
         {
@@ -235,17 +290,17 @@ namespace UI
         }
 
         /**
-         * @brief Fit content and title independently of the previous window size.
-         * @return Width accommodating the title, optional close control and participating
+         * @brief Fit expanded content and title. Keep the last expanded width when folded.
+         * @return Width accommodating the title, optional controls and participating
          * children. Content starts at titleHeight, so its measured bottom already
          * includes the bar. The bar itself never feeds allocated width back into sizing.
          */
         Size measure() const override
         {
             const auto children = Widget::measure();
-            const float controlsWidth = closeButton ? closeButton->desiredSize().width + titleGap : 0;
+            const float controlsWidth = controls ? controls->desiredSize().width + titleGap : 0;
             const float titleWidth = titleBar.padding.extent().width + titleLabel.desiredSize().width;
-            return {std::max(children.width, titleWidth + controlsWidth),
+            return {std::max({children.width, titleWidth + controlsWidth, isCollapsed() ? expandedWidth : 0.0f}),
                     std::max(children.height, titleHeight)};
         }
 
@@ -255,6 +310,15 @@ namespace UI
             Widget::arrangeChildren();
             const auto area = localBounds();
             arrangeChild(titleBar, {0, 0, area.w, titleHeight});
+            // Follow direct content().collapse()/show() calls as well as the title control.
+            if (collapseButton && arrowPointsDown != isCollapsed())
+            {
+                if (collapseButton->setText(isCollapsed() ? "▼" : "▲"))
+                    arrowPointsDown = isCollapsed();
+            }
+            if (isCollapsed())
+                return;
+            expandedWidth = area.w;
             // The normal inside placement already includes the title offset and window padding.
             auto content = contentPanel.localBounds();
             const auto insets = padding.extent();
@@ -264,13 +328,18 @@ namespace UI
         }
 
         float titleHeight; ///< Nonnegative bar height and content origin offset in canvas units.
-        float titleGap; ///< Minimum title-to-X gap during dynamic width measurement.
+        float titleGap; ///< Minimum title-to-controls gap during dynamic width measurement.
+        float expandedWidth = 0; ///< Last expanded width keeps dynamic titles from shrinking on collapse.
         const CloseBehaviour closeBehaviour; ///< Title-bar action selected at construction.
         // Construct the bar before its label. Internal children reject direct destruction.
         Panel& titleBar;     ///< Borrowed top panel owned by this window.
         Label& titleLabel;   ///< Borrowed caption owned by the title bar.
         Panel& contentPanel; ///< Borrowed child that anchors application content below the bar.
-        Button* closeButton = nullptr; ///< Optional button owned by the title bar.
+        Container* controls = nullptr; ///< Right-aligned row owned by the title bar when buttons are requested.
+        Button* collapseButton = nullptr; ///< Optional leftmost button owned by the row.
+        bool arrowPointsDown = false; ///< Last caption applied, avoiding updates on unchanged layouts.
+        Events::Connection collapseConnection; ///< Disconnect before releasing the controls.
+        Button* closeButton = nullptr; ///< Optional rightmost button owned by the row.
         Events::Connection closeConnection; ///< Disconnect before the base widget releases the title bar.
         SDL_FPoint grabPoint = {}; ///< Fixed offset from the title bar's top left during capture.
         Events::Connection dragStart; ///< Direct press listener for movable windows.

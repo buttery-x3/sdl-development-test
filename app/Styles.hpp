@@ -24,6 +24,21 @@ namespace AppStyles
         };
     }
 
+    /// @return Toolbar colours and a caption inset that reserves the top of each button for its icon.
+    inline UI::ButtonStyle tool()
+    {
+        return {
+            .textStyle = {.font = AppFonts::heading(12)},
+            .padding = {.top = 34},
+            .normal = {0, 0, 0, 0},
+            .hovered = {51, 67, 88, 255},
+            .pressed = {24, 70, 122, 255},
+            .disabled = {0, 0, 0, 0},
+            .selected = {33, 98, 170, 255},
+            .selectedHovered = {38, 119, 201, 255}
+        };
+    }
+
     /// @return Compact window with a blue title bar.
     inline UI::WindowStyle slate()
     {
