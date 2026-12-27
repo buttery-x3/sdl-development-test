@@ -7,6 +7,8 @@
 
 #include "PropertyRow.hpp"
 #include "Selection.hpp"
+#include "../framework/Graphics/DebugPrimitives.hpp"
+#include "../framework/Input/Input.hpp"
 #include "../framework/UI/Window.hpp"
 #include "../framework/World/Sprite.hpp"
 #include <cstdio>
@@ -79,6 +81,38 @@ private:
         using Label::Label;
 
     private:
+        /**
+         * @brief Preview the cluster under the pointer and its nearest insertion edge.
+         * @param renderer Canvas renderer used by the label's text engine.
+         * @param area Resolved label bounds in renderer coordinates.
+         * @note Recompute while hovered so a stationary pointer follows layout and name changes.
+         */
+        void draw(SDL_Renderer* renderer, const SDL_FRect& area) const override
+        {
+            if (!isHovered() || !valid())
+                return Label::draw(renderer, area);
+
+            const auto origin = Graphics::Text::drawOrigin(textPosition(area));
+            const auto pointer = Input::pointerPosition();
+            const SDL_FPoint local{pointer.x - origin.x, pointer.y - origin.y};
+            SDL_Rect hovered{};
+            const int offset = displayText().offsetAt(local, &hovered);
+            const auto caret = displayText().caretRect(offset);
+
+            // Keep the highlight behind the glyphs and the insertion edge above them.
+            auto fill = [&](SDL_Rect rect, SDL_Color colour) {
+                if (rect.w > 0 && rect.h > 0)
+                    Graphics::draw(Graphics::Debug::Rectangle{
+                        .bounds = {origin.x + rect.x, origin.y + rect.y,
+                                   static_cast<float>(rect.w), static_cast<float>(rect.h)},
+                        .colour = colour, .filled = true
+                    }, renderer);
+            };
+            fill(hovered, {18, 126, 135, 255});
+            Label::draw(renderer, area);
+            fill(caret, {255, 209, 100, 255});
+        }
+
         /// @return True so the canvas enables SDL text entry while this label has focus.
         bool acceptsTextInput() const override { return true; }
 

@@ -114,17 +114,31 @@ namespace UI
                     std::max(textExtent.y + insets.height, children.height)};
         }
 
+    protected:
+        /// @return Borrowed display text for derived widgets querying the current layout.
+        const Graphics::Text& displayText() const { return text; }
+
         /**
-         * @brief Apply padding before Graphics::draw snaps the text origin to whole pixels.
+         * @param area Resolved rectangle including the canvas origin.
+         * @return Padded position before Graphics::Text::drawOrigin applies pixel snapping.
+         */
+        SDL_FPoint textPosition(const SDL_FRect& area) const
+        {
+            const auto inner = padding.inset(area);
+            return {inner.x, inner.y};
+        }
+
+        /**
+         * @brief Draw the text at its padded origin.
          * @param area Resolved rectangle including the canvas origin. Only its position is used.
          */
         void draw(SDL_Renderer*, const SDL_FRect& area) const override
         {
-            const auto inner = padding.inset(area);
-            if (text.valid() && !Graphics::draw(text, {inner.x, inner.y}))
+            if (text.valid() && !Graphics::draw(text, textPosition(area)))
                 SDL_Log("Text drawing failed: %s", SDL_GetError());
         }
 
+    private:
         Graphics::Text text; ///< Owned display text, released before the borrowed font and engine expire.
     };
 }
