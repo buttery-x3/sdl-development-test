@@ -69,6 +69,43 @@ public:
 
 private:
     /**
+     * @brief Read-only text entry experiment for the Name row only.
+     * @ingroup sandbox
+     * Log test input without changing the selected object's name or the displayed value.
+     */
+    class TextProbe : public UI::Label
+    {
+    public:
+        using Label::Label;
+
+    private:
+        /// @return True so the canvas enables SDL text entry while this label has focus.
+        bool acceptsTextInput() const override { return true; }
+
+        /**
+         * @brief Trace one completed UTF-8 chunk independently of key commands.
+         * @param event Committed input for this diagnostic label.
+         */
+        void onTextInput(UI::TextEvent& event) override
+        {
+            SDL_Log("Name committed [%s]", std::string(event.text.value).c_str());
+            event.consume();
+        }
+
+        /**
+         * @brief Show temporary input and the host's composition selection.
+         * @param event Preview that replaces the previous one, including empty updates.
+         */
+        void onTextEditing(UI::TextEvent& event) override
+        {
+            const auto& text = event.text;
+            SDL_Log("Name composing [%s] start=%d length=%d", std::string(text.value).c_str(),
+                    int(text.start), int(text.length));
+            event.consume();
+        }
+    };
+
+    /**
      * @brief Trace the start of a key press headed to an inspector value.
      * @param event Key routed toward a focused descendant.
      */
@@ -168,7 +205,7 @@ private:
         if (required == Sections::Empty)
             return heading("No object selected");
 
-        if (!heading("Object") || !row("Name", fields.name) || !row("Type", fields.type))
+        if (!heading("Object") || !row<TextProbe>("Name", fields.name) || !row("Type", fields.type))
             return false;
         if (required == Sections::Object)
             return true;
@@ -202,15 +239,17 @@ private:
 
     /**
      * @brief Put a read-only label into the row's control area.
+     * @tparam T Label type used for this value. Only the Name probe requests text input.
      * @param caption Property name shown on the left.
      * @param field Receives a borrowed label for this column's lifetime.
      * @return Whether both labels are usable.
      */
+    template<typename T = UI::Label>
     bool row(const char* caption, Readout& field)
     {
         auto& property = column->createChild<PropertyRow>({.caption = caption});
         auto& area = property.content();
-        field.label = &area.createChild<UI::Label>({
+        field.label = &area.createChild<T>({
             .name = "Value",
             .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
             .allowDirectDestruction = false,

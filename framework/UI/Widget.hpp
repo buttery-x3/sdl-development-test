@@ -10,6 +10,7 @@
 #include <optional>
 #include "Events/PointerEvent.hpp"
 #include "Events/KeyEvent.hpp"
+#include "Events/TextEvent.hpp"
 #include "Events/InteractionEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
@@ -143,6 +144,17 @@ namespace UI
             if (!keyboardListeners)
                 keyboardListeners = std::make_unique<KeyboardEvents>();
             return *keyboardListeners;
+        }
+
+        /**
+         * @brief Subscribe to text on a widget that overrides acceptsTextInput().
+         * @return Target-only signals, allocated on first use. Keep connections alive.
+         */
+        TextEvents& textInput()
+        {
+            if (!textListeners)
+                textListeners = std::make_unique<TextEvents>();
+            return *textListeners;
         }
 
         /// @return Target-only interaction signals, allocated on first use. Keep connections alive.
@@ -325,6 +337,21 @@ namespace UI
 
         /// @return False when a control temporarily disallows focus, for example a disabled button.
         virtual bool acceptsFocus() const { return true; }
+
+        /// @return Whether gaining focus starts text entry. Override for controls that accept UTF-8.
+        virtual bool acceptsTextInput() const { return false; }
+
+        /**
+         * @brief Receive completed text before textInput().committed listeners.
+         * @param event Borrowed UTF-8 chunk. Copy its value before retaining it.
+         */
+        virtual void onTextInput(TextEvent& event) { (void)event; }
+
+        /**
+         * @brief Replace the temporary composition before textInput().editing listeners.
+         * @param event Borrowed preview and selection. An empty preview clears composition.
+         */
+        virtual void onTextEditing(TextEvent& event) { (void)event; }
 
         /**
          * @brief React to acquiring logical focus before focusGained listeners run.
@@ -569,6 +596,24 @@ namespace UI
         }
 
         /**
+         * @brief Dispatch text only to this widget, virtual handler before signals.
+         * @param event Borrowed text sample. Immediate propagation stop skips remaining listeners.
+         */
+        void dispatchTextEvent(TextEvent& event)
+        {
+            const bool committed = event.text.action == Input::TextAction::Committed;
+            if (committed)
+                onTextInput(event);
+            else
+                onTextEditing(event);
+            if (textListeners)
+            {
+                auto& signal = committed ? textListeners->committed : textListeners->editing;
+                signal.emitWhile([&event] { return !event.immediatePropagationStopped(); }, event);
+            }
+        }
+
+        /**
          * @brief Notify this widget directly, virtual handler first, then registered listeners.
          * @param event Borrowed state change, independent of physical input.
          */
@@ -799,6 +844,8 @@ namespace UI
         std::unique_ptr<PointerEvents> pointerListeners;
         /// Allocated only for registered keyboard listeners.
         std::unique_ptr<KeyboardEvents> keyboardListeners;
+        /// Allocated only for registered text listeners.
+        std::unique_ptr<TextEvents> textListeners;
         /// Allocated on first interaction() access, independent of routed pointer listeners.
         std::unique_ptr<InteractionEvents> interactionListeners;
         /**

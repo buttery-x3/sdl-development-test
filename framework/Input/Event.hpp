@@ -7,6 +7,7 @@
 
 #include "Key.hpp"
 #include "Pointer.hpp"
+#include "Text.hpp"
 #include <optional>
 #include <variant>
 
@@ -46,17 +47,17 @@ namespace Input
     {
     public:
         /// Supported inputs share a single, allocation-free storage slot.
-        using Sample = std::variant<Pointer, Key, Window>;
+        using Sample = std::variant<Pointer, Key, Text, Window>;
 
         /**
          * @brief Start an unhandled event.
-         * @param sample Pointer, key or window information copied into the event.
+         * @param sample Input data copied into the event. Text still borrows the host's UTF-8 bytes.
          */
         explicit Event(Sample sample) : data(sample) {}
 
         /**
          * @brief Inspect the original sample without modifying it.
-         * @tparam T Pointer, Key or Window.
+         * @tparam T Pointer, Key, Text or Window.
          * @return Borrowed data valid for this dispatch, or nullptr for a different kind.
          */
         template<typename T>

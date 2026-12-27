@@ -7,6 +7,7 @@
 
 #include "Widget.hpp"
 #include "../Graphics/Graphics.hpp"
+#include "../Input/Input.hpp"
 #include "../Scheduling/Scheduler.hpp"
 #include <algorithm>
 #include <array>
@@ -51,6 +52,9 @@ namespace UI
             if (!valid())
                 SDL_SetError("Canvas theme requires a label font");
         }
+
+        /// Release active host text entry before the widgets and host window go away.
+        ~Canvas() { stopTextEntry(); }
 
         /// @return False if the selected theme lacks a label font. Rendering then does nothing.
         bool valid() const { return theme().valid(); }
@@ -185,7 +189,7 @@ namespace UI
         void clearFocus() { changeFocus(nullptr, FocusReason::Programmatic); }
 
         /**
-         * @brief Route pointer samples, focused keys and host transitions.
+         * @brief Route pointer samples, focused keys, target-only text and host transitions.
          * @param event Borrowed application input, shared with any widget that consumes it.
          * @note Losing host focus cancels pointer capture but preserves logical focus.
          * Host coordinates currently match renderer coordinates.
@@ -199,6 +203,16 @@ namespace UI
                 if (hostFocused)
                     routeKey(event, *key);
             }
+            else if (const auto* text = event.get<Input::Text>())
+            {
+                auto* target = focusedWidget();
+                if (hostFocused && textActive && target && target->acceptsTextInput())
+                {
+                    TextEvent delivery(event, *text, target);
+                    delivery.current = target;
+                    target->dispatchTextEvent(delivery);
+                }
+            }
             else if (const auto* window = event.get<Input::Window>())
             {
                 switch (window->action)
@@ -209,12 +223,16 @@ namespace UI
                     case Input::WindowAction::FocusLost:
                     case Input::WindowAction::Hidden:
                         hostFocused = false;
+                        stopTextEntry();
                         cancelPointer();
                         break;
                     case Input::WindowAction::PointerEnter:
                     case Input::WindowAction::FocusGained:
-                        if (window->action == Input::WindowAction::FocusGained)
+                        if (window->action == Input::WindowAction::FocusGained && !hostFocused)
+                        {
                             hostFocused = true;
+                            syncTextEntry();
+                        }
                         if (window->position)
                             updateHover(*window->position);
                         break;
@@ -317,6 +335,41 @@ namespace UI
         }
 
     private:
+        /// End only a session this canvas started. Logical widget focus is independent.
+        void stopTextEntry()
+        {
+            if (!textActive)
+                return;
+            textActive = false;
+            if (!Input::stopTextInput(Graphics::window()))
+                SDL_Log("Could not stop text input: %s", SDL_GetError());
+        }
+
+        /**
+         * @brief Apply the final focus choice after a transfer or host reactivation.
+         * The current app routes one host window to one active canvas. Keep SDL active
+         * between text targets, clearing any unfinished composition from the old field.
+         */
+        void syncTextEntry()
+        {
+            auto* target = focusedWidget();
+            if (!hostFocused || !target || !target->acceptsTextInput())
+            {
+                stopTextEntry();
+                return;
+            }
+            if (textActive)
+            {
+                if (Input::clearComposition(Graphics::window()))
+                    return;
+                // Some backends cannot clear composition independently.
+                stopTextEntry();
+            }
+            textActive = Input::startTextInput(Graphics::window());
+            if (!textActive)
+                SDL_Log("Could not start text input: %s", SDL_GetError());
+        }
+
         /**
          * @brief Check a candidate at the moment of transfer, including after loss callbacks.
          * @param widget Borrowed member of this canvas.
@@ -357,6 +410,8 @@ namespace UI
             changingFocus = false;
             if (focused && !eligible(*focused))
                 changeFocus(nullptr, FocusReason::Programmatic);
+            else
+                syncTextEntry();
             return focused == next;
         }
 
@@ -815,6 +870,7 @@ namespace UI
         Widget* focused = nullptr; ///< Logical keyboard owner until transfer or EndFrame cleanup.
         bool changingFocus = false; ///< Reject reentrant changes while delivering focus notifications.
         bool hostFocused = true; ///< Suspend keys while hidden or outside host keyboard focus.
+        bool textActive = false; ///< SDL text entry started for the focused widget on this host.
         std::size_t nextRootOrder = 0; ///< Stable order for traversing top-level branches on Tab.
         Internal::PointerCapture capture; ///< Borrowed drag owner and initiating mouse button.
         /// Borrowed widgets in back-to-front order, excluding pending branches after a rebuild.

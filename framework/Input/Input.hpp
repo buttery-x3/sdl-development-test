@@ -51,6 +51,27 @@ namespace Input
      *  @{
      */
 
+    /**
+     * @brief Enable committed text and composition events on the main thread.
+     * @param window Borrowed host window. Pair a successful start with stopTextInput().
+     * @return True on success, otherwise SDL_GetError() describes the failure.
+     */
+    inline bool startTextInput(SDL_Window* window) { return SDL_StartTextInput(window); }
+
+    /**
+     * @brief Discard an unfinished composition when transferring text focus.
+     * @param window Host window whose text session stays active.
+     * @return Whether SDL cleared the composition.
+     */
+    inline bool clearComposition(SDL_Window* window) { return SDL_ClearComposition(window); }
+
+    /**
+     * @brief End text entry without changing physical key polling.
+     * @param window Host window passed to startTextInput().
+     * @return Whether SDL stopped text input.
+     */
+    inline bool stopTextInput(SDL_Window* window) { return SDL_StopTextInput(window); }
+
     /// @return Last pointer position in host coordinates, initially (0, 0).
     inline SDL_FPoint pointerPosition() { return Internal::position; }
 
@@ -113,6 +134,11 @@ namespace Input
                 Internal::record(key);
                 return Event(key);
             }
+            case SDL_EVENT_TEXT_INPUT:
+                return Event(Text{TextAction::Committed, source.text.text ? source.text.text : ""});
+            case SDL_EVENT_TEXT_EDITING:
+                return Event(Text{TextAction::Editing, source.edit.text ? source.edit.text : "",
+                                  source.edit.start, source.edit.length});
             case SDL_EVENT_WINDOW_MOUSE_LEAVE:
                 return Event(Window{WindowAction::PointerLeave});
             case SDL_EVENT_WINDOW_HIDDEN:
