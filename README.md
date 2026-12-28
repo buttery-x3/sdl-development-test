@@ -196,6 +196,10 @@ Open http://localhost:8080/sandbox.html in a browser.
 
 The web application should be served over HTTP rather than opened directly from the filesystem.
 
+## Design decisions
+
+[Configuration and property registration](Docs/configuration-design.md) records the agreed direction for widget options and the questions still open for registration.
+
 ## API documentation
 
 Install [Doxygen](https://www.doxygen.nl/download.html) and put `doxygen` on your PATH. The reference was tested with Doxygen 1.17.0. From the repository root, run these commands in PowerShell to generate the site and open it in your default browser.
