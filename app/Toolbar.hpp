@@ -25,9 +25,9 @@ public:
     /// App supplies the windows independently of the toolbar's internal button layout.
     struct Options
     {
+        UI::WidgetOptions widget = {}; ///< Layout and overrides for this protected toolbar.
         UI::Canvas& canvas; ///< Owning canvas, used to raise reopened windows.
         UI::Window& inspector; ///< Protected, hide-on-close sibling.
-        std::optional<UI::Theme> theme = {}; ///< Optional replacement for the canvas theme.
     };
 
     /**
@@ -36,21 +36,18 @@ public:
      * @param options Borrowed app controls that outlive all toolbar interactions.
      */
     Toolbar(UI::ThemeHandle selected, const Options& options)
-        : Panel(selected, {.name = "Toolbar",
-                          .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
-                          .position = UI::Position::aligned({
-                              .anchor = UI::Point::TopLeft,
-                              .alignment = UI::Point::TopLeft,
-                              .offset = {.direction = UI::OffsetDirection::Inside, .x = 8, .y = 8}
-                          }),
-                          .padding = UI::padding(0),
-                          .allowDirectDestruction = false, .background = SDL_Color{30, 39, 53, 255}}),
+        : Panel(selected, options.widget, {.allowDirectDestruction = false}, {30, 39, 53, 255}),
           canvas(options.canvas), inspector(options.inspector),
           tools(createChild<UI::Container>({
-              .name = "Tools",
-              .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
-              .padding = UI::padding(0),
-              .allowDirectDestruction = false, .direction = UI::Direction::Vertical, .spacing = 6
+              .widget = {
+                  .name = "Tools",
+                  .layout = {
+                      .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
+                      .padding = UI::Padding::none()
+                  },
+                  .allowDirectDestruction = false
+              },
+              .direction = UI::Direction::Vertical, .spacing = 6
           })),
           inspect(addTool("Inspector", Symbol::Info, true)),
           create(addTool("Create", Symbol::Document, false)),
@@ -78,20 +75,22 @@ private:
         /// Fixed artwork and tint for one tool.
         struct Options
         {
+            UI::WidgetOptions widget = {}; ///< Artwork defaults to a protected, click-through overlay.
             Symbol symbol; ///< Path set to render.
-            SDL_Color colour; ///< Matches the caption.
-            std::optional<UI::Theme> theme = {}; ///< Inherited unless overridden.
+            SDL_Color colour; ///< Stroke colour from the button text style.
         };
 
         /**
-         * @brief Rest the icon above the caption at the lower edge of the button's top padding.
+         * @brief Centre the icon in the button without intercepting clicks.
          * @param selected Button theme.
          * @param options Artwork copied at construction.
          */
         Icon(UI::ThemeHandle selected, const Options& options)
-            : Widget(selected, {.width = UI::Dimension::fixed(24), .height = UI::Dimension::fixed(24)},
-                     "Icon", UI::HitTestMode::Disabled, false,
-                     UI::Position::aligned({.anchor = UI::Point::Middle, .alignment = UI::Point::Middle}), {}, false),
+            : Widget(selected, options.widget, {
+                  .hitTestMode = UI::HitTestMode::Disabled,
+                  .affectsParentSize = false,
+                  .allowDirectDestruction = false
+              }),
               symbol(options.symbol), colour(options.colour) {}
 
     private:
@@ -148,13 +147,13 @@ private:
         }
 
         Symbol symbol; ///< Path set chosen by the toolbar.
-        SDL_Color colour; ///< Stroke colour shared with this tool's caption.
+        SDL_Color colour; ///< Stroke colour copied from the tool style.
     };
 
     /**
-     * @brief Add a captioned button and a click-through icon to the vertical stack.
-     * @param name Literal caption and diagnostic name.
-     * @param symbol Icon above the caption.
+     * @brief Add an icon-only button with a click-through icon to the vertical stack.
+     * @param name Diagnostic button name.
+     * @param symbol Icon centred in the button.
      * @param enabled False for planned windows with no action yet.
      * @return Borrowed button owned by the stack.
      */
@@ -164,11 +163,26 @@ private:
         if (!enabled)
             style.textStyle.colour = {134, 151, 174, 255};
         auto& button = tools.createChild<UI::Button>({
-            .name = name,
-            .size = {.width = UI::Dimension::fixed(48), .height = UI::Dimension::fixed(48)},
-            .allowDirectDestruction = false, .text = "", .style = style, .padding = UI::padding(0), .enabled = enabled
+            .widget = {
+                .name = name,
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(48), .height = UI::Dimension::fixed(48)}
+                },
+                .allowDirectDestruction = false
+            },
+            .style = style, .enabled = enabled
         });
-        button.createChild<Icon>({.symbol = symbol, .colour = style.textStyle.colour});
+        button.createChild<Icon>({
+            .widget = {
+                .name = "Icon",
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(24), .height = UI::Dimension::fixed(24)},
+                    .position = UI::Position::aligned({.anchor = UI::Point::Middle, .alignment = UI::Point::Middle})
+                }
+            },
+            .symbol = symbol,
+            .colour = style.textStyle.colour
+        });
         return button;
     }
 

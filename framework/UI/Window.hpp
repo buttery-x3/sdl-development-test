@@ -27,7 +27,10 @@ namespace UI
      * setCollapsed(true) keeps the bar usable. Widget::collapse() removes the entire window from layout.
      * @code
      * auto& tools = canvas.create<UI::Window>({
-     *     .size = {.width = UI::Dimension::fixed(280), .height = UI::Dimension::fixed(320)}, .title = "Tools",
+     *     .widget = {.layout = {
+     *         .size = {.width = UI::Dimension::fixed(280), .height = UI::Dimension::fixed(320)}
+     *     }},
+     *     .title = "Tools",
      *     .allowsClosing = true, .closeBehaviour = UI::CloseBehaviour::Hide,
      *     .allowsMoving = true, .allowsCollapsing = true
      * });
@@ -45,28 +48,14 @@ namespace UI
         /// Settings used to build the title and content panels at construction.
         struct Options
         {
-            /// Optional diagnostic name copied into the widget.
-            std::string_view name = {};
-            /// Independent width and height requests. Omitted axes are fixed at zero.
-            SizeRequest size = {};
-            /// Default inside top left. A container parent overrides both positioning modes.
-            Position position = {};
-            /// Replace the inherited theme for this widget and its descendants.
-            std::optional<Theme> theme = {};
-            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
-            bool affectsParentSize = true;
-            /// Allow destroy() on this widget. Parent destruction always removes it.
-            bool allowDirectDestruction = true;
-            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
-            FocusPolicy focusPolicy = FocusPolicy::None;
+            /// Shared settings. Padding follows the window style below the title bar.
+            WidgetOptions widget = {};
             /// Null-terminated UTF-8 title copied into the title label.
             const char* title;
             /// Borrowed engine shared by the title and close control.
             TTF_TextEngine* engine = Graphics::textEngine();
             /// Replace the theme's window style for this widget only.
             std::optional<WindowStyle> style = {};
-            /// Override the content margins below the bar.
-            std::optional<Padding> padding = {};
             /// Override the title style and any title control that inherits it.
             TextStyle textStyle = {};
             /// Optional borrowed override for the title style's font only.
@@ -99,28 +88,31 @@ namespace UI
          * @param appearance Local window style or the one selected by the theme.
          */
         Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance)
-            : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
-                     .padding = options.padding.value_or(appearance.padding),
-                     .affectsParentSize = options.affectsParentSize,
-                     .allowDirectDestruction = options.allowDirectDestruction,
-                     .focusPolicy = options.focusPolicy,
-                     .background = appearance.background}),
+            : Panel(selected, options.widget, {.padding = appearance.padding}, appearance.background),
               titleHeight(std::max(0.0f, appearance.titleHeight)),
               titleGap(appearance.titlePadding.right),
               closeBehaviour(options.closeBehaviour),
               titleBar(createChild<Panel>({
-                  .name = "TitleBar",
-                  .size = {.width = Dimension::stretch(), .height = Dimension::fixed(titleHeight)},
-                  .padding = appearance.titlePadding,
-                  .affectsParentSize = false,
-                  .allowDirectDestruction = false,
+                  .widget = {
+                      .name = "TitleBar",
+                      .layout = {
+                          .size = {.width = Dimension::stretch(), .height = Dimension::fixed(titleHeight)},
+                          .padding = Padding::edges(appearance.titlePadding),
+                          .affectsParentSize = false
+                      },
+                      .allowDirectDestruction = false
+                  },
                   .background = appearance.titleBackground
               })),
               titleLabel(titleBar.createChild<Label>({
-                  .name = "Title",
-                  .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                  .position = Position::aligned({.anchor = Point::Left, .alignment = Point::Left}),
-                  .allowDirectDestruction = false,
+                  .widget = {
+                      .name = "Title",
+                      .layout = {
+                          .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                          .position = Position::aligned({.anchor = Point::Left, .alignment = Point::Left})
+                      },
+                      .allowDirectDestruction = false
+                  },
                   .engine = options.engine,
                   .textStyle = options.textStyle.orDefault(
                       appearance.titleTextStyle.orDefault(selected->window.titleTextStyle)),
@@ -128,15 +120,19 @@ namespace UI
                   .text = options.title
               })),
               contentPanel(createChild<Panel>({
-                  .name = "Content",
-                  .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                  .position = Position::aligned({
-                      .anchor = Point::TopLeft,
-                      .alignment = Point::TopLeft,
-                      .offset = {.y = titleHeight}
-                  }),
-                  .padding = Padding{},
-                  .allowDirectDestruction = false,
+                  .widget = {
+                      .name = "Content",
+                      .layout = {
+                          .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                          .position = Position::aligned({
+                              .anchor = Point::TopLeft,
+                              .alignment = Point::TopLeft,
+                              .offset = {.y = titleHeight}
+                          }),
+                          .padding = Padding::none()
+                      },
+                      .allowDirectDestruction = false
+                  },
                   .background = SDL_Color{0, 0, 0, 0}
               }))
         {
@@ -149,19 +145,25 @@ namespace UI
             }
 
             const bool canClose = options.allowsClosing &&
-                                  (closeBehaviour == CloseBehaviour::Hide || options.allowDirectDestruction);
+                                  (closeBehaviour == CloseBehaviour::Hide || allowsDirectDestruction());
             if (!options.allowsCollapsing && !canClose)
                 return;
 
             // Button order follows creation order. Match the right inset to the vertical clearance.
-            const float available = std::max(0.0f, titleHeight - titleBar.padding.extent().height);
+            auto titleInsets = titleBar.resolvedInsets();
+            const float available = std::max(0.0f, titleHeight - titleInsets.extent().height);
             const float side = std::clamp(appearance.closeSize, 0.0f, available);
-            titleBar.padding.right = (available - side) / 2;
+            titleInsets.right = (available - side) / 2;
+            titleBar.padding = Padding::edges(titleInsets);
             controls = &titleBar.createChild<Container>({
-                .name = "TitleControls",
-                .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                .position = Position::aligned({.anchor = Point::Right, .alignment = Point::Right}),
-                .allowDirectDestruction = false,
+                .widget = {
+                    .name = "TitleControls",
+                    .layout = {
+                        .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                        .position = Position::aligned({.anchor = Point::Right, .alignment = Point::Right})
+                    },
+                    .allowDirectDestruction = false
+                },
                 .direction = Direction::Horizontal
             });
 
@@ -172,9 +174,13 @@ namespace UI
             const auto addButton = [&](const char* name, const char* glyph, ButtonStyle style) {
                 style.textStyle = style.textStyle.orDefault(titleStyle);
                 return &controls->createChild<Button>({
-                    .name = name,
-                    .size = {.width = Dimension::fixed(side), .height = Dimension::fixed(side)},
-                    .allowDirectDestruction = false,
+                    .widget = {
+                        .name = name,
+                        .layout = {
+                            .size = {.width = Dimension::fixed(side), .height = Dimension::fixed(side)}
+                        },
+                        .allowDirectDestruction = false
+                    },
                     .text = glyph,
                     .engine = options.engine,
                     .style = style
@@ -301,7 +307,7 @@ namespace UI
         {
             const auto children = Widget::measure();
             const float controlsWidth = controls ? controls->desiredSize().width + titleGap : 0;
-            const float titleWidth = titleBar.padding.extent().width + titleLabel.desiredSize().width;
+            const float titleWidth = titleBar.resolvedInsets().extent().width + titleLabel.desiredSize().width;
             return {std::max({children.width, titleWidth + controlsWidth, isCollapsed() ? expandedWidth : 0.0f}),
                     std::max(children.height, titleHeight)};
         }
@@ -323,7 +329,7 @@ namespace UI
             expandedWidth = area.w;
             // The normal inside placement already includes the title offset and window padding.
             auto content = contentPanel.localBounds();
-            const auto insets = padding.extent();
+            const auto insets = resolvedInsets().extent();
             content.w = std::max(0.0f, area.w - insets.width);
             content.h = std::max(0.0f, area.h - titleHeight - insets.height);
             arrangeChild(contentPanel, content);

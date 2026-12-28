@@ -21,7 +21,10 @@ namespace UI
      * renderer coordinates as supplied to Canvas, including its origin, not desktop coordinates.
      * @code
      * auto& view = canvas.create<UI::Viewport2D>({
-     *     .size = {.width = UI::Dimension::fixed(320), .height = UI::Dimension::fixed(180)}, .position = UI::Position::manual({.x = 100, .y = 60}),
+     *     .widget = {.layout = {
+     *         .size = {.width = UI::Dimension::fixed(320), .height = UI::Dimension::fixed(180)},
+     *         .position = UI::Position::manual({.x = 100, .y = 60})
+     *     }},
      *     .world = world, .renderer = renderer
      * });
      * canvas.layout();
@@ -34,15 +37,8 @@ namespace UI
         /// Standard widget layout and the two required borrowed scene services.
         struct Options
         {
-            std::string_view name = {}; ///< Optional diagnostic name copied on creation.
-            SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
-            Position position = {}; ///< Parent-relative placement, ignored by containers.
-            std::optional<Theme> theme = {}; ///< Optional theme for this branch.
-            Padding padding = {}; ///< Insets for child widgets only. The world fills the widget.
-            bool affectsParentSize = true; ///< Include in ordinary parent measurement.
-            bool allowDirectDestruction = true; ///< Allow this view to be retired independently.
-            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
-            FocusPolicy focusPolicy = FocusPolicy::None;
+            /// Shared settings. Padding affects children only. The world fills the widget.
+            WidgetOptions widget = {};
             Framework::World2D& world; ///< Borrowed scene owner.
             Graphics::Renderer2D& renderer; ///< Borrowed world renderer.
         };
@@ -53,11 +49,20 @@ namespace UI
          * @param options Placement, layout and required scene references.
          */
         Viewport2D(ThemeHandle selected, const Options& options)
-            : Widget(std::move(selected), options.size, options.name, HitTestMode::Enabled,
-                     options.allowDirectDestruction, options.position,
-                     options.padding, options.affectsParentSize, options.focusPolicy),
+            : Viewport2D(std::move(selected), options, {}) {}
+
+    protected:
+        /**
+         * @brief Supply application-specific defaults while retaining caller overrides.
+         * @param selected Effective subtree theme.
+         * @param options Layout and borrowed scene services.
+         * @param defaults Policies for the derived view.
+         */
+        Viewport2D(ThemeHandle selected, const Options& options, WidgetDefaults defaults)
+            : Widget(std::move(selected), options.widget, defaults),
               world(options.world), renderer(options.renderer) {}
 
+    public:
         /**
          * @brief Use the same whole-unit edges for rendering and input, rounded inward like Canvas.
          * @return Unclipped rectangle in renderer coordinates. Clipping never shifts world (0, 0).

@@ -18,7 +18,10 @@ namespace UI
      * The button handles capture, hover feedback and cancellation internally.
      * @code
      * auto& button = column.createChild<UI::Button>({
-     *     .size = {.width = UI::Dimension::fixed(228), .height = UI::Dimension::fixed(36)}, .text = "Reset"
+     *     .widget = {.layout = {
+     *         .size = {.width = UI::Dimension::fixed(228), .height = UI::Dimension::fixed(36)}
+     *     }},
+     *     .text = "Reset"
      * });
      * resetConnection = button.clicked.connect(this, &Editor::resetEmitter);
      * @endcode
@@ -29,26 +32,13 @@ namespace UI
         /// Initial layout, caption and appearance.
         struct Options
         {
-            std::string_view name = {}; ///< Optional diagnostic name.
-            /// Independent width and height requests. Omitted axes are fixed at zero.
-            SizeRequest size = {};
-            /// Default inside top left. A container parent overrides both positioning modes.
-            Position position = {};
-            /// Replace the inherited theme for this widget and its descendants.
-            std::optional<Theme> theme = {};
-            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
-            bool affectsParentSize = true;
-            /// Allow destroy() on this widget. Parent destruction always removes it.
-            bool allowDirectDestruction = true;
-            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
-            FocusPolicy focusPolicy = FocusPolicy::Interaction;
-            const char* text;           ///< UTF-8 caption copied during construction.
+            /// Shared settings. Click and Tab focus by default. Padding follows the button style.
+            WidgetOptions widget = {};
+            const char* text = "";           ///< UTF-8 caption copied during construction.
             /// Borrowed engine for the caption, defaulting to the shared renderer's engine.
             TTF_TextEngine* engine = Graphics::textEngine();
             /// Replace the theme's button style for this widget only.
             std::optional<ButtonStyle> style = {};
-            /// Override the style's caption insets, including during dynamic measurement.
-            std::optional<Padding> padding = {};
             /// Override the caption style independently of the interaction colours.
             TextStyle textStyle = {};
             /// Optional borrowed override for the style's font only.
@@ -74,17 +64,18 @@ namespace UI
          * @param appearance Local button style or the one selected by the theme.
          */
         Button(ThemeHandle selected, const Options& options, const ButtonStyle& appearance)
-            : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
-                     .padding = options.padding.value_or(appearance.padding),
-                     .affectsParentSize = options.affectsParentSize,
-                     .allowDirectDestruction = options.allowDirectDestruction,
-                     .focusPolicy = options.focusPolicy}),
+            : Panel(selected, options.widget,
+                    {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}, appearance.normal),
               style(appearance), enabled(options.enabled), selectedState(options.selected),
               label(createChild<Label>({
-                  .name = "Caption",
-                  .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                  .position = Position::aligned({.anchor = Point::Middle, .alignment = Point::Middle}),
-                  .allowDirectDestruction = false,
+                  .widget = {
+                      .name = "Caption",
+                      .layout = {
+                          .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                          .position = Position::aligned({.anchor = Point::Middle, .alignment = Point::Middle})
+                      },
+                      .allowDirectDestruction = false
+                  },
                   .engine = options.engine,
                   .textStyle = options.textStyle.orDefault(
                       appearance.textStyle.orDefault(selected->button.textStyle)),

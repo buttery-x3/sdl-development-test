@@ -14,7 +14,12 @@
  * @brief Align a fixed caption column with a flexible area for any editor control.
  * @ingroup sandbox
  * @code
- * auto& row = column.createChild<PropertyRow>({.caption = "Name"});
+ * auto& row = column.createChild<PropertyRow>({
+ *     .widget = {.layout = {
+ *         .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+ *     }},
+ *     .caption = "Name"
+ * });
  * row.content().createChild<UI::Label>({.text = "Orange Spark"});
  * @endcode
  */
@@ -24,35 +29,41 @@ public:
     /// Settings shared by rows in a vertical inspector column.
     struct Options
     {
-        std::optional<UI::Theme> theme = {}; ///< Optional subtree theme.
+        UI::WidgetOptions widget = {}; ///< Row geometry and widget policies.
         const char* caption; ///< UTF-8 property name copied during construction.
     };
 
     /**
-     * @brief Stretch across the column and grow vertically to fit the control.
+     * @brief Place the caption and control side by side in the supplied row bounds.
      * @param selected Effective theme supplied by the parent.
-     * @param options Caption and optional theme.
+     * @param options Caption and shared widget settings.
      */
     PropertyRow(UI::ThemeHandle selected, const Options& options)
         : Container(selected, {
-              .name = options.caption,
-              .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-              .allowDirectDestruction = false,
+              .widget = options.widget,
               .direction = UI::Direction::Horizontal,
               .spacing = 8,
               .childAlignment = UI::CrossAlignment::Middle
           }),
           caption(createChild<UI::Label>({
-              .name = "Caption",
-              .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()},
-              .allowDirectDestruction = false,
+              .widget = {
+                  .name = "Caption",
+                  .layout = {
+                      .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()}
+                  },
+                  .allowDirectDestruction = false
+              },
               .textStyle = AppStyles::caption(),
               .text = options.caption
           })),
           area(createChild<UI::Panel>({
-              .name = "Control",
-              .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-              .allowDirectDestruction = false,
+              .widget = {
+                  .name = "Control",
+                  .layout = {
+                      .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                  },
+                  .allowDirectDestruction = false
+              },
               .background = SDL_Color{0, 0, 0, 0}
           })) {}
 

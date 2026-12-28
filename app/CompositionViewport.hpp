@@ -21,11 +21,7 @@ public:
     /// Placement and application services for this view.
     struct Options
     {
-        std::string_view name = {}; ///< Optional diagnostic name copied by the widget.
-        UI::SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
-        UI::Position position = {}; ///< Position within the parent.
-        std::optional<UI::Theme> theme = {}; ///< Optional theme for this branch.
-        UI::FocusPolicy focusPolicy = UI::FocusPolicy::ClickOnly; ///< Click the scene to leave inspector navigation.
+        UI::WidgetOptions widget = {}; ///< Click focus by default, outside Tab navigation.
         Framework::World2D& world; ///< Borrowed composition.
         Graphics::Renderer2D& renderer; ///< Borrowed scene renderer.
         Selection& selection; ///< Borrowed application selection.
@@ -38,10 +34,9 @@ public:
      */
     CompositionViewport(UI::ThemeHandle selected, const Options& options)
         : UI::Viewport2D(std::move(selected), {
-              .name = options.name, .size = options.size, .position = options.position,
-              .focusPolicy = options.focusPolicy,
+              .widget = options.widget,
               .world = options.world, .renderer = options.renderer
-          }),
+          }, {.focusPolicy = UI::FocusPolicy::ClickOnly}),
           selection(options.selection) {}
 
 private:

@@ -24,12 +24,12 @@ namespace AppStyles
         };
     }
 
-    /// @return Toolbar colours and a caption inset that reserves the top of each button for its icon.
+    /// @return Toolbar colours with zero insets for centred icons.
     inline UI::ButtonStyle tool()
     {
         return {
             .textStyle = {.font = AppFonts::heading(12)},
-            .padding = {.top = 34},
+            .padding = {},
             .normal = {0, 0, 0, 0},
             .hovered = {51, 67, 88, 255},
             .pressed = {24, 70, 122, 255},
@@ -45,7 +45,7 @@ namespace AppStyles
         return {
             .titleTextStyle = {.font = AppFonts::heading(14)},
             .titleHeight = 32,
-            .titlePadding = UI::padding(8, 0),
+            .titlePadding = UI::Insets::symmetric({.horizontal = 8}),
             .titleBackground = {39, 66, 106, 255},
             .background = {40, 50, 65, 255}
         };

@@ -87,8 +87,12 @@ public:
         blueSpark = blue.handle<Framework::Sprite>();
 
         auto& viewport = canvas->create<CompositionViewport>({
-            .name = "Composition",
-            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()},
+            .widget = {
+                .name = "Composition",
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}
+                }
+            },
             .world = *world,
             .renderer = renderer,
             .selection = selection
@@ -96,22 +100,41 @@ public:
         viewport.setStrata(UI::Strata::Background);
 
         inspector = &canvas->create<InspectorWindow>({
-            .name = "Inspector",
-            .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
-            .position = UI::Position::aligned({
-                .anchor = UI::Point::TopRight,
-                .alignment = UI::Point::TopRight,
-                .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
-            }),
-            .allowDirectDestruction = false,
+            .widget = {
+                .name = "Inspector",
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::aligned({
+                        .anchor = UI::Point::TopRight,
+                        .alignment = UI::Point::TopRight,
+                        .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
+                    }),
+                    .padding = UI::Padding::uniform(14)
+                },
+                .allowDirectDestruction = false
+            },
             .title = "Inspector",
-            .padding = UI::padding(14),
             .allowsClosing = true,
             .closeBehaviour = UI::CloseBehaviour::Hide,
             .allowsMoving = true,
             .allowsCollapsing = true
         });
-        toolbar = &canvas->create<Toolbar>({.canvas = *canvas, .inspector = *inspector});
+        toolbar = &canvas->create<Toolbar>({
+            .widget = {
+                .name = "Toolbar",
+                .layout = {
+                    .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::aligned({
+                        .anchor = UI::Point::TopLeft,
+                        .alignment = UI::Point::TopLeft,
+                        .offset = {.direction = UI::OffsetDirection::Inside, .x = 8, .y = 8}
+                    }),
+                    .padding = UI::Padding::none()
+                }
+            },
+            .canvas = *canvas,
+            .inspector = *inspector
+        });
         return inspector->valid() && toolbar->valid() && inspector->refresh(selection);
     }
 

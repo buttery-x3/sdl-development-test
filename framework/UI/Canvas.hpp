@@ -30,8 +30,10 @@ namespace UI
      * UI::Canvas canvas(AppTheme::dark());
      * canvas.origin = {20, 20};
      * auto& panel = canvas.create<UI::Panel>({
-     *     .size = {.width = UI::Dimension::fixed(100), .height = UI::Dimension::fixed(50)},
-     *     .position = UI::Position::manual({.x = 10, .y = 5})
+     *     .widget = {.layout = {
+     *         .size = {.width = UI::Dimension::fixed(100), .height = UI::Dimension::fixed(50)},
+     *         .position = UI::Position::manual({.x = 10, .y = 5})
+     *     }}
      * });
      * canvas.render(renderer); // Panel draws at (30, 25).
      * @endcode
@@ -135,7 +137,7 @@ namespace UI
 
         /**
          * @brief Add a top-level widget to this canvas in drawing order.
-         * @tparam T Widget subclass with an Options type.
+         * @tparam T Widget subclass whose Options contains WidgetOptions widget.
          * @param options Initial settings with positioning relative to the canvas origin.
          * @return A borrowed reference valid until the widget is swept or the canvas is destroyed.
          */
@@ -143,7 +145,7 @@ namespace UI
         T& create(typename T::Options options)
         {
             // Construct here so Canvas can call Window's protected constructor.
-            auto& widget = root.attach(std::unique_ptr<T>(new T(root.childTheme(options.theme), options)));
+            auto& widget = root.attach(std::unique_ptr<T>(new T(root.childTheme(options.widget.theme), options)));
             widget.rootOrder = nextRootOrder++;
             return widget;
         }

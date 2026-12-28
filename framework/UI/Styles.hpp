@@ -31,7 +31,7 @@ namespace UI
     /// Appearance of an ordinary panel. Padding affects inside-aligned children.
     struct PanelStyle
     {
-        Padding padding = {}; ///< Interior margins in canvas units.
+        Insets padding = {}; ///< Interior margins in canvas units.
         SDL_Color background = {40, 50, 65, 255}; ///< Fill including opacity.
     };
 
@@ -39,7 +39,7 @@ namespace UI
     struct ButtonStyle
     {
         TextStyle textStyle = {}; ///< Defaults to the label style in a theme.
-        Padding padding = UI::padding(16, 5); ///< Insets around the centred caption.
+        Insets padding = Insets::symmetric({.horizontal = 16, .vertical = 5}); ///< Insets around the centred caption.
         SDL_Color normal   = {39, 66, 106, 255}; ///< Idle.
         SDL_Color hovered  = {55, 90, 140, 255}; ///< Pointer inside.
         SDL_Color pressed  = {25, 45, 75, 255};  ///< Left button held inside.
@@ -52,7 +52,7 @@ namespace UI
     struct TextInputStyle
     {
         TextStyle textStyle = {}; ///< Inherit the theme's label style when the font is omitted.
-        Padding padding = UI::padding(6, 4); ///< Space around the text and insertion caret.
+        Insets padding = Insets::symmetric({.horizontal = 6, .vertical = 4}); ///< Space around the text and insertion caret.
         SDL_Color normal = {23, 30, 42, 255}; ///< Idle background.
         SDL_Color hovered = {30, 42, 59, 255}; ///< Background under the pointer.
         SDL_Color focused = {20, 33, 51, 255}; ///< Background during editing.
@@ -66,10 +66,10 @@ namespace UI
     {
         TextStyle titleTextStyle = {}; ///< Defaults to the label style in a theme.
         float titleHeight = 32; ///< Height of the bar above the content in canvas units.
-        Padding titlePadding = UI::padding(8, 0); ///< Right margin separates title and controls when present.
+        Insets titlePadding = Insets::symmetric({.horizontal = 8, .vertical = 0}); ///< Right margin separates title and controls when present.
         SDL_Color titleBackground = {39, 66, 106, 255}; ///< Title bar fill.
         SDL_Color background = {40, 50, 65, 255}; ///< Window fill behind the content.
-        Padding padding = {}; ///< Margins around the content below the bar.
+        Insets padding = {}; ///< Margins around the content below the bar.
         float closeSize = 30; ///< Shared square size for title controls, limited to the padded bar height.
         /// A separate button style. An omitted caption style follows the window title.
         ButtonStyle closeButton = {

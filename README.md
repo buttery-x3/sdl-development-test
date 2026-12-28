@@ -263,17 +263,21 @@ The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) us
 ```cpp
 UI::Canvas canvas(AppTheme::dark());
 auto& column = canvas.create<UI::Container>({
-    .size = {.width = UI::Dimension::fixed(180), .height = UI::Dimension::fixed(100)}
+    .widget = {.layout = {
+        .size = {.width = UI::Dimension::fixed(180), .height = UI::Dimension::fixed(100)}
+    }}
 });
 column.createChild<UI::Button>({
-    .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)},
+    .widget = {.layout = {
+        .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)}
+    }},
     .text = "Save"
 });
 ```
 
-Each widget inherits its parent's theme unless `.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
+Each widget inherits its parent's theme unless `.widget.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
 
-A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.padding = UI::padding(0)` to explicitly clear insets, `.textStyle` for a complete font and colour, `.font` for just the font, or `.engine` for another text engine.
+A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.widget = {.layout = {.padding = UI::Padding::none()}}` to explicitly clear insets, `.textStyle` for a complete font and colour, `.font` for just the font, or `.engine` for another text engine.
 
 ```cpp
 auto danger = column.theme().button;
@@ -281,7 +285,9 @@ danger.normal = {170, 40, 48, 255};
 danger.hovered = {200, 55, 65, 255};
 danger.pressed = {130, 30, 36, 255};
 column.createChild<UI::Button>({
-    .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)},
+    .widget = {.layout = {
+        .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)}
+    }},
     .text = "Delete", .style = danger
 });
 ```

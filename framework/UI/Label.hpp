@@ -22,22 +22,8 @@ namespace UI
         /// Text and rendering resources required to construct a label.
         struct Options
         {
-            /// Optional diagnostic name copied into the widget.
-            std::string_view name = {};
-            /// Independent width and height requests. Omitted axes are fixed at zero.
-            SizeRequest size = {};
-            /// Default inside top left. A container parent overrides both positioning modes.
-            Position position = {};
-            /// Replace the inherited theme for this widget and its descendants.
-            std::optional<Theme> theme = {};
-            /// Inset the text and inside-aligned children.
-            Padding padding = {};
-            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
-            bool affectsParentSize = true;
-            /// Allow destroy() on this widget. Parent destruction always removes it.
-            bool allowDirectDestruction = true;
-            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
-            FocusPolicy focusPolicy = FocusPolicy::None;
+            /// Shared settings. Only children receive hits unless click focus or direct hits are requested.
+            WidgetOptions widget = {};
             /// Borrowed engine, defaulting to the framework renderer's text engine.
             TTF_TextEngine* engine = Graphics::textEngine();
             /// Optional complete text style. A missing font selects the inherited label style.
@@ -59,10 +45,7 @@ namespace UI
          * @see valid()
          */
         Label(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.size, options.name,
-                     options.focusPolicy == FocusPolicy::Interaction || options.focusPolicy == FocusPolicy::ClickOnly
-                         ? HitTestMode::Enabled : HitTestMode::ChildrenOnly,
-                     options.allowDirectDestruction, options.position, options.padding, options.affectsParentSize, options.focusPolicy),
+            : Widget(selected, options.widget, WidgetDefaults::forPassiveWidget(options.widget)),
               text(textOptions(*selected, options)) {}
 
         /**
@@ -107,7 +90,7 @@ namespace UI
         {
             const auto textExtent = textSize();
             const auto children = Widget::measure();
-            const auto insets = padding.extent();
+            const auto insets = resolvedInsets().extent();
             return {std::max(textExtent.x + insets.width, children.width),
                     std::max(textExtent.y + insets.height, children.height)};
         }
@@ -122,7 +105,7 @@ namespace UI
          */
         SDL_FPoint textPosition(const SDL_FRect& area) const
         {
-            const auto inner = padding.inset(area);
+            const auto inner = resolvedInsets().inset(area);
             return {inner.x, inner.y};
         }
 

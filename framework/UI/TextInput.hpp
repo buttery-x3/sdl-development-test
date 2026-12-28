@@ -32,7 +32,9 @@ namespace UI
      * Text, highlight and caret are clipped to the padded interior. The caller owns signal connections.
      * @code
      * auto& input = row.content().createChild<UI::TextInput>({
-     *     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+     *     .widget = {.layout = {
+     *         .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+     *     }},
      *     .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost, .text = "Orange Spark"
      * });
      * submission = input.submitted.connect(this, &Inspector::applyName);
@@ -44,16 +46,10 @@ namespace UI
         /// Standard widget layout, local style overrides and editing defaults.
         struct Options
         {
-            std::string_view name = {}; ///< Diagnostic widget name.
-            SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
-            Position position = {}; ///< Parent placement outside a container.
-            std::optional<Theme> theme = {}; ///< Optional theme for this subtree.
-            bool affectsParentSize = true; ///< Include in ordinary parent measurement.
-            bool allowDirectDestruction = true; ///< False protects a composite control's field.
-            FocusPolicy focusPolicy = FocusPolicy::Interaction; ///< Click and Tab by default.
+            /// Shared settings. Click and Tab focus by default. Padding follows the input style.
+            WidgetOptions widget = {};
             TTF_TextEngine* engine = Graphics::textEngine(); ///< Borrowed renderer text engine.
             std::optional<TextInputStyle> style = {}; ///< Replace this field's theme style.
-            std::optional<Padding> padding = {}; ///< Override the style's insets.
             TextStyle textStyle = {}; ///< Optional complete local text style.
             TTF_Font* font = nullptr; ///< Optional font override preserving text colour.
             SubmitPolicy submitPolicy = SubmitPolicy::EnterOrFocusLost; ///< Automatic acceptance triggers.
@@ -157,9 +153,8 @@ namespace UI
          * @param appearance Effective style for this instance.
          */
         TextInput(ThemeHandle selected, const Options& options, const TextInputStyle& appearance)
-            : Widget(selected, options.size, options.name, HitTestMode::Enabled, options.allowDirectDestruction,
-                     options.position, options.padding.value_or(appearance.padding),
-                     options.affectsParentSize, options.focusPolicy),
+            : Widget(selected, options.widget,
+                     {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text)),
               originalValue(value), cursor(static_cast<int>(value.size())), selectionAnchor(cursor),
               display(displayOptions(*selected, options, appearance, value.c_str())) {}
@@ -396,7 +391,7 @@ namespace UI
         Size measure() const override
         {
             const auto line = display.size();
-            const auto insets = padding.extent();
+            const auto insets = resolvedInsets().extent();
             const auto children = Widget::measure();
             const float height = std::max(line.y, static_cast<float>(display.caretRect(0).h));
             return {std::max(children.width, line.x + 1 + insets.width),
@@ -409,7 +404,7 @@ namespace UI
          */
         SDL_Rect contentBounds(const SDL_FRect& area) const
         {
-            const auto inner = padding.inset(area);
+            const auto inner = resolvedInsets().inset(area);
             const int left = static_cast<int>(std::round(inner.x));
             const int top = static_cast<int>(std::round(inner.y));
             return {left, top, static_cast<int>(std::round(inner.x + inner.w)) - left,

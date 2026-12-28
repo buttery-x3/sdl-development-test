@@ -20,24 +20,10 @@ namespace UI
         /// Initial geometry and fill for a panel.
         struct Options
         {
-            /// Optional diagnostic name copied into the widget.
-            std::string_view name = {};
-            /// Independent width and height requests. Omitted axes are fixed at zero.
-            SizeRequest size = {};
-            /// Default inside top left. A container parent overrides both positioning modes.
-            Position position = {};
-            /// Replace the inherited theme for this widget and its descendants.
-            std::optional<Theme> theme = {};
+            /// Shared settings. Panel style supplies padding.
+            WidgetOptions widget = {};
             /// Replace the theme's panel style for this widget only.
             std::optional<PanelStyle> style = {};
-            /// Override the style's insets for inside-aligned children.
-            std::optional<Padding> padding = {};
-            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
-            bool affectsParentSize = true;
-            /// Allow destroy() on this widget. Parent destruction always removes it.
-            bool allowDirectDestruction = true;
-            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
-            FocusPolicy focusPolicy = FocusPolicy::None;
             /// RGBA fill. Alpha affects the panel background alone.
             std::optional<SDL_Color> background = {};
         };
@@ -48,13 +34,22 @@ namespace UI
          * @param options Initial panel settings.
          */
         Panel(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.size, options.name, HitTestMode::Enabled,
-                     options.allowDirectDestruction, options.position,
-                     options.padding.value_or(options.style.value_or(selected->panel).padding), options.affectsParentSize, options.focusPolicy),
-              background(options.background.value_or(options.style.value_or(selected->panel).background)) {}
+            : Panel(selected, options.widget, {.padding = options.style.value_or(selected->panel).padding},
+                    options.background.value_or(options.style.value_or(selected->panel).background)) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
         SDL_Color background;
+
+    protected:
+        /**
+         * @brief Forward a derived panel's own style and policies without applying panel defaults.
+         * @param selected Effective subtree theme.
+         * @param options Unmodified shared caller settings.
+         * @param defaults Fallbacks from the concrete widget.
+         * @param fill Initial background colour.
+         */
+        Panel(ThemeHandle selected, const WidgetOptions& options, WidgetDefaults defaults, SDL_Color fill)
+            : Widget(std::move(selected), options, defaults), background(fill) {}
 
     private:
         /**

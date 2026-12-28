@@ -24,22 +24,8 @@ namespace UI
         /// Initial settings for a single row or column.
         struct Options
         {
-            /// Optional diagnostic name copied into the widget.
-            std::string_view name = {};
-            /// Independent width and height requests. Omitted axes are fixed at zero.
-            SizeRequest size = {};
-            /// Default inside top left. A container parent overrides both positioning modes.
-            Position position = {};
-            /// Replace the inherited theme for this widget and its descendants.
-            std::optional<Theme> theme = {};
-            /// Inset all slots, even when children supply their own positioning.
-            Padding padding = {};
-            /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
-            bool affectsParentSize = true;
-            /// Allow destroy() on this widget. Parent destruction always removes it.
-            bool allowDirectDestruction = true;
-            /// Ways to acquire keyboard focus. Explicit focus is allowed for every policy except None.
-            FocusPolicy focusPolicy = FocusPolicy::None;
+            /// Shared settings. Only children receive hits unless click focus or direct hits are requested.
+            WidgetOptions widget = {};
             /// Stack vertically by default.
             Direction direction = Direction::Vertical;
             /// Gap between consecutive children in renderer units.
@@ -54,10 +40,7 @@ namespace UI
          * @param options Initial geometry, stack direction, gaps and cross-axis default.
          */
         Container(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.size, options.name,
-                     options.focusPolicy == FocusPolicy::Interaction || options.focusPolicy == FocusPolicy::ClickOnly
-                         ? HitTestMode::Enabled : HitTestMode::ChildrenOnly,
-                     options.allowDirectDestruction, options.position, options.padding, options.affectsParentSize, options.focusPolicy),
+            : Widget(selected, options.widget, WidgetDefaults::forPassiveWidget(options.widget)),
               direction(options.direction),
               spacing(options.spacing), childAlignment(options.childAlignment) {}
 
@@ -95,7 +78,7 @@ namespace UI
                 }
                 hasSlot = true;
             }
-            const auto insets = padding.extent();
+            const auto insets = resolvedInsets().extent();
             return {content.width + insets.width, content.height + insets.height};
         }
 
@@ -169,7 +152,7 @@ namespace UI
         void arrangeChildren() override
         {
             const auto area = localBounds();
-            const auto inner = padding.inset({0, 0, area.w, area.h});
+            const auto inner = resolvedInsets().inset({0, 0, area.w, area.h});
             const float factor = childAlignment == CrossAlignment::Start ? 0.0f :
                                  childAlignment == CrossAlignment::Middle ? 0.5f : 1.0f;
             const bool vertical = direction == Direction::Vertical;

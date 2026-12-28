@@ -155,8 +155,12 @@ private:
         sections.reset();
         fields = {};
         column = &content().createChild<UI::Container>({
-            .name = "Properties",
-            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+            .widget = {
+                .name = "Properties",
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                }
+            },
             .spacing = 6
         });
         if (required == Sections::Empty)
@@ -185,10 +189,14 @@ private:
     bool heading(const char* text, float gap = 0)
     {
         return column->createChild<UI::Label>({
-            .name = text,
-            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-            .padding = {0, gap, 0, 2},
-            .allowDirectDestruction = false,
+            .widget = {
+                .name = text,
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+                    .padding = UI::Padding::edges({.top = gap, .bottom = 2})
+                },
+                .allowDirectDestruction = false
+            },
             .textStyle = AppStyles::section(),
             .text = text
         }).valid();
@@ -210,16 +218,39 @@ private:
      */
     bool nameRow()
     {
-        auto& row = column->createChild<PropertyRow>({.caption = "Name"});
+        auto& row = createRow("Name");
         auto& input = row.content().createChild<UI::TextInput>({
-            .name = "NameInput",
-            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-            .allowDirectDestruction = false,
+            .widget = {
+                .name = "NameInput",
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                },
+                .allowDirectDestruction = false
+            },
             .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
         });
         fields.name = &input;
         fields.submitted = input.submitted.connect(this, &InspectorWindow::submitName);
         return row.valid() && input.valid();
+    }
+
+    /**
+     * @brief Add a protected row that fills the column width and measures its content vertically.
+     * @param caption Property name copied into the row and its caption.
+     * @return Borrowed row owned by the current column.
+     */
+    PropertyRow& createRow(const char* caption)
+    {
+        return column->createChild<PropertyRow>({
+            .widget = {
+                .name = caption,
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                },
+                .allowDirectDestruction = false
+            },
+            .caption = caption
+        });
     }
 
     /**
@@ -230,13 +261,17 @@ private:
      */
     bool row(const char* caption, Readout& field)
     {
-        auto& property = column->createChild<PropertyRow>({.caption = caption});
+        auto& property = createRow(caption);
         auto& area = property.content();
         field.label = &area.createChild<UI::Label>({
-            .name = "Value",
-            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-            .allowDirectDestruction = false,
-            .focusPolicy = UI::FocusPolicy::Interaction,
+            .widget = {
+                .name = "Value",
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                },
+                .focusPolicy = UI::FocusPolicy::Interaction,
+                .allowDirectDestruction = false
+            },
             .text = ""
         });
         // The panel owns the label. The readout disconnects before either is swept.

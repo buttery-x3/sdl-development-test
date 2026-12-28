@@ -48,6 +48,9 @@
  * Across the stack each stretched slot gets the whole padded extent before limits.
  * Minimums can overflow and maximums can leave unused space at the end.
  *
+ * Padding defaults to the widget's own style insets, or zero if it has none.
+ * A parent's padding affects placement but never becomes the child's padding.
+ * Explicit padding replaces all four style edges. Padding::none() clears them.
  * Empty dynamic widgets reserve their padding. Inside children require padding in addition to their extent.
  * Manual and outside children contribute their full-rectangle requirement
  * independently. The largest requirement wins on each axis.
@@ -333,13 +336,35 @@ namespace UI
         return std::nullopt;
     }
 
-    /// Insets in canvas units. Use nonnegative values. Excess padding leaves zero inner extent.
-    struct Padding
+    /// Nonnegative distances per axis in canvas units.
+    struct SymmetricPadding
+    {
+        float horizontal = 0; ///< Amount on each of the left and right edges.
+        float vertical = 0;   ///< Amount on each of the top and bottom edges.
+    };
+
+    /// Concrete style and layout margins in canvas units. Excess padding leaves zero inner extent.
+    struct Insets
     {
         float left = 0;   ///< Space before the inner left edge.
         float top = 0;    ///< Space above the inner top edge.
         float right = 0;  ///< Space after the inner right edge.
         float bottom = 0; ///< Space below the inner bottom edge.
+
+        /**
+         * @param amount Nonnegative distance on each edge in canvas units.
+         * @return Four equal insets.
+         */
+        static constexpr Insets uniform(float amount) { return {amount, amount, amount, amount}; }
+
+        /**
+         * @param values Distances on each opposing pair of edges.
+         * @return Four concrete insets for a style or layout calculation.
+         */
+        static constexpr Insets symmetric(SymmetricPadding values)
+        {
+            return {values.horizontal, values.vertical, values.horizontal, values.vertical};
+        }
 
         /// @return Combined insets on each axis.
         constexpr Size extent() const { return {left + right, top + bottom}; }
@@ -357,20 +382,91 @@ namespace UI
     };
 
     /**
-     * @param horizontal Left and right inset.
-     * @param vertical Top and bottom inset.
-     * @return Symmetric padding in canvas units.
+     * @brief Widget padding request. Explicit modes replace all style edges in canvas units.
+     * Supply nonnegative distances. Resolving preserves the original mode for inspection.
+     * @code
+     * button.padding = UI::Padding::inherit();
+     * button.padding = UI::Padding::none();
+     * button.padding = UI::Padding::uniform(12);
+     * button.padding = UI::Padding::symmetric({.horizontal = 12, .vertical = 8});
+     * button.padding = UI::Padding::edges({.top = 6, .bottom = 2});
+     * @endcode
      */
-    constexpr Padding padding(float horizontal, float vertical)
+    class Padding
     {
-        return {horizontal, vertical, horizontal, vertical};
-    }
+    public:
+        /// Select the widget's own style insets.
+        struct Inherit {};
+        /// Suppress all style insets.
+        struct None {};
+        /// One distance shared by all edges.
+        struct Uniform
+        {
+            float amount; ///< Distance on each edge in canvas units.
+        };
 
-    /**
-     * @param all Inset on every side.
-     * @return Uniform padding in canvas units.
-     */
-    constexpr Padding padding(float all) { return padding(all, all); }
+        /// Inspect the original choice, including distinct requests with identical numeric results.
+        using Request = std::variant<Inherit, None, Uniform, SymmetricPadding, Insets>;
+
+        /// Omitted padding inherits the effective style, or zero on widgets without style insets.
+        constexpr Padding() = default;
+
+        /// @return A request for this widget's style insets, independent of its parent's padding.
+        static constexpr Padding inherit() { return {}; }
+
+        /// @return Explicit zero insets even when the style supplies nonzero values.
+        static constexpr Padding none() { return Padding(None{}); }
+
+        /**
+         * @param amount Distance on every edge in canvas units.
+         * @return A single-value override.
+         */
+        static constexpr Padding uniform(float amount) { return Padding(Uniform{amount}); }
+
+        /**
+         * @param values Horizontal and vertical distances in canvas units.
+         * @return A paired-edge override. Omitted axes receive zero.
+         */
+        static constexpr Padding symmetric(SymmetricPadding values) { return Padding(values); }
+
+        /**
+         * @param values Individual edge distances in canvas units.
+         * @return A four-edge override. Omitted edges receive zero.
+         */
+        static constexpr Padding edges(Insets values) { return Padding(values); }
+
+        /// @return True only when the style supplies the insets.
+        constexpr bool isInherited() const { return std::holds_alternative<Inherit>(rule); }
+
+        /// @return Borrowed request. Reinspect after replacing this padding.
+        constexpr const Request& request() const { return rule; }
+
+        /**
+         * @param styleInsets Concrete margins from the effective style, zero by default.
+         * @return Margins for layout without changing the stored request.
+         */
+        constexpr Insets resolve(Insets styleInsets = {}) const
+        {
+            if (isInherited())
+                return styleInsets;
+            if (std::holds_alternative<None>(rule))
+                return {};
+            if (const auto* uniform = std::get_if<Uniform>(&rule))
+                return Insets::uniform(uniform->amount);
+            if (const auto* symmetric = std::get_if<SymmetricPadding>(&rule))
+                return Insets::symmetric(*symmetric);
+            return std::get<Insets>(rule);
+        }
+
+    private:
+        /**
+         * @brief Construct through a named factory.
+         * @param value Explicit spacing rule and its parameters.
+         */
+        constexpr explicit Padding(Request value) : rule(value) {}
+
+        Request rule = Inherit{}; ///< Original request retained independently of style resolution.
+    };
 
     /// Manual coordinates measured from the full parent origin.
     struct ManualPosition
@@ -499,6 +595,17 @@ namespace UI
                 return {area.x + coordinates->x, area.y + coordinates->y, child.width, child.height};
             return std::get<AlignedPosition>(request).resolve(area, child);
         }
+    };
+
+    /// Shared layout requests. Omitted fields keep their own defaults during partial initialization.
+    struct LayoutOptions
+    {
+        SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
+        Position position = {}; ///< Inside top left by default. Containers override child positions.
+        Padding padding = {}; ///< Inherit style insets, or zero when absent. Padding::none() clears them.
+        /// Override participation in dynamic parent measurement. Defaults to true for ordinary widgets.
+        /// Containers always measure their participating children regardless of this flag.
+        std::optional<bool> affectsParentSize = {};
     };
 
     /** @} */

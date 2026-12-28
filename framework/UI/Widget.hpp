@@ -65,6 +65,49 @@ namespace UI
     };
 
     /**
+     * @brief Caller settings common to widgets. Omitted policies defer to the concrete widget.
+     * @ingroup ui
+     * Explicit false and FocusPolicy::None override defaults. A partial initializer such as
+     * .widget = {.name = "Save"} preserves a button's click and Tab focus.
+     */
+    struct WidgetOptions
+    {
+        std::string_view name = {}; ///< Diagnostic name copied during construction.
+        LayoutOptions layout = {}; ///< Layout requests independent of the widget's current bounds.
+        std::optional<Theme> theme = {}; ///< Replace the inherited theme for this widget and its descendants.
+        std::optional<FocusPolicy> focusPolicy = {}; ///< Override the initial keyboard focus policy.
+        std::optional<HitTestMode> hitTestMode = {}; ///< Override local pointer targeting. Ancestor restrictions still apply.
+        /// False protects a required child from destroy(). Its parent still owns and destroys it.
+        std::optional<bool> allowDirectDestruction = {};
+    };
+
+    /**
+     * @brief Fallbacks supplied by the widget implementation, independent of caller initialization.
+     * @ingroup ui
+     * Pass these to the base constructor so a partial WidgetOptions cannot reset them.
+     */
+    struct WidgetDefaults
+    {
+        FocusPolicy focusPolicy = FocusPolicy::None; ///< Initial keyboard focus policy.
+        HitTestMode hitTestMode = HitTestMode::Enabled; ///< Local pointer targeting.
+        bool affectsParentSize = true; ///< Participate in ordinary dynamic parent measurement.
+        bool allowDirectDestruction = true; ///< Permit independent removal by destroy().
+        Insets padding = {}; ///< Effective style margins for Padding::inherit().
+
+        /**
+         * @brief Labels and containers accept direct hits when clicks can grant focus.
+         * @param options Caller settings. Explicit hit-test overrides are applied by Widget.
+         * @return Defaults for a widget that otherwise passes hits to its children.
+         */
+        static constexpr WidgetDefaults forPassiveWidget(const WidgetOptions& options)
+        {
+            const auto policy = options.focusPolicy.value_or(FocusPolicy::None);
+            const bool clickable = policy == FocusPolicy::Interaction || policy == FocusPolicy::ClickOnly;
+            return {.hitTestMode = clickable ? HitTestMode::Enabled : HitTestMode::ChildrenOnly};
+        }
+    };
+
+    /**
      * @brief Base for UI elements that own and render a tree of children.
      * @ingroup ui
      */
@@ -161,8 +204,11 @@ namespace UI
          */
         virtual SizeRequest layoutSize() const { return size; }
 
-        /// Insets for inside-aligned children and container slots in canvas units.
+        /// Original padding request. Changes take effect on the next layout.
         Padding padding;
+
+        /// @return Current margins in canvas units using the style captured at construction.
+        Insets resolvedInsets() const { return padding.resolve(styleInsets); }
 
         /// Include in ordinary parent measurement. Containers measure every participating slot.
         bool affectsParentSize;
@@ -289,19 +335,23 @@ namespace UI
 
         /**
          * @brief Append a child in sibling order. Create windows with Canvas::create().
-         * @tparam T Widget subclass constructible from its nested Options type.
+         * @tparam T Widget subclass constructible from its nested Options type containing WidgetOptions widget.
          * @param options Initial configuration passed to the child.
          * @return A borrowed reference to the child owned by this widget.
          * @warning Destruction of the child or an owning ancestor invalidates the reference.
          *
          * @code
          * auto& parent = canvas.create<UI::Panel>({
-         *     .size = {.width = UI::Dimension::fixed(200), .height = UI::Dimension::fixed(100)},
-         *     .position = UI::Position::manual({.x = 20, .y = 20})
+         *     .widget = {.layout = {
+         *         .size = {.width = UI::Dimension::fixed(200), .height = UI::Dimension::fixed(100)},
+         *         .position = UI::Position::manual({.x = 20, .y = 20})
+         *     }}
          * });
          * auto& child = parent.createChild<UI::Panel>({
-         *     .size = {.width = UI::Dimension::fixed(60), .height = UI::Dimension::fixed(40)},
-         *     .position = UI::Position::manual({.x = 8, .y = 8})
+         *     .widget = {.layout = {
+         *         .size = {.width = UI::Dimension::fixed(60), .height = UI::Dimension::fixed(40)},
+         *         .position = UI::Position::manual({.x = 8, .y = 8})
+         *     }}
          * });
          * child.background = {80, 160, 220, 255};
          * @endcode
@@ -310,7 +360,7 @@ namespace UI
         T& createChild(typename T::Options options)
         {
             static_assert(!T::canvasOnly, "Use Canvas::create() for top-level windows.");
-            return attach(std::make_unique<T>(childTheme(options.theme), options));
+            return attach(std::make_unique<T>(childTheme(options.widget.theme), options));
         }
 
         /// @return Last measurement, initially zero. Stretched axes report only their minimum.
@@ -456,25 +506,21 @@ namespace UI
         virtual void onKeyEventBubble(KeyEvent& event) { (void)event; }
 
         /**
-         * @brief Initialise a widget's local rectangle.
-         * @param selected Theme selected before construction so internal children inherit immediately.
-         * @param size Initial width and height requests.
-         * @param name Optional diagnostic name copied at construction.
-         * @param mode Initial pointer targeting mode.
-         * @param allowDirectDestruction False protects children required by their owner.
-         * @param position Manual coordinates or aligned placement, defaulting to inside top left.
-         * @param padding Insets for the widget's interior.
-         * @param affectsParentSize Include this widget in ordinary parent measurement.
-         * @param focusPolicy Allowed ways of acquiring logical keyboard focus.
+         * @brief Resolve shared caller overrides once against the concrete widget's defaults.
+         * @param selected Theme already selected by Canvas::create() or createChild() for this subtree.
+         * @param options Caller requests. The name is copied and layout requests remain editable.
+         * @param defaults Fallback policies and style insets provided by the concrete widget.
          */
-        explicit Widget(ThemeHandle selected, SizeRequest size, std::string_view name = {},
-                        HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
-                        Position position = {}, Padding padding = {},
-                        bool affectsParentSize = true, FocusPolicy focusPolicy = FocusPolicy::None)
-            : size(size), position(position), padding(padding),
-              affectsParentSize(affectsParentSize),
-              name(name), mode(mode), policy(focusPolicy),
-              allowDirectDestruction(allowDirectDestruction), activeTheme(std::move(selected)) {}
+        explicit Widget(ThemeHandle selected, const WidgetOptions& options, WidgetDefaults defaults = {})
+            : size(options.layout.size), position(options.layout.position), padding(options.layout.padding),
+              affectsParentSize(options.layout.affectsParentSize.value_or(defaults.affectsParentSize)),
+              name(options.name), mode(options.hitTestMode.value_or(defaults.hitTestMode)),
+              policy(options.focusPolicy.value_or(defaults.focusPolicy)),
+              allowDirectDestruction(options.allowDirectDestruction.value_or(defaults.allowDirectDestruction)),
+              activeTheme(std::move(selected)), styleInsets(defaults.padding) {}
+
+        /// @return Whether this widget permits direct destroy() requests after applying defaults.
+        bool allowsDirectDestruction() const { return allowDirectDestruction; }
 
         /**
          * @brief Override to provide a custom hit shape.
@@ -510,7 +556,7 @@ namespace UI
          */
         virtual Size measure() const
         {
-            Size result = padding.extent();
+            Size result = resolvedInsets().extent();
             for (const auto& child : children)
             {
                 if (!child->occupiesSlot() || !child->affectsParentSize)
@@ -533,7 +579,7 @@ namespace UI
             // A zero reference isolates the anchor and offset from the unknown parent size.
             const auto zero = child.resolvePosition({}, {});
             const auto factors = child.position.alignmentFactors();
-            const auto insets = child.position.usesParentPadding() ? padding.extent() : Size{};
+            const auto insets = child.position.usesParentPadding() ? resolvedInsets().extent() : Size{};
             Size needed = desired;
             const auto request = layoutSize();
             if (request.width.isDynamic())
@@ -551,7 +597,7 @@ namespace UI
         virtual void arrangeChildren()
         {
             const SDL_FRect full{0, 0, resolved.local.w, resolved.local.h};
-            const auto inner = padding.inset(full);
+            const auto inner = resolvedInsets().inset(full);
             for (const auto& child : children)
                 if (child->occupiesSlot())
                     arrangeChild(*child, child->resolvePosition(full, inner));
@@ -835,7 +881,7 @@ namespace UI
             if (!needed && !warned)
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                             "Layout: %s cannot fit its parent's dynamic %s. Ignoring this axis. "
-                            "For an overlay set affectsParentSize = false.", debugPath().c_str(),
+                            "For an overlay set widget.layout.affectsParentSize = false.", debugPath().c_str(),
                             horizontal ? "width" : "height");
             warned = !needed;
 #else
@@ -941,6 +987,7 @@ namespace UI
         }
 
         ThemeHandle activeTheme; ///< Immutable styles shared with descendants until overridden.
+        Insets styleInsets; ///< Style snapshot used only for inherited padding.
         /// Borrowed owning parent, null for a standalone widget or canvas root.
         Widget* parent = nullptr;
         /// Exclusively owned children in sibling order. Moving a pointer preserves its widget's address.
