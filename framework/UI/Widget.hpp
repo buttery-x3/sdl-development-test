@@ -153,7 +153,7 @@ namespace UI
         SizeRequest size;
 
         /// Manual top-left coordinates or aligned placement. Containers override both.
-        Positioning position;
+        Position position;
 
         /**
          * @brief Read the sizing rules used for measurement and allocation.
@@ -297,11 +297,11 @@ namespace UI
          * @code
          * auto& parent = canvas.create<UI::Panel>({
          *     .size = {.width = UI::Dimension::fixed(200), .height = UI::Dimension::fixed(100)},
-         *     .position = UI::relative(20, 20)
+         *     .position = UI::Position::manual({.x = 20, .y = 20})
          * });
          * auto& child = parent.createChild<UI::Panel>({
          *     .size = {.width = UI::Dimension::fixed(60), .height = UI::Dimension::fixed(40)},
-         *     .position = UI::relative(8, 8)
+         *     .position = UI::Position::manual({.x = 8, .y = 8})
          * });
          * child.background = {80, 160, 220, 255};
          * @endcode
@@ -469,7 +469,7 @@ namespace UI
          */
         explicit Widget(ThemeHandle selected, SizeRequest size, std::string_view name = {},
                         HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
-                        Positioning position = {}, Padding padding = {},
+                        Position position = {}, Padding padding = {},
                         bool affectsParentSize = true, FocusPolicy focusPolicy = FocusPolicy::None)
             : size(size), position(position), padding(padding),
               affectsParentSize(affectsParentSize),
@@ -532,14 +532,8 @@ namespace UI
             const auto desired = child.desiredSize();
             // A zero reference isolates the anchor and offset from the unknown parent size.
             const auto zero = child.resolvePosition({}, {});
-            SDL_FPoint factors{};
-            Size insets{};
-            if (const auto* aligned = std::get_if<Placement>(&child.position))
-            {
-                factors = pointFactors(aligned->alignment.point);
-                if (aligned->alignment.direction == OffsetDirection::Inside)
-                    insets = padding.extent();
-            }
+            const auto factors = child.position.alignmentFactors();
+            const auto insets = child.position.usesParentPadding() ? padding.extent() : Size{};
             Size needed = desired;
             const auto request = layoutSize();
             if (request.width.isDynamic())
@@ -809,14 +803,9 @@ namespace UI
          */
         SDL_FRect resolvePosition(SDL_FRect full, SDL_FRect inner) const
         {
-            const auto* aligned = std::get_if<Placement>(&position);
-            const auto area = aligned && aligned->alignment.direction == OffsetDirection::Inside ? inner : full;
+            const auto area = position.referenceArea(full, inner);
             const auto allocation = layoutSize().allocate(resolved.desired, {area.w, area.h});
-            if (aligned)
-                return aligned->resolve(area, allocation);
-
-            const auto manual = std::get<Position>(position);
-            return {full.x + manual.x, full.y + manual.y, allocation.width, allocation.height};
+            return position.resolve(area, allocation);
         }
 
         /**

@@ -2,7 +2,7 @@
 
 **Recorded on 2026-12-28**
 
-**Status — unified dimensions implemented, remaining design pending.** Read this before discussing registration or refactoring widget constructors. The examples illustrate the intended design. The headers and generated API reference describe what compiles today.
+**Status — unified dimensions and positioning implemented, remaining design pending.** Read this before discussing registration or refactoring widget constructors. The examples illustrate the intended design. The headers and generated API reference describe what compiles today.
 
 We want to be able to read a construction site and understand which object owns each setting, what choices were made and which defaults still apply. Clarity and predictable autocomplete take priority over brevity, including when writing code with an AI assistant.
 
@@ -65,7 +65,7 @@ Runtime discovery through a selected `Object*` is desirable later. It is separat
 
 ## Where to resume
 
-Unified dimensions are in place. `SizeRequest` holds a `Dimension` per axis. Fixed takes an exact extent. Dynamic and stretch accept optional limits. Measurement and allocation produce numeric `Size` values. Positioning, padding and shared widget options remain future work.
+Unified dimensions are in place. `SizeRequest` holds a `Dimension` per axis. Fixed takes an exact extent. Dynamic and stretch accept optional limits. Measurement and allocation produce numeric `Size` values. `Position::manual()` ignores padding. `Position::aligned()` uses `offset.direction` to choose both the reference rectangle and the direction of positive edge offsets, even at zero displacement. Padding helpers and shared widget options remain future work.
 
 Defer the reflection implementation. When revisiting it, first demonstrate one nested option, one writable runtime property and one read-only value. Evaluate the code needed to add one property. The descriptor format, enumeration mechanism, dynamic type lookup, lifetime of borrowed views and any named registry remain open. No common reflection base, code generator, serialization format, importer or automatic editor has been chosen.
 

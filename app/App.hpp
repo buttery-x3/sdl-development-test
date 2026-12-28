@@ -98,7 +98,11 @@ public:
         inspector = &canvas->create<InspectorWindow>({
             .name = "Inspector",
             .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
-            .position = UI::align(UI::Point::TopRight, UI::inside(UI::Point::TopRight), {24, 24}),
+            .position = UI::Position::aligned({
+                .anchor = UI::Point::TopRight,
+                .alignment = UI::Point::TopRight,
+                .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
+            }),
             .allowDirectDestruction = false,
             .title = "Inspector",
             .padding = UI::padding(14),

@@ -25,7 +25,7 @@ namespace UI
             /// Independent width and height requests. Omitted axes are fixed at zero.
             SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
-            Positioning position = {};
+            Position position = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// Replace the theme's panel style for this widget only.

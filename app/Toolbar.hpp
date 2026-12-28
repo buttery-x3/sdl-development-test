@@ -38,7 +38,11 @@ public:
     Toolbar(UI::ThemeHandle selected, const Options& options)
         : Panel(selected, {.name = "Toolbar",
                           .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
-                          .position = UI::align(UI::Point::TopLeft, UI::inside(UI::Point::TopLeft), {8, 8}),
+                          .position = UI::Position::aligned({
+                              .anchor = UI::Point::TopLeft,
+                              .alignment = UI::Point::TopLeft,
+                              .offset = {.direction = UI::OffsetDirection::Inside, .x = 8, .y = 8}
+                          }),
                           .padding = UI::padding(0),
                           .allowDirectDestruction = false, .background = SDL_Color{30, 39, 53, 255}}),
           canvas(options.canvas), inspector(options.inspector),
@@ -87,7 +91,7 @@ private:
         Icon(UI::ThemeHandle selected, const Options& options)
             : Widget(selected, {.width = UI::Dimension::fixed(24), .height = UI::Dimension::fixed(24)},
                      "Icon", UI::HitTestMode::Disabled, false,
-                     UI::align(UI::Point::Middle), {}, false),
+                     UI::Position::aligned({.anchor = UI::Point::Middle, .alignment = UI::Point::Middle}), {}, false),
               symbol(options.symbol), colour(options.colour) {}
 
     private:

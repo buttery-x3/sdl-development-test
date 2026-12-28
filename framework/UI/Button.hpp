@@ -33,7 +33,7 @@ namespace UI
             /// Independent width and height requests. Omitted axes are fixed at zero.
             SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
-            Positioning position = {};
+            Position position = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
@@ -83,7 +83,7 @@ namespace UI
               label(createChild<Label>({
                   .name = "Caption",
                   .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                  .position = align(Point::Middle),
+                  .position = Position::aligned({.anchor = Point::Middle, .alignment = Point::Middle}),
                   .allowDirectDestruction = false,
                   .engine = options.engine,
                   .textStyle = options.textStyle.orDefault(

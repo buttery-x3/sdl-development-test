@@ -23,7 +23,7 @@ public:
     {
         std::string_view name = {}; ///< Optional diagnostic name copied by the widget.
         UI::SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
-        UI::Positioning position = {}; ///< Position within the parent.
+        UI::Position position = {}; ///< Position within the parent.
         std::optional<UI::Theme> theme = {}; ///< Optional theme for this branch.
         UI::FocusPolicy focusPolicy = UI::FocusPolicy::ClickOnly; ///< Click the scene to leave inspector navigation.
         Framework::World2D& world; ///< Borrowed composition.

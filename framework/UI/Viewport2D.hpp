@@ -21,7 +21,7 @@ namespace UI
      * renderer coordinates as supplied to Canvas, including its origin, not desktop coordinates.
      * @code
      * auto& view = canvas.create<UI::Viewport2D>({
-     *     .size = {.width = UI::Dimension::fixed(320), .height = UI::Dimension::fixed(180)}, .position = UI::relative(100, 60),
+     *     .size = {.width = UI::Dimension::fixed(320), .height = UI::Dimension::fixed(180)}, .position = UI::Position::manual({.x = 100, .y = 60}),
      *     .world = world, .renderer = renderer
      * });
      * canvas.layout();
@@ -36,7 +36,7 @@ namespace UI
         {
             std::string_view name = {}; ///< Optional diagnostic name copied on creation.
             SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
-            Positioning position = {}; ///< Parent-relative placement, ignored by containers.
+            Position position = {}; ///< Parent-relative placement, ignored by containers.
             std::optional<Theme> theme = {}; ///< Optional theme for this branch.
             Padding padding = {}; ///< Insets for child widgets only. The world fills the widget.
             bool affectsParentSize = true; ///< Include in ordinary parent measurement.

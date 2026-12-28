@@ -50,7 +50,7 @@ namespace UI
             /// Independent width and height requests. Omitted axes are fixed at zero.
             SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
-            Positioning position = {};
+            Position position = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
@@ -119,7 +119,7 @@ namespace UI
               titleLabel(titleBar.createChild<Label>({
                   .name = "Title",
                   .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                  .position = align(Point::Left),
+                  .position = Position::aligned({.anchor = Point::Left, .alignment = Point::Left}),
                   .allowDirectDestruction = false,
                   .engine = options.engine,
                   .textStyle = options.textStyle.orDefault(
@@ -130,7 +130,11 @@ namespace UI
               contentPanel(createChild<Panel>({
                   .name = "Content",
                   .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                  .position = align(Point::TopLeft, inside(Point::TopLeft), {0, titleHeight}),
+                  .position = Position::aligned({
+                      .anchor = Point::TopLeft,
+                      .alignment = Point::TopLeft,
+                      .offset = {.y = titleHeight}
+                  }),
                   .padding = Padding{},
                   .allowDirectDestruction = false,
                   .background = SDL_Color{0, 0, 0, 0}
@@ -156,7 +160,7 @@ namespace UI
             controls = &titleBar.createChild<Container>({
                 .name = "TitleControls",
                 .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                .position = align(Point::Right),
+                .position = Position::aligned({.anchor = Point::Right, .alignment = Point::Right}),
                 .allowDirectDestruction = false,
                 .direction = Direction::Horizontal
             });
@@ -272,7 +276,7 @@ namespace UI
                 return;
 
             // Windows belong directly to the canvas, so the visible top left is the manual position.
-            position = relative(area.x, area.y);
+            position = Position::manual({.x = area.x, .y = area.y});
         }
 
         /// Toggle only the content so the same button can expand the window again.

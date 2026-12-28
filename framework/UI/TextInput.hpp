@@ -46,7 +46,7 @@ namespace UI
         {
             std::string_view name = {}; ///< Diagnostic widget name.
             SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
-            Positioning position = {}; ///< Parent placement outside a container.
+            Position position = {}; ///< Parent placement outside a container.
             std::optional<Theme> theme = {}; ///< Optional theme for this subtree.
             bool affectsParentSize = true; ///< Include in ordinary parent measurement.
             bool allowDirectDestruction = true; ///< False protects a composite control's field.

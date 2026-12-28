@@ -31,7 +31,7 @@ namespace UI
      * canvas.origin = {20, 20};
      * auto& panel = canvas.create<UI::Panel>({
      *     .size = {.width = UI::Dimension::fixed(100), .height = UI::Dimension::fixed(50)},
-     *     .position = UI::relative(10, 5)
+     *     .position = UI::Position::manual({.x = 10, .y = 5})
      * });
      * canvas.render(renderer); // Panel draws at (30, 25).
      * @endcode

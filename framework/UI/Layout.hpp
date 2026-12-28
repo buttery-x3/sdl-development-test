@@ -22,11 +22,12 @@
  * root uses its manual coordinates or alignment offset without a parent.
  *
  * @section layout_placement Manual coordinates and aligned offsets
- * relative(x, y) positions the child's top left from the full parent origin.
- * align(point) matches that anchor to the same point in the padded interior.
- * Omitted positioning means inside top left. An explicit outside() alignment
- * uses the full parent rectangle. Inside offsets point inward on edge axes,
- * outside offsets point outward. Centred axes always use right and down.
+ * Position::manual() places the child's top left from the full parent origin.
+ * Position::aligned() matches a child anchor to a parent alignment point.
+ * Omitted positioning matches both top left corners using the padded interior.
+ * OffsetDirection::Inside uses that interior and directs positive edge offsets inward.
+ * OffsetDirection::Outside uses the full rectangle even at zero offset and directs
+ * positive edge offsets outward. Centred axes always use right and down.
  * At zero offset the points coincide. The anchor determines which side the
  * child occupies. Neither mode clips. Canvas children use the invisible root.
  *
@@ -268,32 +269,23 @@ namespace UI
         BottomLeft, Bottom, BottomRight
     };
 
-    /// Sign convention for offsets along an edge axis of the parent.
-    enum class OffsetDirection { Inside, Outside };
+    /// Select the parent reference rectangle even at zero displacement, and orient positive edge offsets.
+    enum class OffsetDirection
+    {
+        Inside, ///< Use the padded interior and move towards the centre.
+        Outside ///< Use the full parent rectangle and move away from the centre.
+    };
+
+    /// Displacement in canvas units. Centred axes always increase rightwards or downwards.
+    struct Offset
+    {
+        OffsetDirection direction = OffsetDirection::Inside; ///< Selects padding and edge signs even when x and y are zero.
+        float x = 0; ///< Horizontal displacement from the parent alignment point.
+        float y = 0; ///< Vertical displacement from the parent alignment point.
+    };
 
     /// Child alignment across a container's stacking direction.
     enum class CrossAlignment { Start, Middle, End };
-
-    /// Parent reference point and offset convention, independent of the child anchor.
-    struct Alignment
-    {
-        Point point = Point::TopLeft; ///< Reference on the parent rectangle.
-        OffsetDirection direction = OffsetDirection::Inside; ///< Direction of positive edge offsets.
-    };
-
-    /**
-     * @brief Direct positive edge offsets towards the parent's centre.
-     * @param point Parent reference point.
-     * @return Alignment that preserves screen direction on centred axes.
-     */
-    constexpr Alignment inside(Point point) { return {point, OffsetDirection::Inside}; }
-
-    /**
-     * @brief Direct positive edge offsets away from the parent's centre.
-     * @param point Parent reference point.
-     * @return Alignment that preserves screen direction on centred axes.
-     */
-    constexpr Alignment outside(Point point) { return {point, OffsetDirection::Outside}; }
 
     /**
      * @brief Convert a rectangle point into horizontal and vertical fractions.
@@ -381,43 +373,32 @@ namespace UI
     constexpr Padding padding(float all) { return padding(all, all); }
 
     /// Manual coordinates measured from the full parent origin.
-    struct Position
+    struct ManualPosition
     {
         float x = 0; ///< Distance right.
         float y = 0; ///< Distance down.
     };
 
-    /**
-     * @param x Distance right of the parent's left edge.
-     * @param y Distance below the parent's top edge.
-     * @return Manual top-left position ignoring parent padding.
-     */
-    constexpr Position relative(float x, float y) { return {x, y}; }
-
-    /// Place an anchor on the child relative to an alignment point on the parent.
-    struct Placement
+    /// Place a point on the child relative to a point on the parent.
+    struct AlignedPosition
     {
         Point anchor = Point::TopLeft; ///< Child point placed at the reference plus offset.
-        Alignment alignment = inside(Point::TopLeft); ///< Parent point and offset convention.
-        SDL_FPoint offset = {}; ///< Additional displacement in alignment coordinates.
+        Point alignment = Point::TopLeft; ///< Parent point on the rectangle chosen by offset.direction.
+        Offset offset = {}; ///< Defaults to the padded interior with zero displacement.
 
-        /**
-         * @brief Convert between signed placement offsets and canvas movement.
-         * @param delta Displacement in either coordinate system.
-         * @return Displacement with reversed axes flipped. Applying twice restores the input.
-         */
-        constexpr SDL_FPoint orientDelta(SDL_FPoint delta) const
+        /// @return Offset converted to signed canvas displacement using the parent alignment.
+        constexpr SDL_FPoint displacement() const
         {
-            const auto p = pointFactors(alignment.point);
+            const auto p = pointFactors(alignment);
             // At the near edge, inside is positive. At the far edge it is negative.
             // A centred axis has no edge, so outside never reverses it.
-            const float nearSign = alignment.direction == OffsetDirection::Inside ? 1.0f : -1.0f;
+            const float nearSign = offset.direction == OffsetDirection::Inside ? 1.0f : -1.0f;
             const auto sign = [nearSign](float factor) {
                 if (factor == 0.5f)
                     return 1.0f;
                 return factor == 0 ? nearSign : -nearSign;
             };
-            return {delta.x * sign(p.x), delta.y * sign(p.y)};
+            return {offset.x * sign(p.x), offset.y * sign(p.y)};
         }
 
         /**
@@ -428,34 +409,97 @@ namespace UI
          */
         constexpr SDL_FRect resolve(SDL_FRect area, Size child) const
         {
-            const auto p = pointFactors(alignment.point);
+            const auto p = pointFactors(alignment);
             const auto a = pointFactors(anchor);
-            const auto delta = orientDelta(offset);
+            const auto delta = displacement();
             return {area.x + area.w * p.x - child.width * a.x + delta.x,
                     area.y + area.h * p.y - child.height * a.y + delta.y,
                     child.width, child.height};
         }
     };
 
-    /// A single request is either aligned (default inside top left) or manual.
-    using Positioning = std::variant<Placement, Position>;
-
     /**
-     * @param anchor Point on the child.
-     * @param alignment Parent point, reference rectangle and offset direction.
-     * @param offset Additional distance in alignment coordinates.
-     * @return Aligned request. For example, align(Point::TopRight, outside(Point::BottomLeft), {20, 10}).
+     * @brief Request either manual coordinates or aligned placement. Containers override both.
+     * @code
+     * panel.position = UI::Position::manual({.x = 100, .y = 50});
+     * badge.position = UI::Position::aligned({
+     *     .anchor = UI::Point::TopRight,
+     *     .alignment = UI::Point::BottomLeft,
+     *     .offset = {.direction = UI::OffsetDirection::Outside, .x = 20, .y = 10}
+     * });
+     * @endcode
      */
-    constexpr Placement align(Point anchor, Alignment alignment, SDL_FPoint offset = {})
+    class Position
     {
-        return {anchor, alignment, offset};
-    }
+        /// Mutually exclusive descriptions of a child's position.
+        using Request = std::variant<ManualPosition, AlignedPosition>;
+        Request request = AlignedPosition{}; ///< Stored independently of the arranged rectangle.
 
-    /**
-     * @param point Shared anchor and inside alignment point.
-     * @return Aligned request relative to the parent's padded interior.
-     */
-    constexpr Placement align(Point point) { return align(point, inside(point)); }
+        /**
+         * @brief Construct through the named factories.
+         * @param value Coordinates or alignment rules to retain.
+         */
+        constexpr explicit Position(Request value) : request(value) {}
+
+    public:
+        /// Match the child's top left to the parent's padded top left.
+        constexpr Position() = default;
+
+        /**
+         * @param coordinates Child's top left from the full parent origin, in canvas units.
+         * @return A manual request that ignores parent padding.
+         */
+        static constexpr Position manual(ManualPosition coordinates) { return Position(coordinates); }
+
+        /**
+         * @param placement Child anchor, parent alignment and optional directed offset.
+         * @return An aligned request that follows changes to the parent rectangle.
+         */
+        static constexpr Position aligned(AlignedPosition placement) { return Position(placement); }
+
+        /// @return True for explicit coordinates relative to the full parent origin.
+        constexpr bool isManual() const { return std::holds_alternative<ManualPosition>(request); }
+
+        /// @return True for placement using an anchor and alignment.
+        constexpr bool isAligned() const { return std::holds_alternative<AlignedPosition>(request); }
+
+        /// @return True only for inside offsets. Measurement and arrangement use the same padding rule.
+        constexpr bool usesParentPadding() const
+        {
+            const auto* placement = std::get_if<AlignedPosition>(&request);
+            return placement && placement->offset.direction == OffsetDirection::Inside;
+        }
+
+        /// @return Parent alignment fractions for dynamic measurement, both zero for manual coordinates.
+        constexpr SDL_FPoint alignmentFactors() const
+        {
+            if (const auto* placement = std::get_if<AlignedPosition>(&request))
+                return pointFactors(placement->alignment);
+            return {};
+        }
+
+        /**
+         * @param full Full parent rectangle in local coordinates.
+         * @param inner Padded interior in the same space.
+         * @return Reference rectangle for both stretch allocation and placement.
+         */
+        constexpr SDL_FRect referenceArea(SDL_FRect full, SDL_FRect inner) const
+        {
+            return usesParentPadding() ? inner : full;
+        }
+
+        /**
+         * @param area Rectangle selected by referenceArea().
+         * @param child Allocated child size in canvas units.
+         * @return Child rectangle in the same space as area.
+         */
+        constexpr SDL_FRect resolve(SDL_FRect area, Size child) const
+        {
+            if (const auto* coordinates = std::get_if<ManualPosition>(&request))
+                return {area.x + coordinates->x, area.y + coordinates->y, child.width, child.height};
+            return std::get<AlignedPosition>(request).resolve(area, child);
+        }
+    };
 
     /** @} */
 
