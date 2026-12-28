@@ -29,7 +29,10 @@ namespace UI
      * @code
      * UI::Canvas canvas(AppTheme::dark());
      * canvas.origin = {20, 20};
-     * auto& panel = canvas.create<UI::Panel>({.size = {100, 50}, .position = UI::relative(10, 5)});
+     * auto& panel = canvas.create<UI::Panel>({
+     *     .size = {.width = UI::Dimension::fixed(100), .height = UI::Dimension::fixed(50)},
+     *     .position = UI::relative(10, 5)
+     * });
      * canvas.render(renderer); // Panel draws at (30, 25).
      * @endcode
      */
@@ -125,7 +128,8 @@ namespace UI
          */
         void layout(SDL_Renderer* renderer = Graphics::renderer())
         {
-            root.size = size(renderer);
+            const auto extent = size(renderer);
+            root.size = {.width = Dimension::fixed(extent.width), .height = Dimension::fixed(extent.height)};
             root.layoutTree(origin);
         }
 
@@ -762,7 +766,7 @@ namespace UI
                 Widget::arrangeChildren();
                 for (const auto& child : childWidgets())
                     if (child->participatesInLayout())
-                        arrangeChild(*child, constrainToCanvas(child->localBounds(), size));
+                        arrangeChild(*child, constrainToCanvas(child->localBounds(), desiredSize()));
             }
 
             /// Supply the required draw hook without producing visible content.

@@ -88,7 +88,7 @@ public:
 
         auto& viewport = canvas->create<CompositionViewport>({
             .name = "Composition",
-            .sizing = UI::stretch(),
+            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()},
             .world = *world,
             .renderer = renderer,
             .selection = selection
@@ -97,9 +97,8 @@ public:
 
         inspector = &canvas->create<InspectorWindow>({
             .name = "Inspector",
-            .size = {264, 0},
+            .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
             .position = UI::align(UI::Point::TopRight, UI::inside(UI::Point::TopRight), {24, 24}),
-            .sizing = {.height = UI::SizeMode::Dynamic},
             .allowDirectDestruction = false,
             .title = "Inspector",
             .padding = UI::padding(14),

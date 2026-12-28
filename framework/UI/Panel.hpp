@@ -22,12 +22,10 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Requested dimensions in canvas units for fixed axes only.
-            Size size = {};
+            /// Independent width and height requests. Omitted axes are fixed at zero.
+            SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
             Positioning position = {};
-            /// Choose fixed, dynamic or stretch sizing and limits independently per axis.
-            Sizing sizing = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// Replace the theme's panel style for this widget only.
@@ -51,7 +49,7 @@ namespace UI
          */
         Panel(ThemeHandle selected, const Options& options)
             : Widget(selected, options.size, options.name, HitTestMode::Enabled,
-                     options.allowDirectDestruction, options.position, options.sizing,
+                     options.allowDirectDestruction, options.position,
                      options.padding.value_or(options.style.value_or(selected->panel).padding), options.affectsParentSize, options.focusPolicy),
               background(options.background.value_or(options.style.value_or(selected->panel).background)) {}
 

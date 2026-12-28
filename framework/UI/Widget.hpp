@@ -149,20 +149,17 @@ namespace UI
         /// Switch between visible and hidden locally. A collapsed widget becomes visible.
         void toggleVisibility() { localVisibility == Visibility::Visible ? hide() : show(); }
 
-        /// Requested dimensions for fixed axes only.
-        Size size;
+        /// Independent width and height requests. Omitted axes are fixed at zero.
+        SizeRequest size;
 
         /// Manual top-left coordinates or aligned placement. Containers override both.
         Positioning position;
-
-        /// Independent width and height policies, applied at the next layout.
-        Sizing sizing;
 
         /**
          * @brief Read the sizing rules used for measurement and allocation.
          * @return The requested rules unless a widget temporarily overrides them, e.g. a folded window.
          */
-        virtual Sizing layoutSizing() const { return sizing; }
+        virtual SizeRequest layoutSize() const { return size; }
 
         /// Insets for inside-aligned children and container slots in canvas units.
         Padding padding;
@@ -298,8 +295,14 @@ namespace UI
          * @warning Destruction of the child or an owning ancestor invalidates the reference.
          *
          * @code
-         * auto& parent = canvas.create<UI::Panel>({.size = {200, 100}, .position = UI::relative(20, 20)});
-         * auto& child = parent.createChild<UI::Panel>({.size = {60, 40}, .position = UI::relative(8, 8)});
+         * auto& parent = canvas.create<UI::Panel>({
+         *     .size = {.width = UI::Dimension::fixed(200), .height = UI::Dimension::fixed(100)},
+         *     .position = UI::relative(20, 20)
+         * });
+         * auto& child = parent.createChild<UI::Panel>({
+         *     .size = {.width = UI::Dimension::fixed(60), .height = UI::Dimension::fixed(40)},
+         *     .position = UI::relative(8, 8)
+         * });
          * child.background = {80, 160, 220, 255};
          * @endcode
          */
@@ -455,21 +458,20 @@ namespace UI
         /**
          * @brief Initialise a widget's local rectangle.
          * @param selected Theme selected before construction so internal children inherit immediately.
-         * @param size Initial dimensions in canvas units.
+         * @param size Initial width and height requests.
          * @param name Optional diagnostic name copied at construction.
          * @param mode Initial pointer targeting mode.
          * @param allowDirectDestruction False protects children required by their owner.
          * @param position Manual coordinates or aligned placement, defaulting to inside top left.
-         * @param sizing Initial size policies and limits.
          * @param padding Insets for the widget's interior.
          * @param affectsParentSize Include this widget in ordinary parent measurement.
          * @param focusPolicy Allowed ways of acquiring logical keyboard focus.
          */
-        explicit Widget(ThemeHandle selected, Size size, std::string_view name = {},
+        explicit Widget(ThemeHandle selected, SizeRequest size, std::string_view name = {},
                         HitTestMode mode = HitTestMode::Enabled, bool allowDirectDestruction = true,
-                        Positioning position = {}, Sizing sizing = {}, Padding padding = {},
+                        Positioning position = {}, Padding padding = {},
                         bool affectsParentSize = true, FocusPolicy focusPolicy = FocusPolicy::None)
-            : size(size), position(position), sizing(sizing), padding(padding),
+            : size(size), position(position), padding(padding),
               affectsParentSize(affectsParentSize),
               name(name), mode(mode), policy(focusPolicy),
               allowDirectDestruction(allowDirectDestruction), activeTheme(std::move(selected)) {}
@@ -539,9 +541,10 @@ namespace UI
                     insets = padding.extent();
             }
             Size needed = desired;
-            if (sizing.width == SizeMode::Dynamic)
+            const auto request = layoutSize();
+            if (request.width.isDynamic())
                 needed.width = child.fitExtent(zero.x, desired.width, factors.x, true) + insets.width;
-            if (sizing.height == SizeMode::Dynamic)
+            if (request.height.isDynamic())
                 needed.height = child.fitExtent(zero.y, desired.height, factors.y, false) + insets.height;
             return needed;
         }
@@ -808,7 +811,7 @@ namespace UI
         {
             const auto* aligned = std::get_if<Placement>(&position);
             const auto area = aligned && aligned->alignment.direction == OffsetDirection::Inside ? inner : full;
-            const auto allocation = layoutSizing().allocate(resolved.desired, {area.w, area.h});
+            const auto allocation = layoutSize().allocate(resolved.desired, {area.w, area.h});
             if (aligned)
                 return aligned->resolve(area, allocation);
 
@@ -859,8 +862,8 @@ namespace UI
                 return;
             for (const auto& child : children)
                 child->measureTree();
-            const auto rules = layoutSizing();
-            resolved.desired = rules.resolve(size, rules.needsContent() ? measure() : Size{});
+            const auto rules = layoutSize();
+            resolved.desired = rules.measure(rules.needsContent() ? measure() : Size{});
         }
 
         /**

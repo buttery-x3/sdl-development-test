@@ -2,7 +2,7 @@
 
 **Recorded on 2026-12-28**
 
-**Status — agreed design direction, pending implementation.** Read this before discussing registration or refactoring widget constructors. The examples illustrate the intended design. The headers and generated API reference describe what compiles today.
+**Status — unified dimensions implemented, remaining design pending.** Read this before discussing registration or refactoring widget constructors. The examples illustrate the intended design. The headers and generated API reference describe what compiles today.
 
 We want to be able to read a construction site and understand which object owns each setting, what choices were made and which defaults still apply. Clarity and predictable autocomplete take priority over brevity, including when writing code with an AI assistant.
 
@@ -14,7 +14,7 @@ We want to be able to read a construction site and understand which object owns 
 - Prefer named construction functions scoped to the type they construct. Keep equivalent shorthands to a minimum. Small helpers are useful when they explain a relationship or policy. We have no need for a framework-wide fluent builder or variadic argument language to achieve this.
 - Make property registration optional. Ordinary construction, property access and debugging must work independently of it. Target the current Windows and web toolchains. Explore a small in-house C++20 design before taking on dependencies, external code generation or newer language features.
 
-For unified dimensions, prefer named limits within the axis they constrain. This is the preferred construction syntax. The exact type names and internal representation remain open.
+Use named limits within the axis they constrain. Today the options accept `.size` directly. The surrounding `.widget` and `.layout` groups illustrate the proposed shared options.
 
 ```cpp
 .widget = {
@@ -65,7 +65,7 @@ Runtime discovery through a selected `Object*` is desirable later. It is separat
 
 ## Where to resume
 
-Start with unified dimensions. Preserve the distinction between a request, a measured size and the space allocated by a parent. Check the toolbar's dynamic sizing, stretch sharing in containers and temporary title-bar height overrides in collapsed windows. Then revisit positioning, padding and shared widget options.
+Unified dimensions are in place. `SizeRequest` holds a `Dimension` per axis. Fixed takes an exact extent. Dynamic and stretch accept optional limits. Measurement and allocation produce numeric `Size` values. Positioning, padding and shared widget options remain future work.
 
 Defer the reflection implementation. When revisiting it, first demonstrate one nested option, one writable runtime property and one read-only value. Evaluate the code needed to add one property. The descriptor format, enumeration mechanism, dynamic type lookup, lifetime of borrowed views and any named registry remain open. No common reflection base, code generator, serialization format, importer or automatic editor has been chosen.
 

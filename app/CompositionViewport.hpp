@@ -22,9 +22,8 @@ public:
     struct Options
     {
         std::string_view name = {}; ///< Optional diagnostic name copied by the widget.
-        UI::Size size = {}; ///< Dimensions for fixed axes.
+        UI::SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
         UI::Positioning position = {}; ///< Position within the parent.
-        UI::Sizing sizing = {}; ///< Use UI::stretch() for a full-canvas view.
         std::optional<UI::Theme> theme = {}; ///< Optional theme for this branch.
         UI::FocusPolicy focusPolicy = UI::FocusPolicy::ClickOnly; ///< Click the scene to leave inspector navigation.
         Framework::World2D& world; ///< Borrowed composition.
@@ -40,7 +39,7 @@ public:
     CompositionViewport(UI::ThemeHandle selected, const Options& options)
         : UI::Viewport2D(std::move(selected), {
               .name = options.name, .size = options.size, .position = options.position,
-              .sizing = options.sizing, .focusPolicy = options.focusPolicy,
+              .focusPolicy = options.focusPolicy,
               .world = options.world, .renderer = options.renderer
           }),
           selection(options.selection) {}

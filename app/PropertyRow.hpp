@@ -36,7 +36,7 @@ public:
     PropertyRow(UI::ThemeHandle selected, const Options& options)
         : Container(selected, {
               .name = options.caption,
-              .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+              .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
               .allowDirectDestruction = false,
               .direction = UI::Direction::Horizontal,
               .spacing = 8,
@@ -44,15 +44,14 @@ public:
           }),
           caption(createChild<UI::Label>({
               .name = "Caption",
-              .size = {92, 0},
-              .sizing = {.height = UI::SizeMode::Dynamic},
+              .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()},
               .allowDirectDestruction = false,
               .textStyle = AppStyles::caption(),
               .text = options.caption
           })),
           area(createChild<UI::Panel>({
               .name = "Control",
-              .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+              .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
               .allowDirectDestruction = false,
               .background = SDL_Color{0, 0, 0, 0}
           })) {}

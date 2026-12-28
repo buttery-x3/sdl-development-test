@@ -27,7 +27,7 @@ namespace UI
      * setCollapsed(true) keeps the bar usable. Widget::collapse() removes the entire window from layout.
      * @code
      * auto& tools = canvas.create<UI::Window>({
-     *     .size = {280, 320}, .title = "Tools",
+     *     .size = {.width = UI::Dimension::fixed(280), .height = UI::Dimension::fixed(320)}, .title = "Tools",
      *     .allowsClosing = true, .closeBehaviour = UI::CloseBehaviour::Hide,
      *     .allowsMoving = true, .allowsCollapsing = true
      * });
@@ -47,12 +47,10 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Requested dimensions in canvas units for fixed axes only.
-            Size size = {};
+            /// Independent width and height requests. Omitted axes are fixed at zero.
+            SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
             Positioning position = {};
-            /// Choose fixed, dynamic or stretch sizing and limits independently per axis.
-            Sizing sizing = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
@@ -102,7 +100,7 @@ namespace UI
          */
         Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance)
             : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
-                     .sizing = options.sizing, .padding = options.padding.value_or(appearance.padding),
+                     .padding = options.padding.value_or(appearance.padding),
                      .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction,
                      .focusPolicy = options.focusPolicy,
@@ -112,7 +110,7 @@ namespace UI
               closeBehaviour(options.closeBehaviour),
               titleBar(createChild<Panel>({
                   .name = "TitleBar",
-                  .size = {size.width, titleHeight},
+                  .size = {.width = Dimension::stretch(), .height = Dimension::fixed(titleHeight)},
                   .padding = appearance.titlePadding,
                   .affectsParentSize = false,
                   .allowDirectDestruction = false,
@@ -120,8 +118,8 @@ namespace UI
               })),
               titleLabel(titleBar.createChild<Label>({
                   .name = "Title",
+                  .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                   .position = align(Point::Left),
-                  .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
                   .textStyle = options.textStyle.orDefault(
@@ -131,8 +129,8 @@ namespace UI
               })),
               contentPanel(createChild<Panel>({
                   .name = "Content",
+                  .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                   .position = align(Point::TopLeft, inside(Point::TopLeft), {0, titleHeight}),
-                  .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .padding = Padding{},
                   .allowDirectDestruction = false,
                   .background = SDL_Color{0, 0, 0, 0}
@@ -157,8 +155,8 @@ namespace UI
             titleBar.padding.right = (available - side) / 2;
             controls = &titleBar.createChild<Container>({
                 .name = "TitleControls",
+                .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                 .position = align(Point::Right),
-                .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                 .allowDirectDestruction = false,
                 .direction = Direction::Horizontal
             });
@@ -171,7 +169,7 @@ namespace UI
                 style.textStyle = style.textStyle.orDefault(titleStyle);
                 return &controls->createChild<Button>({
                     .name = name,
-                    .size = {side, side},
+                    .size = {.width = Dimension::fixed(side), .height = Dimension::fixed(side)},
                     .allowDirectDestruction = false,
                     .text = glyph,
                     .engine = options.engine,
@@ -214,11 +212,11 @@ namespace UI
         }
 
         /// @return Original sizing with height pinned to the bar only while the content is collapsed.
-        Sizing layoutSizing() const override
+        SizeRequest layoutSize() const override
         {
-            auto rules = sizing;
+            auto rules = size;
             if (isCollapsed())
-                rules.minHeight = rules.maxHeight = titleHeight;
+                rules.height = Dimension::fixed(titleHeight);
             return rules;
         }
 

@@ -262,8 +262,13 @@ The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) us
 
 ```cpp
 UI::Canvas canvas(AppTheme::dark());
-auto& column = canvas.create<UI::Container>({.size = {180, 100}});
-column.createChild<UI::Button>({.size = {160, 36}, .text = "Save"});
+auto& column = canvas.create<UI::Container>({
+    .size = {.width = UI::Dimension::fixed(180), .height = UI::Dimension::fixed(100)}
+});
+column.createChild<UI::Button>({
+    .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)},
+    .text = "Save"
+});
 ```
 
 Each widget inherits its parent's theme unless `.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
@@ -275,7 +280,10 @@ auto danger = column.theme().button;
 danger.normal = {170, 40, 48, 255};
 danger.hovered = {200, 55, 65, 255};
 danger.pressed = {130, 30, 36, 255};
-column.createChild<UI::Button>({.size = {160, 36}, .text = "Delete", .style = danger});
+column.createChild<UI::Button>({
+    .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)},
+    .text = "Delete", .style = danger
+});
 ```
 
 The sandbox uses [Inter 4.1](https://github.com/rsms/inter/releases/tag/v4.1) Regular and SemiBold and keeps IBM Plex Mono available for diagnostics. CMake supplies the same relative paths on both platforms.

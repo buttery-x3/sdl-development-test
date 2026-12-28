@@ -32,7 +32,7 @@ namespace UI
      * Text, highlight and caret are clipped to the padded interior. The caller owns signal connections.
      * @code
      * auto& input = row.content().createChild<UI::TextInput>({
-     *     .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+     *     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
      *     .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost, .text = "Orange Spark"
      * });
      * submission = input.submitted.connect(this, &Inspector::applyName);
@@ -45,9 +45,8 @@ namespace UI
         struct Options
         {
             std::string_view name = {}; ///< Diagnostic widget name.
-            Size size = {}; ///< Requested fixed dimensions.
+            SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
             Positioning position = {}; ///< Parent placement outside a container.
-            Sizing sizing = {}; ///< Dynamic axes measure the current line and padding.
             std::optional<Theme> theme = {}; ///< Optional theme for this subtree.
             bool affectsParentSize = true; ///< Include in ordinary parent measurement.
             bool allowDirectDestruction = true; ///< False protects a composite control's field.
@@ -159,7 +158,7 @@ namespace UI
          */
         TextInput(ThemeHandle selected, const Options& options, const TextInputStyle& appearance)
             : Widget(selected, options.size, options.name, HitTestMode::Enabled, options.allowDirectDestruction,
-                     options.position, options.sizing, options.padding.value_or(appearance.padding),
+                     options.position, options.padding.value_or(appearance.padding),
                      options.affectsParentSize, options.focusPolicy),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text)),
               originalValue(value), cursor(static_cast<int>(value.size())), selectionAnchor(cursor),

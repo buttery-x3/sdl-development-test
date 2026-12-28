@@ -37,7 +37,7 @@
  * @section layout_sizing Independent axes and overflow
  * Fixed axes use the requested dimension. Dynamic axes measure content, including
  * participating children. Stretch axes request only their minimum during measurement,
- * then fill the parent's allocation during arrangement. All modes honour limits.
+ * then fill the parent's allocation during arrangement. Only dynamic and stretch accept limits.
  * A stretched child uses the same reference rectangle as its position (padded
  * for inside, full for manual or outside). Offsets never reduce the allocation.
  * A detached root has no allocation and remains at its minimum on stretched axes.
@@ -79,7 +79,7 @@
 namespace UI
 {
     /**
-     * @brief Width and height in canvas units, independent of position.
+     * @brief Numeric extents in canvas units. Use SizeRequest to configure a widget.
      * @ingroup layout
      */
     struct Size
@@ -105,79 +105,157 @@ namespace UI
         return area;
     }
 
-    /// Source of a widget's dimension on one axis.
-    enum class SizeMode
+    /// Bounds for a dynamic or stretched axis in canvas units. The minimum wins conflicting limits.
+    struct DimensionLimits
     {
-        Fixed,   ///< Use the requested dimension.
-        Dynamic, ///< Measure the content.
-        Stretch  ///< Request the minimum, then fill the allocation from the parent.
+        float min = 0; ///< Lower bound. Negative values become zero.
+        float max = std::numeric_limits<float>::infinity(); ///< Upper bound, unbounded by default.
+
+        /// @return Effective upper bound after accounting for the minimum.
+        constexpr float maximum() const { return std::max(std::max(0.0f, min), max); }
+
+        /**
+         * @param value Measured content or allocated space in canvas units.
+         * @return Extent within the effective limits.
+         */
+        constexpr float constrain(float value) const
+        {
+            return std::clamp(value, std::max(0.0f, min), maximum());
+        }
     };
 
-    /**
-     * @brief Choose an independent size policy and limits for each axis.
-     * Negative limits become zero. A minimum larger than its maximum wins.
-     * @code
-     * panel.size = {300, 0};
-     * panel.position = UI::relative(16, 16);
-     * panel.sizing = {.height = UI::SizeMode::Dynamic, .minHeight = 100, .maxHeight = 500};
-     * @endcode
-     */
-    struct Sizing
+    /// A single axis request. Each alternative carries only the data its layout rule uses.
+    class Dimension
     {
-        SizeMode width = SizeMode::Fixed;  ///< Only Fixed reads size.width.
-        SizeMode height = SizeMode::Fixed; ///< Only Fixed reads size.height.
-        float minWidth = 0;  ///< Lower width limit in canvas units.
-        float minHeight = 0; ///< Lower height limit in canvas units.
-        float maxWidth = std::numeric_limits<float>::infinity();  ///< Unbounded by default.
-        float maxHeight = std::numeric_limits<float>::infinity(); ///< Unbounded by default.
-
-        /// @return True when measurement needs the widget's natural content size.
-        constexpr bool needsContent() const
+        /// Exact extent independent of content and available space.
+        struct Fixed
         {
-            return width == SizeMode::Dynamic || height == SizeMode::Dynamic;
+            float value; ///< Nonnegative extent in canvas units.
+        };
+
+        /// Fit natural content.
+        struct Dynamic
+        {
+            DimensionLimits limits; ///< Bounds on the measured extent.
+        };
+
+        /// Fill the parent allocation.
+        struct Stretch
+        {
+            DimensionLimits limits; ///< Bounds on the assigned extent.
+        };
+
+        /// Exactly one rule is active for each axis.
+        using Request = std::variant<Fixed, Dynamic, Stretch>;
+        Request request = Fixed{0}; ///< Active sizing rule and its parameters.
+
+        /**
+         * @brief Construct through the named factories.
+         * @param rule Selected rule and its parameters.
+         */
+        constexpr explicit Dimension(Request rule) : request(rule) {}
+
+    public:
+        /// Default to a fixed extent of zero.
+        constexpr Dimension() = default;
+
+        /**
+         * @param value Exact extent in canvas units. Negative values become zero.
+         * @return A fixed request independent of content and available space.
+         */
+        static constexpr Dimension fixed(float value) { return Dimension(Fixed{std::max(0.0f, value)}); }
+
+        /**
+         * @param limits Optional bounds on the natural content size, including padding.
+         * @return An axis measured from content.
+         */
+        static constexpr Dimension dynamic(DimensionLimits limits = {}) { return Dimension(Dynamic{limits}); }
+
+        /**
+         * @param limits Optional bounds on the space assigned by the parent.
+         * @return An axis that reserves its minimum, then fills its allocated space.
+         */
+        static constexpr Dimension stretch(DimensionLimits limits = {}) { return Dimension(Stretch{limits}); }
+
+        /// @return True when this axis has an exact extent.
+        constexpr bool isFixed() const { return std::holds_alternative<Fixed>(request); }
+
+        /// @return True when this axis needs a content measurement.
+        constexpr bool isDynamic() const { return std::holds_alternative<Dynamic>(request); }
+
+        /// @return True when the parent supplies space for this axis during arrangement.
+        constexpr bool isStretch() const { return std::holds_alternative<Stretch>(request); }
+
+        /// @return Limits for sharing space in a container, or no value for a non-stretch axis.
+        constexpr std::optional<DimensionLimits> stretchLimits() const
+        {
+            if (const auto* stretch = std::get_if<Stretch>(&request))
+                return stretch->limits;
+            return std::nullopt;
         }
 
         /**
-         * @brief Select and constrain both dimensions before measuring the parent.
-         * @param size Caller-supplied dimensions.
-         * @param content Natural content dimensions for dynamic axes.
-         * @return Nonnegative desired size with limits applied.
+         * @param content Natural extent in canvas units, used only for dynamic sizing.
+         * @return Exact extent, constrained content or stretch minimum for the parent to reserve.
          */
-        constexpr Size resolve(Size size, Size content) const
+        constexpr float measure(float content) const
         {
-            const float w = std::max(0.0f, minWidth);
-            const float h = std::max(0.0f, minHeight);
-            const float requestedWidth = width == SizeMode::Dynamic ? content.width : size.width;
-            const float requestedHeight = height == SizeMode::Dynamic ? content.height : size.height;
-            return {
-                width == SizeMode::Stretch ? w : std::clamp(requestedWidth, w, std::max(w, maxWidth)),
-                height == SizeMode::Stretch ? h : std::clamp(requestedHeight, h, std::max(h, maxHeight))
-            };
+            if (const auto* fixed = std::get_if<Fixed>(&request))
+                return fixed->value;
+            if (const auto* dynamic = std::get_if<Dynamic>(&request))
+                return dynamic->limits.constrain(content);
+            return std::get<Stretch>(request).limits.constrain(0);
         }
 
         /**
-         * @brief Expand stretched axes after the parent knows its own dimensions.
-         * @param desired Current measurement from resolve(), including stretch minimums.
-         * @param available Parent allocation before positioning, in canvas units.
-         * @return Constrained allocation, preserving fixed and dynamic measurements.
+         * @param desired Result of measure() for this axis.
+         * @param available Space offered by the parent in canvas units.
+         * @return Constrained available space for stretch, otherwise the measured extent.
          */
-        constexpr Size allocate(Size desired, Size available) const
+        constexpr float allocate(float desired, float available) const
         {
-            if (width == SizeMode::Stretch)
-                desired.width = std::clamp(available.width, desired.width, std::max(desired.width, maxWidth));
-            if (height == SizeMode::Stretch)
-                desired.height = std::clamp(available.height, desired.height, std::max(desired.height, maxHeight));
+            if (const auto* stretch = std::get_if<Stretch>(&request))
+                return stretch->limits.constrain(available);
             return desired;
         }
     };
 
     /**
-     * @return Sizing that fills the parent allocation on both axes.
+     * @brief Independent width and height requests. Layout produces numeric Size results.
      * @code
-     * auto& panel = canvas.create<UI::Panel>({.sizing = UI::stretch()});
+     * panel.size = {
+     *     .width = UI::Dimension::fixed(300),
+     *     .height = UI::Dimension::dynamic({.min = 100, .max = 500})
+     * };
      * @endcode
      */
-    constexpr Sizing stretch() { return {.width = SizeMode::Stretch, .height = SizeMode::Stretch}; }
+    struct SizeRequest
+    {
+        Dimension width = {};  ///< Horizontal rule, fixed at zero by default.
+        Dimension height = {}; ///< Vertical rule, fixed at zero by default.
+
+        /// @return True when either axis needs the widget's natural content size.
+        constexpr bool needsContent() const { return width.isDynamic() || height.isDynamic(); }
+
+        /**
+         * @param content Natural content dimensions for dynamic axes.
+         * @return Desired size before the parent distributes available space.
+         */
+        constexpr Size measure(Size content) const
+        {
+            return {width.measure(content.width), height.measure(content.height)};
+        }
+
+        /**
+         * @param desired Current measurement including stretch minimums.
+         * @param available Parent allocation before positioning, in canvas units.
+         * @return Final dimensions after allocating stretched axes.
+         */
+        constexpr Size allocate(Size desired, Size available) const
+        {
+            return {width.allocate(desired.width, available.width), height.allocate(desired.height, available.height)};
+        }
+    };
 
     /// Vertical stacks advance downwards. Horizontal stacks advance to the right.
     enum class Direction { Vertical, Horizontal };

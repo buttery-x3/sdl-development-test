@@ -26,12 +26,10 @@ namespace UI
         {
             /// Optional diagnostic name copied into the widget.
             std::string_view name = {};
-            /// Requested dimensions in canvas units for fixed axes only.
-            Size size = {};
+            /// Independent width and height requests. Omitted axes are fixed at zero.
+            SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
             Positioning position = {};
-            /// Choose fixed, dynamic or stretch sizing and limits independently per axis.
-            Sizing sizing = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// Inset all slots, even when children supply their own positioning.
@@ -59,7 +57,7 @@ namespace UI
             : Widget(selected, options.size, options.name,
                      options.focusPolicy == FocusPolicy::Interaction || options.focusPolicy == FocusPolicy::ClickOnly
                          ? HitTestMode::Enabled : HitTestMode::ChildrenOnly,
-                     options.allowDirectDestruction, options.position, options.sizing, options.padding, options.affectsParentSize, options.focusPolicy),
+                     options.allowDirectDestruction, options.position, options.padding, options.affectsParentSize, options.focusPolicy),
               direction(options.direction),
               spacing(options.spacing), childAlignment(options.childAlignment) {}
 
@@ -129,14 +127,12 @@ namespace UI
                     remaining -= spacing;
                 first = false;
 
-                const auto policy = child->layoutSizing();
+                const auto policy = child->layoutSize();
                 const auto desired = child->desiredSize();
                 const float extent = vertical ? desired.height : desired.width;
-                if ((vertical ? policy.height : policy.width) == SizeMode::Stretch)
-                {
-                    const float limit = vertical ? policy.maxHeight : policy.maxWidth;
-                    flexible.push_back({extent, std::max(extent, limit)});
-                }
+                const auto& axis = vertical ? policy.height : policy.width;
+                if (const auto limits = axis.stretchLimits())
+                    flexible.push_back({extent, limits->maximum()});
                 else
                     remaining -= extent;
             }
@@ -184,7 +180,7 @@ namespace UI
             {
                 if (!child->participatesInLayout())
                     continue;
-                const auto slot = child->layoutSizing().allocate(child->desiredSize(), available);
+                const auto slot = child->layoutSize().allocate(child->desiredSize(), available);
                 const float x = vertical ? inner.x + (inner.w - slot.width) * factor : cursor;
                 const float y = vertical ? cursor : inner.y + (inner.h - slot.height) * factor;
                 arrangeChild(*child, {x, y, slot.width, slot.height});

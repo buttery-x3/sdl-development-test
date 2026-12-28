@@ -156,7 +156,7 @@ private:
         fields = {};
         column = &content().createChild<UI::Container>({
             .name = "Properties",
-            .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
             .spacing = 6
         });
         if (required == Sections::Empty)
@@ -186,7 +186,7 @@ private:
     {
         return column->createChild<UI::Label>({
             .name = text,
-            .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
             .padding = {0, gap, 0, 2},
             .allowDirectDestruction = false,
             .textStyle = AppStyles::section(),
@@ -213,7 +213,7 @@ private:
         auto& row = column->createChild<PropertyRow>({.caption = "Name"});
         auto& input = row.content().createChild<UI::TextInput>({
             .name = "NameInput",
-            .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
             .allowDirectDestruction = false,
             .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
         });
@@ -234,7 +234,7 @@ private:
         auto& area = property.content();
         field.label = &area.createChild<UI::Label>({
             .name = "Value",
-            .sizing = {.width = UI::SizeMode::Stretch, .height = UI::SizeMode::Dynamic},
+            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
             .allowDirectDestruction = false,
             .focusPolicy = UI::FocusPolicy::Interaction,
             .text = ""

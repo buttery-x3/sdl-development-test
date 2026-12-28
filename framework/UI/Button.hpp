@@ -18,7 +18,7 @@ namespace UI
      * The button handles capture, hover feedback and cancellation internally.
      * @code
      * auto& button = column.createChild<UI::Button>({
-     *     .size = {228, 36}, .text = "Reset"
+     *     .size = {.width = UI::Dimension::fixed(228), .height = UI::Dimension::fixed(36)}, .text = "Reset"
      * });
      * resetConnection = button.clicked.connect(this, &Editor::resetEmitter);
      * @endcode
@@ -30,12 +30,10 @@ namespace UI
         struct Options
         {
             std::string_view name = {}; ///< Optional diagnostic name.
-            /// Requested dimensions in canvas units for fixed axes only.
-            Size size = {};
+            /// Independent width and height requests. Omitted axes are fixed at zero.
+            SizeRequest size = {};
             /// Default inside top left. A container parent overrides both positioning modes.
             Positioning position = {};
-            /// Choose fixed, dynamic or stretch sizing and limits independently per axis.
-            Sizing sizing = {};
             /// Replace the inherited theme for this widget and its descendants.
             std::optional<Theme> theme = {};
             /// False excludes this widget from ordinary parent measurement. Containers ignore this flag.
@@ -77,15 +75,15 @@ namespace UI
          */
         Button(ThemeHandle selected, const Options& options, const ButtonStyle& appearance)
             : Panel(selected, {.name = options.name, .size = options.size, .position = options.position,
-                     .sizing = options.sizing, .padding = options.padding.value_or(appearance.padding),
+                     .padding = options.padding.value_or(appearance.padding),
                      .affectsParentSize = options.affectsParentSize,
                      .allowDirectDestruction = options.allowDirectDestruction,
                      .focusPolicy = options.focusPolicy}),
               style(appearance), enabled(options.enabled), selectedState(options.selected),
               label(createChild<Label>({
                   .name = "Caption",
+                  .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                   .position = align(Point::Middle),
-                  .sizing = {.width = SizeMode::Dynamic, .height = SizeMode::Dynamic},
                   .allowDirectDestruction = false,
                   .engine = options.engine,
                   .textStyle = options.textStyle.orDefault(

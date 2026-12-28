@@ -37,12 +37,15 @@ public:
      */
     Toolbar(UI::ThemeHandle selected, const Options& options)
         : Panel(selected, {.name = "Toolbar",
+                          .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
                           .position = UI::align(UI::Point::TopLeft, UI::inside(UI::Point::TopLeft), {8, 8}),
-                          .sizing = {.width = UI::SizeMode::Dynamic, .height = UI::SizeMode::Dynamic}, .padding = UI::padding(0),
+                          .padding = UI::padding(0),
                           .allowDirectDestruction = false, .background = SDL_Color{30, 39, 53, 255}}),
           canvas(options.canvas), inspector(options.inspector),
           tools(createChild<UI::Container>({
-              .name = "Tools", .sizing = {.width = UI::SizeMode::Dynamic, .height = UI::SizeMode::Dynamic}, .padding = UI::padding(0),
+              .name = "Tools",
+              .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
+              .padding = UI::padding(0),
               .allowDirectDestruction = false, .direction = UI::Direction::Vertical, .spacing = 6
           })),
           inspect(addTool("Inspector", Symbol::Info, true)),
@@ -82,8 +85,9 @@ private:
          * @param options Artwork copied at construction.
          */
         Icon(UI::ThemeHandle selected, const Options& options)
-            : Widget(selected, {24, 24}, "Icon", UI::HitTestMode::Disabled, false,
-                     UI::align(UI::Point::Middle), {}, {}, false),
+            : Widget(selected, {.width = UI::Dimension::fixed(24), .height = UI::Dimension::fixed(24)},
+                     "Icon", UI::HitTestMode::Disabled, false,
+                     UI::align(UI::Point::Middle), {}, false),
               symbol(options.symbol), colour(options.colour) {}
 
     private:
@@ -156,7 +160,8 @@ private:
         if (!enabled)
             style.textStyle.colour = {134, 151, 174, 255};
         auto& button = tools.createChild<UI::Button>({
-            .name = name, .size = {.width = 48, .height = 48}, 
+            .name = name,
+            .size = {.width = UI::Dimension::fixed(48), .height = UI::Dimension::fixed(48)},
             .allowDirectDestruction = false, .text = "", .style = style, .padding = UI::padding(0), .enabled = enabled
         });
         button.createChild<Icon>({.symbol = symbol, .colour = style.textStyle.colour});
