@@ -22,6 +22,18 @@ namespace Graphics
         SDL_FPoint anchor = {0.5f, 0.5f}; ///< Rotation pivot in image fractions, from (0,0) top left to (1,1) bottom right.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA multipliers. Opaque white preserves the source image.
 
+        /**
+         * @brief Describe SpriteAppearance properties once for inspection.
+         * @param type Builder for the cached SpriteAppearance description.
+         */
+        static void reflect(Reflection::Builder<SpriteAppearance>& type)
+        {
+            type.name("SpriteAppearance");
+            type.readOnly("texture", &SpriteAppearance::texture);
+            type.property("anchor", &SpriteAppearance::anchor);
+            type.property("colour", &SpriteAppearance::colour);
+        }
+
         /// @return Unscaled image rectangle relative to the anchor, or an empty rectangle without a texture.
         SDL_FRect localBounds() const
         {

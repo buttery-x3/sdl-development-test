@@ -34,9 +34,38 @@ namespace Framework
             bool hitTestable = true; ///< Allow hits anywhere inside the transformed image rectangle.
             int zIndex = 0; ///< Higher priorities draw in front.
             Graphics::SpriteAppearance appearance = {}; ///< Borrowed texture, anchor and tint.
+
+            /**
+             * @brief Describe Sprite.Options properties once for inspection.
+             * @param type Builder for the cached Sprite.Options description.
+             */
+            static void reflect(Reflection::Builder<Options>& type)
+            {
+                type.name("Sprite.Options");
+                type.readOnly("name", &Options::name);
+                type.property("transform", &Options::transform);
+                type.property("visible", &Options::visible);
+                type.property("hitTestable", &Options::hitTestable);
+                type.property("zIndex", &Options::zIndex);
+                type.property("appearance", &Options::appearance);
+            }
         };
 
         Graphics::SpriteAppearance appearance; ///< Live properties. The texture must outlive drawing.
+
+        /**
+         * @brief Describe Sprite properties once for inspection.
+         * @param type Builder for the cached Sprite description.
+         */
+        static void reflect(Reflection::Builder<Sprite>& type)
+        {
+            type.name("Sprite");
+            type.base<Visual2D>();
+            type.property("appearance", &Sprite::appearance);
+        }
+
+        /// @return Concrete description when inspected through a base reference.
+        const Reflection::Type& reflectedType() const override { return Reflection::typeOf<Sprite>(); }
 
         /// @return A description referencing this sprite's stable members.
         Graphics::RenderData2D renderData() const override

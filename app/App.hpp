@@ -12,6 +12,7 @@
 #include "../framework/World/Sprite.hpp"
 #include "../framework/UI/Canvas.hpp"
 #include "CompositionViewport.hpp"
+#include "ReflectionDemo.hpp"
 #include "Resources.hpp"
 #include "InspectorWindow.hpp"
 #include "Toolbar.hpp"
@@ -85,6 +86,7 @@ public:
         });
         orangeSpark = orange.handle<Framework::Sprite>();
         blueSpark = blue.handle<Framework::Sprite>();
+        ReflectionDemo::run(orange, blue);
 
         auto& viewport = canvas->create<CompositionViewport>({
             .widget = {

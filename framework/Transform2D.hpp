@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include <SDL3/SDL_rect.h>
+#include "Graphics/SDLProperties.hpp"
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -23,6 +23,18 @@ namespace Framework
         SDL_FPoint position = {}; ///< Location of the local origin.
         SDL_FPoint scale = {1, 1}; ///< Independent horizontal and vertical multipliers.
         double rotation = 0; ///< Clockwise degrees around the local origin.
+
+        /**
+         * @brief Describe Transform2D properties once for inspection.
+         * @param type Builder for the cached Transform2D description.
+         */
+        static void reflect(Reflection::Builder<Transform2D>& type)
+        {
+            type.name("Transform2D");
+            type.property("position", &Transform2D::position);
+            type.property("scale", &Transform2D::scale);
+            type.property("rotation", &Transform2D::rotation);
+        }
 
         /**
          * @brief Scale about the local origin, rotate clockwise, then translate.

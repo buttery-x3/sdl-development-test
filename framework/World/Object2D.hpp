@@ -32,6 +32,20 @@ namespace Framework
 
         Transform2D transform; ///< World-space placement independent of any camera or canvas.
 
+        /**
+         * @brief Describe Object2D properties once for inspection.
+         * @param type Builder for the cached Object2D description.
+         */
+        static void reflect(Reflection::Builder<Object2D>& type)
+        {
+            type.name("Object2D");
+            type.base<Object>();
+            type.property("transform", &Object2D::transform);
+        }
+
+        /// @return Concrete description when inspected through a base reference.
+        const Reflection::Type& reflectedType() const override { return Reflection::typeOf<Object2D>(); }
+
     protected:
         /**
          * @brief Copy spatial properties during World2D::create().

@@ -1,0 +1,451 @@
+/**
+ * @file
+ * @defgroup reflection Reflection
+ * @brief Describe ordinary C++ members and access them through checked runtime views.
+ */
+#pragma once
+
+#include <concepts>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <typeindex>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+/**
+ * @brief Opt-in descriptions, shared for the lifetime of the program.
+ * @ingroup reflection
+ * @code
+ * if (auto* selected = selection.get())
+ * {
+ *     auto object = Reflection::view(*selected);
+ *     auto transform = object.read("transform");
+ *     auto angle = transform.read("rotation");
+ *     if (auto* degrees = angle.get<double>())
+ *         transform.set("rotation", *degrees + 45.0);
+ *     object.set("zIndex", 30);
+ * }
+ * @endcode
+ */
+namespace Reflection
+{
+    /** @addtogroup reflection
+     *  @{
+     */
+    class Type;
+    class Value;
+    template<class T> class Builder;
+
+    /**
+     * @brief Build once on first use. Descriptions never hold an inspected instance.
+     * @tparam T Unqualified C++ type. Unregistered types are opaque leaves.
+     * @return Immutable process-local description, including inherited properties.
+     */
+    template<class T> const Type& typeOf();
+
+    /**
+     * @brief Borrow a live object, preserving constness and discovering opted-in runtime types.
+     * For polymorphic classes, override reflectedType() to return typeOf<Concrete>().
+     * If no exact runtime description is available, the static type is used.
+     * @tparam T Mutable or const object type, deduced from an lvalue.
+     * @param object Existing instance. Resolve handles again before each independent operation.
+     * @return View valid only while the object and its storage remain live.
+     */
+    template<class T> Value view(T& object);
+
+    /**
+     * @brief A live reference or a read-only snapshot returned by a getter.
+     * @warning A borrowed view does not extend an object's lifetime. Keep ObjectHandle across
+     * frames and reacquire the view after lookup. Nested views of snapshots share their storage.
+     */
+    class Value
+    {
+        template<class> friend class Builder;
+        template<class T> friend Value view(T&);
+
+    public:
+        /// Create an empty result for missing properties or incompatible owners.
+        Value() = default;
+
+        /// @return True when this result points to a value, including false or zero.
+        explicit operator bool() const { return data.get() != nullptr; }
+
+        /// @return Description of this value, or nullptr for a failed read.
+        const Type* type() const { return data ? description : nullptr; }
+
+        /// @return Whether this reference permits writes, subject to each property's access rules.
+        bool writable() const { return data && mutableAccess; }
+
+        /**
+         * @tparam T Unqualified value type or registered base.
+         * @return Borrowed pointer, or nullptr on mismatch. Keep the view alive for snapshot data.
+         */
+        template<class T> const T* get() const &
+        {
+            return static_cast<const T*>(address(typeOf<T>()));
+        }
+
+        /// @tparam T Keep the Value in a local variable before borrowing a T pointer.
+        template<class T> const T* get() const && = delete;
+
+        /**
+         * @tparam T Unqualified value type or registered base.
+         * @return Mutable borrowed pointer only for writable storage of a compatible type.
+         */
+        template<class T> T* edit() const &
+        {
+            return writable() ? const_cast<T*>(get<T>()) : nullptr;
+        }
+
+        /// @tparam T Keep the Value in a local variable before editing a T through a pointer.
+        template<class T> T* edit() const && = delete;
+
+        /**
+         * @param key Registered property name.
+         * @return Borrowed member, owned getter result, or an empty view on a miss.
+         */
+        Value read(std::string_view key) const;
+
+        /**
+         * @tparam T Exact property type. No parsing or numeric conversions occur.
+         * @param key Registered property name.
+         * @param input Replacement copied or passed to the setter during this call.
+         * @return False for missing, read-only or incompatible properties or owners.
+         */
+        template<class T> bool set(std::string_view key, const T& input) const;
+
+    private:
+        /**
+         * @param type Concrete description matching the stored address.
+         * @param storage Aliasing pointer, empty ownership for live objects.
+         * @param allowWrites True only for mutable lvalues reached through writable parents.
+         */
+        Value(const Type& type, std::shared_ptr<const void> storage, bool allowWrites)
+            : description(&type), data(std::move(storage)), mutableAccess(allowWrites) {}
+
+        /**
+         * @param target Requested owner or value type.
+         * @return Pointer adjusted at each registered base boundary, or nullptr on mismatch.
+         */
+        const void* address(const Type& target) const;
+
+        const Type* description = nullptr; ///< Static metadata for the stored address.
+        std::shared_ptr<const void> data; ///< Empty owner for borrows, shared owner for getter results.
+        bool mutableAccess = false; ///< Read-only ancestors and getter snapshots prohibit edits.
+    };
+
+    /// Reusable description of one named property. Access functions check the supplied owner.
+    class Property
+    {
+        template<class> friend class Builder;
+
+    public:
+        /// @return Stable key within this type and its descendants.
+        std::string_view name() const { return key; }
+        /// @return Declared value type, discovered lazily to avoid recursive registration.
+        const Type& type() const { return describeValue(); }
+        /// @return True when the property can be set on a mutable owner.
+        bool writable() const { return bool(write); }
+
+        /**
+         * @param owner Live owner or compatible descendant.
+         * @return Member view or getter snapshot. Empty for incompatible owners.
+         */
+        Value read(const Value& owner) const { return fetch(owner); }
+
+        /**
+         * @tparam T Exact property type.
+         * @param owner Writable owner or compatible descendant.
+         * @param input Replacement value, consumed synchronously.
+         * @return Whether the member was assigned or its setter invoked.
+         */
+        template<class T> bool set(const Value& owner, const T& input) const
+        {
+            return write && owner.writable() && &type() == &typeOf<T>() &&
+                   write(owner, std::addressof(input));
+        }
+
+    private:
+        /// Only the typed builder may pair an access function with a value type.
+        Property() = default;
+
+        std::string key; ///< Owned property name.
+        const Type& (*describeValue)() = nullptr; ///< Typed lookup for the property's declared type.
+        std::function<Value(const Value&)> fetch; ///< Member or getter reader.
+        std::function<bool(const Value&, const void*)> write; ///< Checked setter, empty for observations.
+    };
+
+    /// Immutable type metadata. The property list is flattened base first, in declaration order.
+    class Type
+    {
+        friend class Value;
+        template<class> friend class Builder;
+        template<class T> friend const Type& typeOf();
+
+    public:
+        /// @return Explicit type name, or a compiler-specific diagnostic name for opaque values.
+        std::string_view name() const { return label; }
+        /// @return Direct reflected base, or nullptr for a root.
+        const Type* base() const { return parent; }
+        /// @return Reusable ordered descriptions, including inherited members.
+        const std::vector<Property>& properties() const { return fields; }
+
+        /**
+         * @param key Case-sensitive property name.
+         * @return Stable property descriptor or nullptr when absent.
+         */
+        const Property* find(std::string_view key) const
+        {
+            for (const auto& field : fields)
+                if (field.name() == key)
+                    return &field;
+            return nullptr;
+        }
+
+        /// @return C++ runtime identity for dispatch within this program, never a persistent ID.
+        std::type_index native() const { return identity; }
+
+    private:
+        /**
+         * @param info C++ identity of the described type.
+         */
+        explicit Type(const std::type_info& info) : label(info.name()), identity(info) {}
+
+        std::string label; ///< Diagnostic name until registration supplies a public one.
+        std::type_index identity; ///< Exact C++ type for runtime discovery.
+        const Type* parent = nullptr; ///< Single explicitly registered public base.
+        const void* (*upcast)(const void*) = nullptr; ///< C++ base adjustment, including nonzero offsets.
+        std::vector<Property> fields; ///< Populated once during typeOf().
+    };
+
+    inline const void* Value::address(const Type& target) const
+    {
+        auto* pointer = data.get();
+        for (auto* current = type(); current; current = current->parent)
+        {
+            if (current == &target)
+                return pointer;
+            if (current->parent)
+                pointer = current->upcast(pointer);
+        }
+        return nullptr;
+    }
+
+    inline Value Value::read(std::string_view key) const
+    {
+        const auto* field = type() ? type()->find(key) : nullptr;
+        return field ? field->read(*this) : Value{};
+    }
+
+    template<class T>
+    bool Value::set(std::string_view key, const T& input) const
+    {
+        const auto* field = type() ? type()->find(key) : nullptr;
+        return field && field->set(*this, input);
+    }
+
+    /**
+     * @brief Register members once beside their declarations. Register a base before local fields.
+     * @tparam T Class or struct being described.
+     * @code
+     * static void reflect(Reflection::Builder<Visual2D>& type)
+     * {
+     *     type.name("Visual2D");
+     *     type.base<Object2D>();
+     *     type.property("visible", &Visual2D::visible);
+     *     type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex);
+     * }
+     * @endcode
+     */
+    template<class T>
+    class Builder
+    {
+        template<class U> friend const Type& typeOf();
+
+    public:
+        /// Registration is confined to the creation of the cached description.
+        Builder(const Builder&) = delete;
+        /// A builder cannot be redirected to another description.
+        Builder& operator=(const Builder&) = delete;
+
+        /**
+         * @param label Public type name copied into the cached description.
+         */
+        void name(std::string_view label) { description.label = label; }
+
+        /**
+         * @brief Include inherited properties and register the correct pointer adjustment.
+         * @tparam Base Accessible, unambiguous reflected base class.
+         * @throws std::logic_error If called twice or after registering local properties.
+         */
+        template<class Base> requires std::derived_from<T, Base> && (!std::same_as<T, Base>)
+        void base()
+        {
+            if (description.parent || !description.fields.empty())
+                throw std::logic_error("Register one reflected base before local properties");
+            description.parent = &typeOf<Base>();
+            description.upcast = [](const void* object) -> const void* {
+                return static_cast<const Base*>(static_cast<const T*>(object));
+            };
+            description.fields = description.parent->properties();
+        }
+
+        /**
+         * @brief Expose an assignable data member by reference, preserving owner constness.
+         * @tparam V Member type.
+         * @param key Unique property name.
+         * @param member Pointer to the member, independent of any instance.
+         */
+        template<class V>
+        void property(std::string_view key, V T::* member)
+        {
+            auto& field = bind(key, member, true);
+            if constexpr (std::is_copy_assignable_v<V>)
+                field.write = [member](const Value& owner, const void* input) {
+                    auto* object = owner.edit<T>();
+                    if (!object)
+                        return false;
+                    object->*member = *static_cast<const V*>(input);
+                    return true;
+                };
+        }
+
+        /**
+         * @brief Borrow a member without granting writes to it or its nested properties.
+         * @tparam V Member type.
+         * @param key Unique property name.
+         * @param member Pointer to the observed member.
+         */
+        template<class V>
+        void readOnly(std::string_view key, V T::* member) { bind(key, member, false); }
+
+        /**
+         * @brief Read an owned snapshot and route all edits through a setter on the live owner.
+         * @tparam V Value returned by the getter and accepted by the setter.
+         * @param key Unique property name.
+         * @param getter Const member function returning a value.
+         * @param setter Optional member function. Omitting it makes the property read-only.
+         */
+        template<class V> requires (!std::is_reference_v<V>)
+        void property(std::string_view key, V (T::*getter)() const, void (T::*setter)(V) = nullptr)
+        {
+            auto& field = add<V>(key);
+            field.fetch = [getter](const Value& owner) -> Value {
+                const auto* object = owner.get<T>();
+                if (!object)
+                    return {};
+                return Value(typeOf<V>(), std::make_shared<V>((object->*getter)()), false);
+            };
+            if (setter)
+                field.write = [setter](const Value& owner, const void* input) {
+                    auto* object = owner.edit<T>();
+                    if (!object)
+                        return false;
+                    (object->*setter)(*static_cast<const V*>(input));
+                    return true;
+                };
+        }
+
+    private:
+        /**
+         * @param target Description under construction. Never retain the builder.
+         */
+        explicit Builder(Type& target) : description(target) {}
+
+        /**
+         * @tparam V Declared property type.
+         * @param key Unique nonempty key.
+         * @return New descriptor valid until the next registration.
+         * @throws std::logic_error For empty or duplicate keys, including inherited names.
+         */
+        template<class V>
+        Property& add(std::string_view key)
+        {
+            if (key.empty() || description.find(key))
+                throw std::logic_error("Empty or duplicate reflected property: " + std::string(key));
+            Property field;
+            field.key = key;
+            field.describeValue = &typeOf<std::remove_cv_t<V>>;
+            description.fields.push_back(std::move(field));
+            return description.fields.back();
+        }
+
+        /**
+         * @tparam V Declared member type.
+         * @param key Unique property name.
+         * @param member Member address relative to its declaring class.
+         * @param allowWrites False restricts the entire member subtree to reads.
+         * @return Descriptor with a reader that shares any parent snapshot lifetime.
+         */
+        template<class V>
+        Property& bind(std::string_view key, V T::* member, bool allowWrites)
+        {
+            auto& field = add<V>(key);
+            field.fetch = [member, allowWrites](const Value& owner) -> Value {
+                const auto* object = owner.get<T>();
+                if (!object)
+                    return {};
+                const auto* address = std::addressof(object->*member);
+                return Value(typeOf<std::remove_cv_t<V>>(), {owner.data, address},
+                             allowWrites && owner.writable() && !std::is_const_v<V>);
+            };
+            return field;
+        }
+
+        Type& description; ///< Only mutable during one-time registration.
+    };
+
+    /**
+     * @brief Use the class's static reflect() or specialise this function for external structures.
+     * @tparam T Class being described.
+     * @param type Temporary builder. Never read live instances during registration.
+     */
+    template<class T>
+    void describe(Builder<T>& type)
+    {
+        if constexpr (requires { T::reflect(type); })
+            T::reflect(type);
+    }
+
+    template<class T>
+    const Type& typeOf()
+    {
+        static_assert(std::same_as<T, std::remove_cvref_t<T>>, "Use the unqualified value type");
+        static const Type description = [] {
+            Type result(typeid(T));
+            if constexpr (std::is_class_v<T>)
+            {
+                Builder<T> builder(result);
+                describe(builder);
+            }
+            return result;
+        }();
+        return description;
+    }
+
+    template<class T>
+    Value view(T& object)
+    {
+        using U = std::remove_const_t<T>;
+        const Type* type = &typeOf<U>();
+        const void* address = std::addressof(object);
+        if constexpr (std::is_polymorphic_v<U> &&
+                      requires { { object.reflectedType() } -> std::same_as<const Type&>; })
+        {
+            const auto& actual = object.reflectedType();
+            // Only pair the complete object's address with a matching runtime description.
+            if (actual.native() == typeid(object))
+            {
+                type = &actual;
+                address = dynamic_cast<const void*>(std::addressof(object));
+            }
+        }
+        return Value(*type, {std::shared_ptr<const void>{}, address}, !std::is_const_v<T>);
+    }
+
+    /** @} */
+}

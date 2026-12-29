@@ -2,7 +2,7 @@
 
 **Recorded on 2026-12-28**
 
-**Status — shared widget and layout options implemented, reflection deferred.** Read this before discussing registration or refactoring widget constructors. The examples illustrate the intended design. The headers and generated API reference describe what compiles today.
+**Status — shared options and world object reflection implemented.** Read this before discussing registration or refactoring widget constructors. The examples illustrate the intended design. The headers and generated API reference describe what compiles today.
 
 We want to be able to read a construction site and understand which object owns each setting, what choices were made and which defaults still apply. Clarity and predictable autocomplete take priority over brevity, including when writing code with an AI assistant.
 
@@ -54,19 +54,19 @@ Construction settings and runtime properties can overlap without being identical
 
 ## Reflection decisions — 2026-12-28
 
-**Proceed with configuration independently.** Reflection can be a foundational library in the framework. Individual types and members opt in. A future registration should describe the ordinary C++ structures we write now, without changing their construction syntax or requiring property wrappers.
+**Proceed with configuration independently.** Reflection can be a foundational library in the framework. Individual types and members opt in. Registration describes ordinary C++ structures without changing their construction syntax or requiring property wrappers.
 
-- Prefer a static description inside the owning type, close to its declarations. A name such as `reflect()` is illustrative. Describe local members once, reuse the reflected base's descriptions for inherited members and traverse nested configuration through its own types.
+- Prefer a static description inside the owning type, close to its declarations. Use `static void reflect(Reflection::Builder<T>& type)`. Describe local members once, reuse the reflected base's descriptions for inherited members and traverse nested configuration through its own types.
 - Use direct access for ordinary data, getters and setters where behaviour matters, and read-only access for observations. For example, a button editor must call `setEnabled()` so disabling a button also releases focus. An inspector may read `isHovered()` without exposing a write operation.
-- Keep existing SDL types. A consumer can treat `SDL_Color` as a single value. External descriptions remain an option when traversal of third-party members is useful.
+- Keep existing SDL types. A consumer can treat `SDL_Color` as a single value. External descriptions expose the channels and coordinates of `SDL_Color` and `SDL_FPoint`.
 - Keep programming guidance in source comments for clangd and Doxygen. Add runtime metadata when a consumer needs it. Avoid maintaining a second copy of the API documentation.
 
-Runtime discovery through a selected `Object*` is desirable later. It is separate from looking up a type by name for construction. Neither capability is required to configure a widget. Existing owners, handles and creation functions retain their lifetime and ownership responsibilities.
+Runtime discovery through a selected `Object*` is available through `Reflection::view(*selected)`. It is separate from looking up a type by name for construction. Neither capability is required to configure a widget. Existing owners, handles and creation functions retain their lifetime and ownership responsibilities.
 
 ## Where to resume
 
 Unified dimensions are in place. `SizeRequest` holds a `Dimension` per axis. Fixed takes an exact extent. Dynamic and stretch accept optional limits. Measurement and allocation produce numeric `Size` values. `Position::manual()` ignores padding. `Position::aligned()` uses `offset.direction` to choose both the reference rectangle and the direction of positive edge offsets, even at zero displacement. `Padding` retains the requested mode and resolves against concrete style `Insets`. `WidgetOptions` carries caller overrides. `WidgetDefaults` supplies policies independently of partial initializers.
 
-Defer the reflection implementation. When revisiting it, first demonstrate one nested option, one writable runtime property and one read-only value. Evaluate the code needed to add one property. The descriptor format, enumeration mechanism, dynamic type lookup, lifetime of borrowed views and any named registry remain open. No common reflection base, code generator, serialization format, importer or automatic editor has been chosen.
+[Reflection](../framework/Reflection/Reflection.hpp) now caches base-first property lists and discovers world types at runtime. Direct members borrow live storage. Getter snapshots own their results and edits go through setters. Use object handles across frames. The [console demo](../app/ReflectionDemo.hpp) checks nested and runtime access. Type lookup by persistent name, construction factories, resource identifiers, serialization and generated editors remain open.
 
 Keep this record focused on design decisions. Update it when a decision changes and keep implementation details in source comments.

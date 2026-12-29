@@ -46,6 +46,7 @@ sdl-development-test/
 │   ├── Resources.hpp        # Core collection and named font references
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark canvas theme
+│   ├── ReflectionDemo.hpp   # One-shot console check of reflected spark properties
 │   ├── InspectorWindow.hpp  # Object renaming and live property readouts
 │   ├── Toolbar.hpp          # Tool buttons and vector icons over the viewport
 │   ├── PropertyRow.hpp      # Caption and control area
@@ -59,6 +60,7 @@ sdl-development-test/
 │   ├── Events/              # Signals and connection lifetimes
 │   ├── Graphics/            # Scene ordering, rendering, text engine, fonts and textures
 │   ├── Input/               # SDL translation, polling and application input events
+│   ├── Reflection/          # Type descriptions, borrowed members and getter snapshots
 │   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
@@ -247,6 +249,23 @@ Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.i
 [App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. Read-only labels update only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
 
 Select a spark and edit **Name** in the [text input](framework/UI/TextInput.hpp). Enter renames the object and keeps focus. Tab or clicking another spark commits outstanding edits to the original object. Escape discards the draft and releases focus. Names can be empty or duplicated and last for the current session.
+
+At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build. The inspector still uses its manually configured rows.
+
+[Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
+
+```cpp
+if (auto* selected = selection.get())
+{
+    auto object = Reflection::view(*selected);
+    auto transform = object.read("transform");
+    auto position = transform.read("position");
+    position.set("x", 120.0f);
+    object.set("zIndex", 30);
+}
+```
+
+Keep a world handle across frames and borrow again after resolving it. A direct field view refers to the original storage. A getter returns a read-only snapshot whose lifetime is shared by its nested views. Keep the view alive while using a pointer from `get<T>()`.
 
 The [world lifetime demo](app/WorldDemo.hpp) and [graphics samples](app/GraphicsDemo.hpp) are available separately and disabled during normal use.
 

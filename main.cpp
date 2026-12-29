@@ -16,6 +16,8 @@
  * - @ref scheduling — request member callbacks at explicit frame boundaries.
  * - @ref events — connect listeners and send synchronous notifications.
  * - @ref input — translate host input and poll physical keys.
+ * - @ref reflection — discover types and access registered properties.
+ * - @ref world — create world objects and track their lifetimes.
  * - @ref graphics — access the shared renderer and text engine.
  * - @ref ui — build a widget tree and arrange its children.
  * - @ref sandbox — see how the example app uses these systems together.

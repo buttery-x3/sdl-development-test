@@ -7,6 +7,7 @@
 #pragma once
 
 #include "../Scheduling/Scheduler.hpp"
+#include "../Reflection/Reflection.hpp"
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,17 @@ namespace Framework
     {
         std::size_t index = 0; ///< Storage slot, independent of rendering order.
         std::uint32_t generation = 0; ///< Zero denotes an empty ID. Live generations start at one.
+
+        /**
+         * @brief Describe ObjectID properties once for inspection.
+         * @param type Builder for the cached ObjectID description.
+         */
+        static void reflect(Reflection::Builder<ObjectID>& type)
+        {
+            type.name("ObjectID");
+            type.readOnly("index", &ObjectID::index);
+            type.readOnly("generation", &ObjectID::generation);
+        }
 
         /// @return True when both slot and generation match.
         bool operator==(const ObjectID&) const = default;
@@ -86,6 +98,20 @@ namespace Framework
 
         /// @return Whether the world has accepted a destruction request.
         bool isPendingDestruction() const { return pending; }
+
+        /**
+         * @brief Describe Object properties once for inspection.
+         * @param type Builder for the cached Object description.
+         */
+        static void reflect(Reflection::Builder<Object>& type)
+        {
+            type.name("Object");
+            type.property("name", &Object::name);
+            type.property("id", &Object::id);
+        }
+
+        /// @return Concrete description when inspected through a base reference.
+        virtual const Reflection::Type& reflectedType() const { return Reflection::typeOf<Object>(); }
 
     protected:
         /**

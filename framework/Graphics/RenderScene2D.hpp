@@ -54,6 +54,22 @@ namespace Framework
         void setZIndex(int value);
 
         /**
+         * @brief Describe Visual2D properties once for inspection.
+         * @param type Builder for the cached Visual2D description.
+         */
+        static void reflect(Reflection::Builder<Visual2D>& type)
+        {
+            type.name("Visual2D");
+            type.base<Object2D>();
+            type.property("visible", &Visual2D::visible);
+            type.property("hitTestable", &Visual2D::hitTestable);
+            type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex);
+        }
+
+        /// @return Concrete description when inspected through a base reference.
+        const Reflection::Type& reflectedType() const override { return Reflection::typeOf<Visual2D>(); }
+
+        /**
          * @brief Describe this visual during a cache rebuild without mutating the scene.
          * @return Pointers to members whose addresses stay stable until retirement.
          */
