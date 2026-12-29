@@ -22,6 +22,11 @@
                     "description": "Enable GDB pretty-printing",
                     "text": "-enable-pretty-printing",
                     "ignoreFailures": true
+                },
+                {
+                    "description": "Hide GDB thread creation and exit messages",
+                    "text": "-gdb-set print thread-events off",
+                    "ignoreFailures": false
                 }
             ]
         }

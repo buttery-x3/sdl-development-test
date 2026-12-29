@@ -11,6 +11,7 @@
 #include "../Timer.hpp"
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -49,7 +50,7 @@ namespace UI
         };
 
         /// @return Whether SDL_ttf can display the field.
-        bool valid() const { return display.valid(); }
+        bool valid() const { return display.valid() && (!suffix || suffix->valid()); }
 
         /// @return Whether focus loss should submit this draft when permitted by policy.
         virtual bool hasChanges() const = 0;
@@ -94,9 +95,13 @@ namespace UI
          * @brief Initialise the single-line draft without calling virtual hooks during construction.
          * @param selected Effective widget theme.
          * @param options Widget settings and the initial text supplied by the concrete field.
+         * @param ending Optional fixed suffix outside the selectable and scrolling text.
          */
-        TextField(ThemeHandle selected, const Options& options)
-            : TextField(selected, options, options.style.value_or(selected->textInput)) {}
+        TextField(ThemeHandle selected, const Options& options, std::string_view ending = {})
+            : TextField(selected, options, options.style.value_or(selected->textInput), ending) {}
+
+        /// @return True to outline a draft that cannot currently be submitted.
+        virtual bool invalidDraft() const { return false; }
 
         /// @return Current draft, borrowed until the next modification or destruction.
         const std::string& draftText() const { return value; }
@@ -139,13 +144,19 @@ namespace UI
          * @param selected Inherited theme used for missing style fields.
          * @param options Field settings.
          * @param appearance Effective style for this instance.
+         * @param ending Fixed suffix copied into a separate text object when present.
          */
-        TextField(ThemeHandle selected, const Options& options, const TextInputStyle& appearance)
+        TextField(ThemeHandle selected, const Options& options, const TextInputStyle& appearance,
+                  std::string_view ending)
             : Widget(selected, options.widget,
                      {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text.value)),
               cursor(static_cast<int>(value.size())), selectionAnchor(cursor),
-              display(displayOptions(*selected, options, appearance, value)) {}
+              display(displayOptions(*selected, options, appearance, value))
+        {
+            if (!ending.empty())
+                suffix.emplace(displayOptions(*selected, options, appearance, ending));
+        }
 
         /**
          * @param theme Inherited defaults.
@@ -287,6 +298,7 @@ namespace UI
                 replace(selectionStart(), selectionEnd(), insertion);
         }
 
+    protected:
         /// @param event Focus transfer. Preserve the caret and restart its visible phase.
         void onFocusGained(InteractionEvent& event) override
         {
@@ -302,6 +314,7 @@ namespace UI
                 submit();
         }
 
+    private:
         /// @param event Left press in renderer coordinates. Canvas grants click focus before dispatch.
         void onPointerDown(PointerEvent& event) override
         {
@@ -311,7 +324,8 @@ namespace UI
             auto area = canvasBounds();
             area.x += canvasOrigin().x;
             area.y += canvasOrigin().y;
-            const auto content = contentBounds(area);
+            auto content = contentBounds(area);
+            content.w -= suffixWidth();
             if (SDL_RectEmpty(&content))
                 return;
             // Use the last drawn scroll position, even on the click that acquired focus.
@@ -321,6 +335,7 @@ namespace UI
             moveCaret(display.offsetAt({x - origin.x, event.pointer.position.y - origin.y}));
         }
 
+    protected:
         /**
          * @brief Handle editing commands. Tab remains available for canvas traversal.
          * @param event Focused key press. Navigation and deletion allow key repeat.
@@ -379,6 +394,10 @@ namespace UI
             event.stopPropagation();
         }
 
+    private:
+        /// @return Reserved pixels after the editable area, including a gap before the suffix.
+        int suffixWidth() const { return suffix ? static_cast<int>(std::ceil(suffix->size().x)) + 4 : 0; }
+
         /// @return Natural field size including padding, the caret and any participating children.
         Size measure() const override
         {
@@ -386,7 +405,7 @@ namespace UI
             const auto insets = resolvedInsets().extent();
             const auto children = Widget::measure();
             const float height = std::max(line.y, static_cast<float>(display.caretRect(0).h));
-            return {std::max(children.width, line.x + 1 + insets.width),
+            return {std::max(children.width, line.x + 1 + suffixWidth() + insets.width),
                     std::max(children.height, height + insets.height)};
         }
 
@@ -453,6 +472,22 @@ namespace UI
             if (!SDL_SetRenderClipRect(renderer, &clip))
                 return;
 
+            if (suffix)
+            {
+                const auto size = suffix->size();
+                Graphics::draw(*suffix, Graphics::Text::drawOrigin({
+                    content.x + content.w - size.x, content.y + (content.h - size.y) * 0.5f
+                }));
+                content.w -= suffixWidth();
+                SDL_Rect textClip{};
+                if (content.w <= 0 || !SDL_GetRectIntersection(&content, &clip, &textClip) ||
+                    !SDL_SetRenderClipRect(renderer, &textClip))
+                {
+                    SDL_SetRenderClipRect(renderer, clipped ? &previous : nullptr);
+                    return;
+                }
+            }
+
             const auto caret = display.caretRect(cursor);
             scrollX = scrollForCaret(content.w, caret);
             const auto origin = textOrigin(content);
@@ -485,7 +520,9 @@ namespace UI
             Graphics::draw(Graphics::Debug::Rectangle{area, fill, true}, renderer);
             if (valid())
                 drawContent(renderer, contentBounds(area));
-            if (hasFocus())
+            if (invalidDraft())
+                Graphics::draw(Graphics::Debug::Rectangle{area, style.invalidBorder}, renderer);
+            else if (hasFocus())
                 Graphics::draw(Graphics::Debug::Rectangle{area, style.focusBorder}, renderer);
         }
 
@@ -497,6 +534,7 @@ namespace UI
         std::vector<SDL_Rect> highlight; ///< Text-local selection bounds, refreshed on caret moves and cleared on edits.
         mutable int scrollX = 0; ///< Leftmost text pixel in the last draw, reused for pointer hit testing.
         Graphics::Text display; ///< Owned rendering and geometry for the current draft.
+        std::optional<Graphics::Text> suffix; ///< Non-editable unit at the right edge of the padded line.
         Timer blink; ///< Time since the last focus, caret or edit action.
     };
 }

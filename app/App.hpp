@@ -15,6 +15,7 @@
 #include "ReflectionDemo.hpp"
 #include "Resources.hpp"
 #include "InspectorWindow.hpp"
+#include "NumberInputDemo.hpp"
 #include "Toolbar.hpp"
 #include "Theme.hpp"
 #include "Selection.hpp"
@@ -137,7 +138,19 @@ public:
             .canvas = *canvas,
             .inspector = *inspector
         });
-        return inspector->valid() && toolbar->valid() && inspector->refresh(selection);
+        auto& demo = canvas->create<NumberInputDemo>({
+            .widget = {
+                .name = "Number inputs",
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(288), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::manual({.x = 76, .y = 24}),
+                    .padding = UI::Padding::uniform(16)
+                }
+            },
+            .title = {.value = "Number inputs"},
+            .allowsClosing = true, .allowsMoving = true, .allowsCollapsing = true
+        });
+        return demo.populate(orange, blue) && inspector->valid() && toolbar->valid() && inspector->refresh(selection);
     }
 
     /**
