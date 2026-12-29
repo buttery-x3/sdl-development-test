@@ -19,9 +19,9 @@ namespace UI
      * connections alive for as long as the corresponding listener should receive updates.
      * @code
      * auto& input = row.content().createChild<UI::TextInput>({
-     *     .widget = {.layout = {
+     *     .layout = {
      *         .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
-     *     }},
+     *     },
      *     .text = {.value = "Orange Spark"},
      *     .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
      * });

@@ -24,6 +24,22 @@ namespace UI
     };
 
     /**
+     * @brief Built-in window interactions. Omitted controls leave custom actions available.
+     * @ingroup ui
+     */
+    struct WindowBehaviour
+    {
+        /// Request the built-in X. Destroy requires widget.allowDirectDestruction or the X is omitted.
+        bool defaultCloseButton = false;
+        /// Action for the built-in X only. Hide keeps the window available for show().
+        CloseBehaviour closeBehaviour = CloseBehaviour::Destroy;
+        /// Allow left-button title-bar dragging. Moving the window replaces alignment with manual positioning.
+        bool allowsMoving = false;
+        /// Add the built-in fold button. Custom controls can always call setCollapsed().
+        bool defaultCollapseButton = false;
+    };
+
+    /**
      * @brief An in-app panel with a title bar and a separate content area.
      * @ingroup ui
      * A left press anywhere in the window raises it within its strata, even
@@ -31,12 +47,14 @@ namespace UI
      * setCollapsed(true) keeps the bar usable. Widget::collapse() removes the entire window from layout.
      * @code
      * auto& tools = canvas.create<UI::Window>({
-     *     .widget = {.layout = {
+     *     .layout = {
      *         .size = {.width = UI::Dimension::fixed(280), .height = UI::Dimension::fixed(320)}
-     *     }},
+     *     },
      *     .title = {.value = "Tools"},
-     *     .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
-     *     .allowsMoving = true, .defaultCollapseButton = true
+     *     .behaviour = {
+     *         .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+     *         .allowsMoving = true, .defaultCollapseButton = true
+     *     }
      * });
      * tools.setCollapsed(true);
      * @endcode
@@ -54,17 +72,11 @@ namespace UI
         {
             /// Shared settings. Padding follows the window style below the title bar.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             TextOptions title = {}; ///< Title content and appearance. Controls share its engine and inherit its resolved style by default.
             /// Replace the theme's window style for this widget only.
             std::optional<WindowStyle> style = {};
-            /// Request the built-in X. Destroy requires widget.allowDirectDestruction or the X is omitted.
-            bool defaultCloseButton = false;
-            /// Action for the built-in X only. Hide keeps the window available for show().
-            CloseBehaviour closeBehaviour = CloseBehaviour::Destroy;
-            /// Allow left-button title-bar dragging. Moving the window replaces alignment with manual positioning.
-            bool allowsMoving = false;
-            /// Add the built-in fold button. Custom controls can always call setCollapsed().
-            bool defaultCollapseButton = false;
+            WindowBehaviour behaviour = {}; ///< Built-in title-bar controls and dragging.
         };
 
     protected:
@@ -96,48 +108,42 @@ namespace UI
          * @param titleStyle Final title font and colour, also used by unstyled control captions.
          */
         Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance, TextStyle titleStyle)
-            : Panel(selected, options.widget, {.padding = appearance.padding}, appearance.background),
+            : Panel(selected, options.widget, options.layout, {.padding = appearance.padding}, appearance.background),
               titleHeight(std::max(0.0f, appearance.titleHeight)),
               titleGap(appearance.titlePadding.right),
-              closeBehaviour(options.closeBehaviour),
+              closeBehaviour(options.behaviour.closeBehaviour),
               titleBar(createChild<Panel>({
-                  .widget = {
-                      .name = "TitleBar",
-                      .layout = {
-                          .size = {.width = Dimension::stretch(), .height = Dimension::fixed(titleHeight)},
-                          .padding = Padding::edges(appearance.titlePadding),
-                          .affectsParentSize = false
-                      }
+                  .widget = {.name = "TitleBar"},
+                  .layout = {
+                      .size = {.width = Dimension::stretch(), .height = Dimension::fixed(titleHeight)},
+                      .padding = Padding::edges(appearance.titlePadding),
+                      .affectsParentSize = false
                   },
                   .background = appearance.titleBackground
               })),
               titleLabel(titleBar.createChild<Label>({
-                  .widget = {
-                      .name = "Title",
-                      .layout = {
-                          .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                          .position = Position::aligned({.anchor = Point::Left, .alignment = Point::Left})
-                      }
+                  .widget = {.name = "Title"},
+                  .layout = {
+                      .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                      .position = Position::aligned({.anchor = Point::Left, .alignment = Point::Left})
                   },
                   .text = {.value = options.title.value, .style = titleStyle, .engine = options.title.engine}
               })),
               contentPanel(createChild<Panel>({
-                  .widget = {
-                      .name = "Content",
-                      .layout = {
-                          .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                          .position = Position::aligned({
-                              .anchor = Point::TopLeft,
-                              .alignment = Point::TopLeft,
-                              .offset = {.y = titleHeight}
-                          }),
-                          .padding = Padding::none()
-                      }
+                  .widget = {.name = "Content"},
+                  .layout = {
+                      .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                      .position = Position::aligned({
+                          .anchor = Point::TopLeft,
+                          .alignment = Point::TopLeft,
+                          .offset = {.y = titleHeight}
+                      }),
+                      .padding = Padding::none()
                   },
                   .background = SDL_Color{0, 0, 0, 0}
               }))
         {
-            if (options.allowsMoving)
+            if (options.behaviour.allowsMoving)
             {
                 auto& input = titleBar.pointer();
                 input.down.subscribe(*this, &Window::beginDrag);
@@ -145,9 +151,9 @@ namespace UI
                 input.up.subscribe(*this, &Window::followPointer);
             }
 
-            const bool showCloseButton = options.defaultCloseButton &&
+            const bool showCloseButton = options.behaviour.defaultCloseButton &&
                                   (closeBehaviour == CloseBehaviour::Hide || allowsDirectDestruction());
-            if (!options.defaultCollapseButton && !showCloseButton)
+            if (!options.behaviour.defaultCollapseButton && !showCloseButton)
                 return;
 
             // Button order follows creation order. Match the right inset to the vertical clearance.
@@ -157,23 +163,19 @@ namespace UI
             titleInsets.right = (available - side) / 2;
             titleBar.padding = Padding::edges(titleInsets);
             controls = &titleBar.createChild<Container>({
-                .widget = {
-                    .name = "TitleControls",
-                    .layout = {
-                        .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                        .position = Position::aligned({.anchor = Point::Right, .alignment = Point::Right})
-                    }
+                .widget = {.name = "TitleControls"},
+                .layout = {
+                    .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                    .position = Position::aligned({.anchor = Point::Right, .alignment = Point::Right})
                 },
                 .direction = Direction::Horizontal
             });
 
             const auto addButton = [&](const char* name, const char* glyph, const ButtonStyle& style) {
                 return &controls->createChild<Button>({
-                    .widget = {
-                        .name = name,
-                        .layout = {
-                            .size = {.width = Dimension::fixed(side), .height = Dimension::fixed(side)}
-                        }
+                    .widget = {.name = name},
+                    .layout = {
+                        .size = {.width = Dimension::fixed(side), .height = Dimension::fixed(side)}
                     },
                     .text = {
                         .value = glyph,
@@ -183,7 +185,7 @@ namespace UI
                     .style = style
                 });
             };
-            if (options.defaultCollapseButton)
+            if (options.behaviour.defaultCollapseButton)
             {
                 collapseButton = addButton("CollapseButton", "▲", appearance.collapseButton);
                 collapseButton->clicked.subscribe(*this, &Window::toggleCollapsed);

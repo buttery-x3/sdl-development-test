@@ -28,7 +28,7 @@ public:
     void populate(Framework::Sprite& orange, Framework::Sprite& blue, double& orangeRotationSpeed)
     {
         auto& column = content().createChild<UI::Container>({
-            .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
+            .layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}},
             .spacing = 10
         });
         const auto orangeHandle = orange.handle<Framework::Sprite>();
@@ -36,12 +36,12 @@ public:
         const Framework::NumericSettings scale{
             .limits = {.minimum = 0.1, .maximum = 12}, .step = 0.25, .precision = 2
         };
-        const UI::WidgetOptions control{
-            .layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::fixed(32)}}
+        const UI::LayoutOptions control{
+            .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::fixed(32)}
         };
 
         auto& live = row(column, "Orange  /  Live preview", "Scale").createChild<UI::NumberInput<float>>({
-            .widget = control, .value = orange.transform.scale.x, .numeric = scale, .suffix = "×"
+            .layout = control, .value = orange.transform.scale.x, .numeric = scale, .suffix = "×"
         });
         live.changed.subscribe(*this, [orangeHandle](auto& field) {
             if (auto* sprite = orangeHandle.get())
@@ -56,7 +56,7 @@ public:
         });
 
         auto& deferred = row(column, "Blue  /  On submit", "Scale").createChild<UI::NumberInput<double>>({
-            .widget = control, .value = blue.transform.scale.x, .numeric = scale, .suffix = "×"
+            .layout = control, .value = blue.transform.scale.x, .numeric = scale, .suffix = "×"
         });
         deferred.submitted.subscribe(*this, [blueHandle](auto& field) {
             if (auto* sprite = blueHandle.get())
@@ -67,7 +67,7 @@ public:
         });
 
         auto& alpha = row(column, "Orange  /  On submit", "Opacity").createChild<UI::NumberInput<int>>({
-            .widget = control, .value = orange.appearance.colour.a,
+            .layout = control, .value = orange.appearance.colour.a,
             .numeric = {.limits = {.minimum = 0, .maximum = 255}, .step = 1},
             .suffix = "/ 255"
         });
@@ -77,7 +77,7 @@ public:
         });
 
         auto& speed = row(column, "Orange / On Submit", "Rotation").createChild<UI::NumberInput<double>>({
-            .widget = control,
+            .layout = control,
             .value = orangeRotationSpeed,
             .numeric = {.step = 15, .precision = 2},
             .suffix = "°/s"
@@ -90,7 +90,7 @@ public:
         });
 
         column.createChild<UI::Label>({
-            .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
+            .layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}},
             .text = {.value = "Enter to apply   ·   Esc to revert", .style = AppStyles::caption()}
         });
     }
@@ -106,11 +106,11 @@ private:
     {
         const UI::SizeRequest size{.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()};
         column.createChild<UI::Label>({
-            .widget = {.layout = {.size = size}},
+            .layout = {.size = size},
             .text = {.value = heading, .style = AppStyles::section()}
         });
         auto& property = column.createChild<PropertyRow>({
-            .widget = {.layout = {.size = size}}, .caption = caption
+            .layout = {.size = size}, .caption = caption
         });
         return property.content();
     }

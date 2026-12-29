@@ -85,11 +85,9 @@ public:
         ReflectionDemo::run(orange, blue);
 
         auto& viewport = canvas->create<CompositionViewport>({
-            .widget = {
-                .name = "Composition",
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}
-                }
+            .widget = {.name = "Composition"},
+            .layout = {
+                .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}
             },
             .world = *world,
             .renderer = renderer,
@@ -98,52 +96,49 @@ public:
         viewport.setStrata(UI::Strata::Background);
 
         inspector = &canvas->create<InspectorWindow>({
-            .widget = {
-                .name = "Inspector",
-                .layout = {
-                    .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
-                    .position = UI::Position::aligned({
-                        .anchor = UI::Point::TopRight,
-                        .alignment = UI::Point::TopRight,
-                        .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
-                    }),
-                    .padding = UI::Padding::uniform(14)
-                }
+            .widget = {.name = "Inspector"},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
+                .position = UI::Position::aligned({
+                    .anchor = UI::Point::TopRight,
+                    .alignment = UI::Point::TopRight,
+                    .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
+                }),
+                .padding = UI::Padding::uniform(14)
             },
             .title = {.value = "Inspector"},
-            .defaultCloseButton = true,
-            .closeBehaviour = UI::CloseBehaviour::Hide,
-            .allowsMoving = true,
-            .defaultCollapseButton = true
+            .behaviour = {
+                .defaultCloseButton = true,
+                .closeBehaviour = UI::CloseBehaviour::Hide,
+                .allowsMoving = true,
+                .defaultCollapseButton = true
+            }
         });
         toolbar = &canvas->create<Toolbar>({
-            .widget = {
-                .name = "Toolbar",
-                .layout = {
-                    .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
-                    .position = UI::Position::aligned({
-                        .anchor = UI::Point::TopLeft,
-                        .alignment = UI::Point::TopLeft,
-                        .offset = {.direction = UI::OffsetDirection::Inside, .x = 8, .y = 8}
-                    }),
-                    .padding = UI::Padding::none()
-                }
+            .widget = {.name = "Toolbar"},
+            .layout = {
+                .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
+                .position = UI::Position::aligned({
+                    .anchor = UI::Point::TopLeft,
+                    .alignment = UI::Point::TopLeft,
+                    .offset = {.direction = UI::OffsetDirection::Inside, .x = 8, .y = 8}
+                }),
+                .padding = UI::Padding::none()
             },
             .canvas = *canvas,
             .inspector = *inspector
         });
         auto& demo = canvas->create<NumberInputDemo>({
-            .widget = {
-                .name = "Number inputs",
-                .layout = {
-                    .size = {.width = UI::Dimension::fixed(288), .height = UI::Dimension::dynamic()},
-                    .position = UI::Position::manual({.x = 76, .y = 24}),
-                    .padding = UI::Padding::uniform(16)
-                },
-                .allowDirectDestruction = true
+            .widget = {.name = "Number inputs", .allowDirectDestruction = true},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(288), .height = UI::Dimension::dynamic()},
+                .position = UI::Position::manual({.x = 76, .y = 24}),
+                .padding = UI::Padding::uniform(16)
             },
             .title = {.value = "Number inputs"},
-            .defaultCloseButton = true, .allowsMoving = true, .defaultCollapseButton = true
+            .behaviour = {
+                .defaultCloseButton = true, .allowsMoving = true, .defaultCollapseButton = true
+            }
         });
         demo.populate(orange, blue, orangeRotationSpeed);
         return inspector->refresh(selection);

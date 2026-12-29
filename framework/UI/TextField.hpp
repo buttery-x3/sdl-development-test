@@ -44,6 +44,7 @@ namespace UI
         {
             /// Shared settings. Click and Tab focus by default. Padding follows the input style.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             TextOptions text = {}; ///< Initial single-line draft and overrides for the input style.
             std::optional<TextInputStyle> style = {}; ///< Replace this field's theme style.
             SubmitPolicy submitPolicy = SubmitPolicy::EnterOrFocusLost; ///< Automatic acceptance triggers.
@@ -146,7 +147,7 @@ namespace UI
          */
         TextField(ThemeHandle selected, const Options& options, const TextInputStyle& appearance,
                   std::string_view ending)
-            : Widget(selected, options.widget,
+            : Widget(selected, options.widget, options.layout,
                      {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text.value)),
               cursor(static_cast<int>(value.size())), selectionAnchor(cursor),

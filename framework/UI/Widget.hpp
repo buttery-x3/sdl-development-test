@@ -16,7 +16,6 @@
 #include <SDL3/SDL.h>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -79,8 +78,7 @@ namespace UI
      */
     struct WidgetOptions
     {
-        std::string_view name = {}; ///< Diagnostic name copied during construction.
-        LayoutOptions layout = {}; ///< Layout requests independent of the widget's current bounds.
+        std::string name = {}; ///< Owned diagnostic name copied to the widget at construction.
         std::optional<Theme> theme = {}; ///< Replace the inherited theme for this widget and its descendants.
         std::optional<FocusPolicy> focusPolicy = {}; ///< Override the initial keyboard focus policy.
         std::optional<HitTestMode> hitTestMode = {}; ///< Override local pointer targeting. Ancestor restrictions still apply.
@@ -351,16 +349,16 @@ namespace UI
          *
          * @code
          * auto& parent = canvas.create<UI::Panel>({
-         *     .widget = {.layout = {
+         *     .layout = {
          *         .size = {.width = UI::Dimension::fixed(200), .height = UI::Dimension::fixed(100)},
          *         .position = UI::Position::manual({.x = 20, .y = 20})
-         *     }}
+         *     }
          * });
          * auto& child = parent.createChild<UI::Panel>({
-         *     .widget = {.layout = {
+         *     .layout = {
          *         .size = {.width = UI::Dimension::fixed(60), .height = UI::Dimension::fixed(40)},
          *         .position = UI::Position::manual({.x = 8, .y = 8})
-         *     }}
+         *     }
          * });
          * child.background = {80, 160, 220, 255};
          * @endcode
@@ -517,12 +515,14 @@ namespace UI
         /**
          * @brief Resolve shared caller overrides once against the concrete widget's defaults.
          * @param selected Theme already selected by Canvas::create() or createChild() for this subtree.
-         * @param options Caller requests. The name is copied and layout requests remain editable.
+         * @param options Shared widget policies and diagnostic name.
+         * @param layout Independent layout requests copied into the live widget.
          * @param defaults Fallback policies and style insets provided by the concrete widget.
          */
-        explicit Widget(ThemeHandle selected, const WidgetOptions& options, WidgetDefaults defaults = {})
-            : size(options.layout.size), position(options.layout.position), padding(options.layout.padding),
-              affectsParentSize(options.layout.affectsParentSize.value_or(defaults.affectsParentSize)),
+        explicit Widget(ThemeHandle selected, const WidgetOptions& options, const LayoutOptions& layout,
+                        WidgetDefaults defaults = {})
+            : size(layout.size), position(layout.position), padding(layout.padding),
+              affectsParentSize(layout.affectsParentSize.value_or(defaults.affectsParentSize)),
               name(options.name), mode(options.hitTestMode.value_or(defaults.hitTestMode)),
               policy(options.focusPolicy.value_or(defaults.focusPolicy)),
               allowDirectDestruction(options.allowDirectDestruction.value_or(defaults.allowDirectDestruction)),
@@ -904,7 +904,7 @@ namespace UI
             if (!needed && !warned)
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                             "Layout: %s cannot fit its parent's dynamic %s. Ignoring this axis. "
-                            "For an overlay set widget.layout.affectsParentSize = false.", debugPath().c_str(),
+                            "For an overlay set layout.affectsParentSize = false.", debugPath().c_str(),
                             horizontal ? "width" : "height");
             warned = !needed;
 #else

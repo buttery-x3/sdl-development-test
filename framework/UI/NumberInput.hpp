@@ -43,7 +43,8 @@ namespace UI
         /// Numeric configuration is independent of reflected properties.
         struct Options
         {
-            WidgetOptions widget = {}; ///< Layout and focus settings shared with TextInput.
+            WidgetOptions widget = {}; ///< Widget and focus settings shared with TextInput.
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             T value = {}; ///< Finite initial value inside the hard limits.
             Framework::NumericSettings numeric = {}; ///< Precision defaults to two decimals for floating point.
             std::string_view suffix = {}; ///< Unit copied during construction, excluded from editing.
@@ -59,7 +60,7 @@ namespace UI
          * @throws std::logic_error For incompatible settings or an invalid initial value.
          */
         NumberInput(ThemeHandle selected, const Options& options)
-            : TextField(selected, {.widget = options.widget, .text = {.value = initialText(options)},
+            : TextField(selected, {.widget = options.widget, .layout = options.layout, .text = {.value = initialText(options)},
                                    .style = options.style, .submitPolicy = options.submitPolicy}, options.suffix),
               settings(options.numeric), committed(options.value) {}
 

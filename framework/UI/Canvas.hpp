@@ -31,10 +31,10 @@ namespace UI
      * UI::Canvas canvas(AppTheme::dark());
      * canvas.origin = {20, 20};
      * auto& panel = canvas.create<UI::Panel>({
-     *     .widget = {.layout = {
+     *     .layout = {
      *         .size = {.width = UI::Dimension::fixed(100), .height = UI::Dimension::fixed(50)},
      *         .position = UI::Position::manual({.x = 10, .y = 5})
-     *     }}
+     *     }
      * });
      * canvas.render(renderer); // Panel draws at (30, 25).
      * @endcode
@@ -748,7 +748,7 @@ namespace UI
              * @param owner Enclosing canvas that outlives this root.
              * @param selected Snapshot shared by the canvas tree.
              */
-            Root(Canvas& owner, ThemeHandle selected) : Widget(std::move(selected), {}), owner(owner) {}
+            Root(Canvas& owner, ThemeHandle selected) : Widget(std::move(selected), {}, {}), owner(owner) {}
 
         private:
             /**

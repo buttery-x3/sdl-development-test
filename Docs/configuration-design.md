@@ -14,18 +14,17 @@ We want to be able to read a construction site and understand which object owns 
 - Prefer named construction functions scoped to the type they construct. Keep equivalent shorthands to a minimum. Small helpers are useful when they explain a relationship or policy. We have no need for a framework-wide fluent builder or variadic argument language to achieve this.
 - Make property registration optional. Ordinary construction, property access and debugging must work independently of it. Target the current Windows and web toolchains. Explore a small in-house C++20 design before taking on dependencies, external code generation or newer language features.
 
-Use named limits within the axis they constrain. The shared `.widget.layout` group owns sizing, positioning, padding and participation in parent measurement.
+Use named limits within the axis they constrain. Widget options use sibling groups. `.widget` owns the name and policies, and `.layout` owns sizing, positioning, padding and participation in parent measurement. Windows group their built-in controls and dragging under `.behaviour`.
 
 ```cpp
-.widget = {
-    .layout = {
-        .size = {
-            .width = UI::Dimension::fixed(264),
-            .height = UI::Dimension::dynamic({
-                .min = 100,
-                .max = 500
-            })
-        }
+.widget = {.name = "Inspector"},
+.layout = {
+    .size = {
+        .width = UI::Dimension::fixed(264),
+        .height = UI::Dimension::dynamic({
+            .min = 100,
+            .max = 500
+        })
     }
 }
 ```

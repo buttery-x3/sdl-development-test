@@ -289,23 +289,25 @@ The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) us
 ```cpp
 UI::Canvas canvas(AppTheme::dark());
 auto& column = canvas.create<UI::Container>({
-    .widget = {.layout = {
+    .layout = {
         .size = {.width = UI::Dimension::fixed(180), .height = UI::Dimension::fixed(100)}
-    }}
+    }
 });
 column.createChild<UI::Button>({
-    .widget = {.layout = {
+    .layout = {
         .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)}
-    }},
+    },
     .text = {.value = "Save"}
 });
 ```
+
+Use sibling groups for widget settings. `.widget` holds the owned name, theme and interaction policies. `.layout` controls geometry and padding. Windows also accept `.behaviour` for the built-in close and collapse buttons, close action and dragging.
 
 Each widget inherits its parent's theme unless `.widget.theme` selects a complete replacement for that subtree. An invalid canvas theme or explicit override throws `std::invalid_argument`. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
 
 `Canvas::create()` and `Widget::createChild()` attach a widget only after its constructor succeeds. If a required text display cannot be created, the widget throws `std::runtime_error` with the SDL error. Use the returned reference immediately. Later operations such as `Label::setText()` can still fail and return `false`.
 
-A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.widget = {.layout = {.padding = UI::Padding::none()}}` to explicitly clear insets.
+A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.layout = {.padding = UI::Padding::none()}` to explicitly clear insets.
 
 Use [TextOptions](framework/UI/TextOptions.hpp) under `.text` for labels, buttons and inputs, or `.title` for windows. Set `.value` to the initial UTF-8 content. The widget style supplies the default appearance, falling back to its theme role. A nested `.style` such as `AppStyles::section()` replaces the font and colour together. Then `.font` and `.colour` override those properties independently. Omit `.engine` to use the shared text engine.
 
@@ -315,9 +317,9 @@ danger.normal = {170, 40, 48, 255};
 danger.hovered = {200, 55, 65, 255};
 danger.pressed = {130, 30, 36, 255};
 column.createChild<UI::Button>({
-    .widget = {.layout = {
+    .layout = {
         .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)}
-    }},
+    },
     .text = {.value = "Delete", .colour = SDL_Color{255, 240, 240, 255}},
     .style = danger
 });

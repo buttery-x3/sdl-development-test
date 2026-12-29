@@ -15,9 +15,9 @@
  * @ingroup sandbox
  * @code
  * auto& row = column.createChild<PropertyRow>({
- *     .widget = {.layout = {
+ *     .layout = {
  *         .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
- *     }},
+ *     },
  *     .caption = "Name"
  * });
  * row.content().createChild<UI::Label>({.text = {.value = "Orange Spark"}});
@@ -29,7 +29,8 @@ public:
     /// Settings shared by rows in a vertical inspector column.
     struct Options
     {
-        UI::WidgetOptions widget = {}; ///< Row geometry and widget policies.
+        UI::WidgetOptions widget = {}; ///< Shared widget policies.
+        UI::LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
         const char* caption; ///< UTF-8 property name copied during construction.
     };
 
@@ -40,7 +41,7 @@ public:
      */
     PropertyRow(UI::ThemeHandle selected, const Options& options)
         : Container(selected, {
-              .widget = options.widget,
+              .widget = options.widget, .layout = options.layout,
               .direction = UI::Direction::Horizontal,
               .spacing = 8,
               .childAlignment = UI::CrossAlignment::Middle
@@ -59,20 +60,16 @@ private:
     UI::Panel& buildRow(const Options& options)
     {
         createChild<UI::Label>({
-            .widget = {
-                .name = "Caption",
-                .layout = {
-                    .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()}
-                }
+            .widget = {.name = "Caption"},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()}
             },
             .text = {.value = options.caption, .style = AppStyles::caption()}
         });
         return createChild<UI::Panel>({
-            .widget = {
-                .name = "Control",
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
-                }
+            .widget = {.name = "Control"},
+            .layout = {
+                .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
             },
             .background = SDL_Color{0, 0, 0, 0}
         });

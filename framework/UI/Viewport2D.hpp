@@ -22,10 +22,10 @@ namespace UI
      * renderer coordinates as supplied to Canvas, including its origin, not desktop coordinates.
      * @code
      * auto& view = canvas.create<UI::Viewport2D>({
-     *     .widget = {.layout = {
+     *     .layout = {
      *         .size = {.width = UI::Dimension::fixed(320), .height = UI::Dimension::fixed(180)},
      *         .position = UI::Position::manual({.x = 100, .y = 60})
-     *     }},
+     *     },
      *     .world = world, .renderer = renderer
      * });
      * canvas.layout();
@@ -40,6 +40,7 @@ namespace UI
         {
             /// Shared settings. Padding affects children only. The world fills the widget.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             Framework::World2D& world; ///< Borrowed scene owner.
             Graphics::Renderer2D& renderer; ///< Borrowed world renderer.
         };
@@ -60,7 +61,7 @@ namespace UI
          * @param defaults Policies for the derived view.
          */
         Viewport2D(ThemeHandle selected, const Options& options, WidgetDefaults defaults)
-            : Widget(std::move(selected), options.widget, defaults),
+            : Widget(std::move(selected), options.widget, options.layout, defaults),
               world(options.world), renderer(options.renderer) {}
 
     public:

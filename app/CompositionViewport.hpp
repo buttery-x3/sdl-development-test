@@ -22,6 +22,7 @@ public:
     struct Options
     {
         UI::WidgetOptions widget = {}; ///< Click focus by default, outside Tab navigation.
+        UI::LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
         Framework::World2D& world; ///< Borrowed composition.
         Graphics::Renderer2D& renderer; ///< Borrowed scene renderer.
         Selection& selection; ///< Borrowed application selection.
@@ -34,7 +35,7 @@ public:
      */
     CompositionViewport(UI::ThemeHandle selected, const Options& options)
         : UI::Viewport2D(std::move(selected), {
-              .widget = options.widget,
+              .widget = options.widget, .layout = options.layout,
               .world = options.world, .renderer = options.renderer
           }, {.focusPolicy = UI::FocusPolicy::ClickOnly}),
           selection(options.selection) {}

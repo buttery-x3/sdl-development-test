@@ -23,6 +23,7 @@ namespace UI
         {
             /// Shared settings. Panel style supplies padding.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             /// Replace the theme's panel style for this widget only.
             std::optional<PanelStyle> style = {};
             /// RGBA fill. Alpha affects the panel background alone.
@@ -35,7 +36,7 @@ namespace UI
          * @param options Initial panel settings.
          */
         Panel(ThemeHandle selected, const Options& options)
-            : Panel(selected, options.widget, {.padding = options.style.value_or(selected->panel).padding},
+            : Panel(selected, options.widget, options.layout, {.padding = options.style.value_or(selected->panel).padding},
                     options.background.value_or(options.style.value_or(selected->panel).background)) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
@@ -45,12 +46,14 @@ namespace UI
         /**
          * @brief Forward a derived panel's own style and policies without applying panel defaults.
          * @param selected Effective subtree theme.
-         * @param options Unmodified shared caller settings.
+         * @param options Unmodified widget policies.
+         * @param layout Layout requests forwarded from the concrete panel.
          * @param defaults Fallbacks from the concrete widget.
          * @param fill Initial background colour.
          */
-        Panel(ThemeHandle selected, const WidgetOptions& options, WidgetDefaults defaults, SDL_Color fill)
-            : Widget(std::move(selected), options, defaults), background(fill) {}
+        Panel(ThemeHandle selected, const WidgetOptions& options, const LayoutOptions& layout,
+              WidgetDefaults defaults, SDL_Color fill)
+            : Widget(std::move(selected), options, layout, defaults), background(fill) {}
 
     private:
         /**

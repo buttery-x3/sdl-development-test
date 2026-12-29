@@ -27,6 +27,7 @@ namespace UI
         {
             /// Shared settings. Only children receive hits unless click focus or direct hits are requested.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             /// Stack vertically by default.
             Direction direction = Direction::Vertical;
             /// Gap between consecutive children in renderer units.
@@ -41,7 +42,7 @@ namespace UI
          * @param options Initial geometry, stack direction, gaps and cross-axis default.
          */
         Container(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.widget, WidgetDefaults::forPassiveWidget(options.widget)),
+            : Widget(selected, options.widget, options.layout, WidgetDefaults::forPassiveWidget(options.widget)),
               direction(options.direction),
               spacing(options.spacing), childAlignment(options.childAlignment) {}
 

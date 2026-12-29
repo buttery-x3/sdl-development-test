@@ -19,9 +19,9 @@ namespace UI
      * The button handles capture, hover feedback and cancellation internally.
      * @code
      * auto& button = column.createChild<UI::Button>({
-     *     .widget = {.layout = {
+     *     .layout = {
      *         .size = {.width = UI::Dimension::fixed(228), .height = UI::Dimension::fixed(36)}
-     *     }},
+     *     },
      *     .text = {.value = "Reset"}
      * });
      * button.clicked.subscribe(*this, &Editor::resetEmitter);
@@ -35,6 +35,7 @@ namespace UI
         {
             /// Shared settings. Click and Tab focus by default. Padding follows the button style.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             TextOptions text = {}; ///< Caption. A local text style takes precedence over the button style.
             /// Replace the theme's button style for this widget only.
             std::optional<ButtonStyle> style = {};
@@ -59,16 +60,14 @@ namespace UI
          * @param appearance Local button style or the one selected by the theme.
          */
         Button(ThemeHandle selected, const Options& options, const ButtonStyle& appearance)
-            : Panel(selected, options.widget,
+            : Panel(selected, options.widget, options.layout,
                     {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}, appearance.normal),
               style(appearance), enabled(options.enabled), selectedState(options.selected),
               label(createChild<Label>({
-                  .widget = {
-                      .name = "Caption",
-                      .layout = {
-                          .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
-                          .position = Position::aligned({.anchor = Point::Middle, .alignment = Point::Middle})
-                      }
+                  .widget = {.name = "Caption"},
+                  .layout = {
+                      .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
+                      .position = Position::aligned({.anchor = Point::Middle, .alignment = Point::Middle})
                   },
                   .text = {
                       .value = options.text.value,

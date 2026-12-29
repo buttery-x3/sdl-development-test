@@ -25,7 +25,8 @@ public:
     /// App supplies the windows independently of the toolbar's internal button layout.
     struct Options
     {
-        UI::WidgetOptions widget = {}; ///< Layout and overrides for this protected toolbar.
+        UI::WidgetOptions widget = {}; ///< Shared policies for this protected toolbar.
+        UI::LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
         UI::Canvas& canvas; ///< Owning canvas, used to raise reopened windows.
         UI::Window& inspector; ///< Protected, hide-on-close sibling.
     };
@@ -36,15 +37,13 @@ public:
      * @param options Borrowed app controls that outlive all toolbar interactions.
      */
     Toolbar(UI::ThemeHandle selected, const Options& options)
-        : Panel(selected, options.widget, {}, {30, 39, 53, 255}),
+        : Panel(selected, options.widget, options.layout, {}, {30, 39, 53, 255}),
           canvas(options.canvas), inspector(options.inspector),
           tools(createChild<UI::Container>({
-              .widget = {
-                  .name = "Tools",
-                  .layout = {
-                      .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
-                      .padding = UI::Padding::none()
-                  }
+              .widget = {.name = "Tools"},
+              .layout = {
+                  .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
+                  .padding = UI::Padding::none()
               },
               .direction = UI::Direction::Vertical, .spacing = 6
           })),
@@ -72,6 +71,7 @@ private:
         struct Options
         {
             UI::WidgetOptions widget = {}; ///< Artwork defaults to a protected, click-through overlay.
+            UI::LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             Symbol symbol; ///< Path set to render.
             SDL_Color colour; ///< Stroke colour from the button text style.
         };
@@ -82,7 +82,7 @@ private:
          * @param options Artwork copied at construction.
          */
         Icon(UI::ThemeHandle selected, const Options& options)
-            : Widget(selected, options.widget, {
+            : Widget(selected, options.widget, options.layout, {
                   .hitTestMode = UI::HitTestMode::Disabled,
                   .affectsParentSize = false
               }),
@@ -158,21 +158,17 @@ private:
         const auto iconColour = enabled ? theme().textDefaults(theme().button.textStyle, style.textStyle).colour
                                         : SDL_Color{134, 151, 174, 255};
         auto& button = tools.createChild<UI::Button>({
-            .widget = {
-                .name = name,
-                .layout = {
-                    .size = {.width = UI::Dimension::fixed(48), .height = UI::Dimension::fixed(48)}
-                }
+            .widget = {.name = name},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(48), .height = UI::Dimension::fixed(48)}
             },
             .style = style, .enabled = enabled
         });
         button.createChild<Icon>({
-            .widget = {
-                .name = "Icon",
-                .layout = {
-                    .size = {.width = UI::Dimension::fixed(24), .height = UI::Dimension::fixed(24)},
-                    .position = UI::Position::aligned({.anchor = UI::Point::Middle, .alignment = UI::Point::Middle})
-                }
+            .widget = {.name = "Icon"},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(24), .height = UI::Dimension::fixed(24)},
+                .position = UI::Position::aligned({.anchor = UI::Point::Middle, .alignment = UI::Point::Middle})
             },
             .symbol = symbol,
             .colour = iconColour

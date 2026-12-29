@@ -137,11 +137,11 @@ private:
         column = &content().createChild<UI::Container>({
             .widget = {
                 .name = "Properties",
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
-                },
                 .hitTestMode = UI::HitTestMode::Disabled,
                 .allowDirectDestruction = true
+            },
+            .layout = {
+                .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
             },
             .spacing = 6
         });
@@ -208,14 +208,12 @@ private:
     void heading(const std::string& text, unsigned depth)
     {
         column->createChild<UI::Label>({
-            .widget = {
-                .name = text,
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-                    .padding = UI::Padding::edges({
-                        .left = depth * 10.0f, .top = fields.empty() ? 0.0f : 6.0f, .bottom = 2
-                    })
-                }
+            .widget = {.name = text},
+            .layout = {
+                .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+                .padding = UI::Padding::edges({
+                    .left = depth * 10.0f, .top = fields.empty() ? 0.0f : 6.0f, .bottom = 2
+                })
             },
             .text = {.value = text, .style = AppStyles::section()}
         });
@@ -232,34 +230,28 @@ private:
     {
         const float indent = depth > 1 ? (depth - 1) * 10.0f : 0;
         auto& property = column->createChild<PropertyRow>({
-            .widget = {
-                .name = caption,
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-                    .padding = UI::Padding::edges({.left = indent})
-                }
+            .widget = {.name = caption},
+            .layout = {
+                .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+                .padding = UI::Padding::edges({.left = indent})
             },
             .caption = caption.c_str()
         });
         auto& area = property.content();
         if (swatch)
             *swatch = &area.createChild<UI::Panel>({
-                .widget = {
-                    .name = "Tint",
-                    .layout = {
-                        .size = {.width = UI::Dimension::fixed(14), .height = UI::Dimension::fixed(14)},
-                        .position = UI::Position::aligned({.anchor = UI::Point::Left, .alignment = UI::Point::Left}),
-                        .affectsParentSize = false
-                    }
+                .widget = {.name = "Tint"},
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(14), .height = UI::Dimension::fixed(14)},
+                    .position = UI::Position::aligned({.anchor = UI::Point::Left, .alignment = UI::Point::Left}),
+                    .affectsParentSize = false
                 }
             });
         return area.createChild<ValueLabel>({
-            .widget = {
-                .name = "Value",
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-                    .padding = UI::Padding::edges({.left = swatch ? 20.0f : 0.0f})
-                }
+            .widget = {.name = "Value"},
+            .layout = {
+                .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+                .padding = UI::Padding::edges({.left = swatch ? 20.0f : 0.0f})
             }
         });
     }

@@ -25,6 +25,7 @@ namespace UI
         {
             /// Shared settings. Only children receive hits unless click focus or direct hits are requested.
             WidgetOptions widget = {};
+            LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
             TextOptions text = {}; ///< Initial content and overrides for the theme's label style.
         };
 
@@ -40,7 +41,7 @@ namespace UI
          * @throws std::runtime_error If creation of the label text fails.
          */
         Label(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.widget, WidgetDefaults::forPassiveWidget(options.widget)),
+            : Widget(selected, options.widget, options.layout, WidgetDefaults::forPassiveWidget(options.widget)),
               text(createWidgetText(options.text.graphicsOptions(selected->label), "Label")) {}
 
         /**
