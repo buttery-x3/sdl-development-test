@@ -21,7 +21,7 @@ namespace UI
      *     .widget = {.layout = {
      *         .size = {.width = UI::Dimension::fixed(228), .height = UI::Dimension::fixed(36)}
      *     }},
-     *     .text = "Reset"
+     *     .text = {.value = "Reset"}
      * });
      * resetConnection = button.clicked.connect(this, &Editor::resetEmitter);
      * @endcode
@@ -34,15 +34,9 @@ namespace UI
         {
             /// Shared settings. Click and Tab focus by default. Padding follows the button style.
             WidgetOptions widget = {};
-            const char* text = "";           ///< UTF-8 caption copied during construction.
-            /// Borrowed engine for the caption, defaulting to the shared renderer's engine.
-            TTF_TextEngine* engine = Graphics::textEngine();
+            TextOptions text = {}; ///< Caption. A local text style takes precedence over the button style.
             /// Replace the theme's button style for this widget only.
             std::optional<ButtonStyle> style = {};
-            /// Override the caption style independently of the interaction colours.
-            TextStyle textStyle = {};
-            /// Optional borrowed override for the style's font only.
-            TTF_Font* font = nullptr;
             bool enabled = true;        ///< Allow activation initially.
             bool selected = false;      ///< Persistent visual state, independent of presses.
         };
@@ -76,10 +70,12 @@ namespace UI
                       },
                       .allowDirectDestruction = false
                   },
-                  .engine = options.engine,
-                  .textStyle = options.textStyle.orDefault(
-                      appearance.textStyle.orDefault(selected->button.textStyle)),
-                  .font = options.font, .text = options.text
+                  .text = {
+                      .value = options.text.value,
+                      .style = options.text.resolve(selected->textDefaults(
+                          selected->button.textStyle, appearance.textStyle)),
+                      .engine = options.text.engine
+                  }
               }))
         {
             refreshColour();

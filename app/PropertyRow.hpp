@@ -20,7 +20,7 @@
  *     }},
  *     .caption = "Name"
  * });
- * row.content().createChild<UI::Label>({.text = "Orange Spark"});
+ * row.content().createChild<UI::Label>({.text = {.value = "Orange Spark"}});
  * @endcode
  */
 class PropertyRow : public UI::Container
@@ -53,8 +53,7 @@ public:
                   },
                   .allowDirectDestruction = false
               },
-              .textStyle = AppStyles::caption(),
-              .text = options.caption
+              .text = {.value = options.caption, .style = AppStyles::caption()}
           })),
           area(createChild<UI::Panel>({
               .widget = {

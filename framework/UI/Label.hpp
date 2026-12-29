@@ -7,7 +7,7 @@
 
 #include "Theme.hpp"
 #include "Widget.hpp"
-#include "../Graphics/Text.hpp"
+#include "TextOptions.hpp"
 #include <algorithm>
 
 namespace UI
@@ -24,14 +24,7 @@ namespace UI
         {
             /// Shared settings. Only children receive hits unless click focus or direct hits are requested.
             WidgetOptions widget = {};
-            /// Borrowed engine, defaulting to the framework renderer's text engine.
-            TTF_TextEngine* engine = Graphics::textEngine();
-            /// Optional complete text style. A missing font selects the inherited label style.
-            TextStyle textStyle = {};
-            /// Optional font override. Keeps the style colour and must outlive the label.
-            TTF_Font* font = nullptr;
-            /// Null-terminated UTF-8 string copied during construction.
-            const char* text;
+            TextOptions text = {}; ///< Initial content and overrides for the theme's label style.
         };
 
         /**
@@ -39,14 +32,15 @@ namespace UI
          * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial label settings.
          * @code
-         * auto& label = panel.createChild<UI::Label>({.textStyle = {.font = AppFonts::mono(13), .colour = {130, 220, 150, 255}},
-         *                  .text = "60 FPS"});
+         * auto& label = panel.createChild<UI::Label>({
+         *     .text = {.value = "60 FPS", .font = AppFonts::mono(13), .colour = SDL_Color{130, 220, 150, 255}}
+         * });
          * @endcode
          * @see valid()
          */
         Label(ThemeHandle selected, const Options& options)
             : Widget(selected, options.widget, WidgetDefaults::forPassiveWidget(options.widget)),
-              text(textOptions(*selected, options)) {}
+              text(options.text.graphicsOptions(selected->label)) {}
 
         /**
          * @brief Check whether SDL_ttf created the text object.
@@ -68,23 +62,6 @@ namespace UI
         bool setText(const char* value) { return text.setText(value); }
 
     private:
-        /**
-         * @brief Resolve the inherited or local style before applying the optional font override.
-         * @param selected Effective widget theme.
-         * @param options Initial label settings.
-         * @return Graphics settings independent of widget sizing and padding.
-         */
-        static Graphics::Text::Options textOptions(const Theme& selected, const Options& options)
-        {
-            const auto style = options.textStyle.orDefault(selected.label);
-            return {
-                .engine = options.engine,
-                .font = options.font ? options.font : style.font,
-                .text = options.text,
-                .colour = style.colour
-            };
-        }
-
         /// @return Padded text size expanded to fit any participating children.
         Size measure() const override
         {

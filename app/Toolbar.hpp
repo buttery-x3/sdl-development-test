@@ -147,7 +147,7 @@ private:
         }
 
         Symbol symbol; ///< Path set chosen by the toolbar.
-        SDL_Color colour; ///< Stroke colour copied from the tool style.
+        SDL_Color colour; ///< Stroke colour selected for the enabled or disabled tool.
     };
 
     /**
@@ -159,9 +159,9 @@ private:
      */
     UI::Button& addTool(const char* name, Symbol symbol, bool enabled)
     {
-        auto style = AppStyles::tool();
-        if (!enabled)
-            style.textStyle.colour = {134, 151, 174, 255};
+        const auto style = AppStyles::tool();
+        const auto iconColour = enabled ? theme().textDefaults(theme().button.textStyle, style.textStyle).colour
+                                        : SDL_Color{134, 151, 174, 255};
         auto& button = tools.createChild<UI::Button>({
             .widget = {
                 .name = name,
@@ -181,7 +181,7 @@ private:
                 }
             },
             .symbol = symbol,
-            .colour = style.textStyle.colour
+            .colour = iconColour
         });
         return button;
     }

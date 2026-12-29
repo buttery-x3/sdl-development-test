@@ -258,7 +258,7 @@ In [App.hpp](app/App.hpp), the sparks rotate in place around their current world
 
 The [composition viewport](app/CompositionViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/Selection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 
-The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. A missing label font prevents rendering. Button captions and window titles without fonts inherit the complete label style. The close glyph follows the title unless its button supplies a text style.
+The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. The label and each explicitly supplied text style require a loaded font. Omitted theme text styles use the label appearance. Close and collapse glyphs follow the resolved window title unless their own button styles specify a text style.
 
 ```cpp
 UI::Canvas canvas(AppTheme::dark());
@@ -271,13 +271,15 @@ column.createChild<UI::Button>({
     .widget = {.layout = {
         .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)}
     }},
-    .text = "Save"
+    .text = {.value = "Save"}
 });
 ```
 
 Each widget inherits its parent's theme unless `.widget.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
 
-A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.widget = {.layout = {.padding = UI::Padding::none()}}` to explicitly clear insets, `.textStyle` for a complete font and colour, `.font` for just the font, or `.engine` for another text engine.
+A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.widget = {.layout = {.padding = UI::Padding::none()}}` to explicitly clear insets.
+
+Use [TextOptions](framework/UI/TextOptions.hpp) under `.text` for labels, buttons and inputs, or `.title` for windows. Set `.value` to the initial UTF-8 content. The widget style supplies the default appearance, falling back to its theme role. A nested `.style` such as `AppStyles::section()` replaces the font and colour together. Then `.font` and `.colour` override those properties independently. Omit `.engine` to use the shared text engine.
 
 ```cpp
 auto danger = column.theme().button;
@@ -288,7 +290,8 @@ column.createChild<UI::Button>({
     .widget = {.layout = {
         .size = {.width = UI::Dimension::fixed(160), .height = UI::Dimension::fixed(36)}
     }},
-    .text = "Delete", .style = danger
+    .text = {.value = "Delete", .colour = SDL_Color{255, 240, 240, 255}},
+    .style = danger
 });
 ```
 

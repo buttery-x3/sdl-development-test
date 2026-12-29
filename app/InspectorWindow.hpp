@@ -197,8 +197,7 @@ private:
                 },
                 .allowDirectDestruction = false
             },
-            .textStyle = AppStyles::section(),
-            .text = text
+            .text = {.value = text, .style = AppStyles::section()}
         }).valid();
     }
 
@@ -271,8 +270,7 @@ private:
                 },
                 .focusPolicy = UI::FocusPolicy::Interaction,
                 .allowDirectDestruction = false
-            },
-            .text = ""
+            }
         });
         // The panel owns the label. The readout disconnects before either is swept.
         field.gained = field.label->interaction().focusGained.connect([&area](UI::InteractionEvent&) {

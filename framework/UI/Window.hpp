@@ -30,7 +30,7 @@ namespace UI
      *     .widget = {.layout = {
      *         .size = {.width = UI::Dimension::fixed(280), .height = UI::Dimension::fixed(320)}
      *     }},
-     *     .title = "Tools",
+     *     .title = {.value = "Tools"},
      *     .allowsClosing = true, .closeBehaviour = UI::CloseBehaviour::Hide,
      *     .allowsMoving = true, .allowsCollapsing = true
      * });
@@ -50,16 +50,9 @@ namespace UI
         {
             /// Shared settings. Padding follows the window style below the title bar.
             WidgetOptions widget = {};
-            /// Null-terminated UTF-8 title copied into the title label.
-            const char* title;
-            /// Borrowed engine shared by the title and close control.
-            TTF_TextEngine* engine = Graphics::textEngine();
+            TextOptions title = {}; ///< Title content and appearance. Controls share its engine and inherit its resolved style by default.
             /// Replace the theme's window style for this widget only.
             std::optional<WindowStyle> style = {};
-            /// Override the title style and any title control that inherits it.
-            TextStyle textStyle = {};
-            /// Optional borrowed override for the title style's font only.
-            TTF_Font* font = nullptr;
             /// Add a title-bar X. Protected windows allow Hide but omit a destructive X.
             bool allowsClosing = false;
             /// Choose what the X does. Explicit destroy() still follows allowDirectDestruction.
@@ -88,6 +81,17 @@ namespace UI
          * @param appearance Local window style or the one selected by the theme.
          */
         Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance)
+            : Window(selected, options, appearance, options.title.resolve(
+                  selected->textDefaults(selected->window.titleTextStyle, appearance.titleTextStyle))) {}
+
+        /**
+         * @brief Build the title and its controls using the same resolved appearance.
+         * @param selected Theme inherited by the window's children.
+         * @param options Window settings and title content.
+         * @param appearance Local or themed frame and control styles.
+         * @param titleStyle Final title font and colour, also used by unstyled control captions.
+         */
+        Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance, TextStyle titleStyle)
             : Panel(selected, options.widget, {.padding = appearance.padding}, appearance.background),
               titleHeight(std::max(0.0f, appearance.titleHeight)),
               titleGap(appearance.titlePadding.right),
@@ -113,11 +117,7 @@ namespace UI
                       },
                       .allowDirectDestruction = false
                   },
-                  .engine = options.engine,
-                  .textStyle = options.textStyle.orDefault(
-                      appearance.titleTextStyle.orDefault(selected->window.titleTextStyle)),
-                  .font = options.font,
-                  .text = options.title
+                  .text = {.value = options.title.value, .style = titleStyle, .engine = options.title.engine}
               })),
               contentPanel(createChild<Panel>({
                   .widget = {
@@ -167,12 +167,7 @@ namespace UI
                 .direction = Direction::Horizontal
             });
 
-            auto titleStyle = options.textStyle.orDefault(
-                appearance.titleTextStyle.orDefault(selected->window.titleTextStyle));
-            if (options.font)
-                titleStyle.font = options.font;
-            const auto addButton = [&](const char* name, const char* glyph, ButtonStyle style) {
-                style.textStyle = style.textStyle.orDefault(titleStyle);
+            const auto addButton = [&](const char* name, const char* glyph, const ButtonStyle& style) {
                 return &controls->createChild<Button>({
                     .widget = {
                         .name = name,
@@ -181,8 +176,11 @@ namespace UI
                         },
                         .allowDirectDestruction = false
                     },
-                    .text = glyph,
-                    .engine = options.engine,
+                    .text = {
+                        .value = glyph,
+                        .style = style.textStyle.value_or(titleStyle),
+                        .engine = options.title.engine
+                    },
                     .style = style
                 });
             };

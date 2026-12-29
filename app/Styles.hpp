@@ -28,7 +28,7 @@ namespace AppStyles
     inline UI::ButtonStyle tool()
     {
         return {
-            .textStyle = {.font = AppFonts::heading(12)},
+            .textStyle = UI::TextStyle{.font = AppFonts::heading(12)},
             .padding = {},
             .normal = {0, 0, 0, 0},
             .hovered = {51, 67, 88, 255},
@@ -43,7 +43,7 @@ namespace AppStyles
     inline UI::WindowStyle slate()
     {
         return {
-            .titleTextStyle = {.font = AppFonts::heading(14)},
+            .titleTextStyle = UI::TextStyle{.font = AppFonts::heading(14)},
             .titleHeight = 32,
             .titlePadding = UI::Insets::symmetric({.horizontal = 8}),
             .titleBackground = {39, 66, 106, 255},

@@ -61,7 +61,7 @@ public:
     {
         const auto dark = AppTheme::dark();
         canvas = std::make_unique<UI::Canvas>(dark);
-        if (!canvas->valid() || !dark.window.titleTextStyle.font)
+        if (!canvas->valid())
         {
             SDL_Log("Failed to load sandbox fonts: %s", SDL_GetError());
             return false;
@@ -113,7 +113,7 @@ public:
                 },
                 .allowDirectDestruction = false
             },
-            .title = "Inspector",
+            .title = {.value = "Inspector"},
             .allowsClosing = true,
             .closeBehaviour = UI::CloseBehaviour::Hide,
             .allowsMoving = true,

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace Graphics
@@ -38,7 +39,7 @@ namespace Graphics
         {
             TTF_TextEngine* engine = textEngine(); ///< Borrowed renderer text engine, defaulting to the framework's.
             TTF_Font* font = nullptr; ///< Required, borrowed until replaced or the text is destroyed.
-            const char* text = ""; ///< Null-terminated UTF-8 copied on creation.
+            std::string_view text = {}; ///< UTF-8 bytes copied on creation. No trailing null is required.
             SDL_Color colour = {255, 255, 255, 255}; ///< Per-object RGBA, independent of the shared font.
             int wrapWidth = 0; ///< Maximum line width in pixels. Zero wraps only at explicit newlines.
             bool preserveWhitespace = false; ///< Enable for editing so trailing spaces keep separate caret positions.
@@ -52,10 +53,13 @@ namespace Graphics
         {
             if (!options.engine || !options.font)
             {
-                SDL_SetError("Text requires a renderer text engine and a loaded font");
+                SDL_SetError("%s", !options.font ? "Text requires a loaded font. Check the selected text style."
+                                                : "Text requires a renderer text engine.");
                 return;
             }
-            handle.reset(TTF_CreateText(options.engine, options.font, options.text, 0));
+            // SDL_ttf treats zero length as null-terminated input, even for an empty subview.
+            const char* bytes = options.text.empty() ? "" : options.text.data();
+            handle.reset(TTF_CreateText(options.engine, options.font, bytes, options.text.size()));
             if (handle && (!setColour(options.colour) || !setWrapWidth(options.wrapWidth) ||
                            (options.preserveWhitespace && !TTF_SetTextWrapWhitespaceVisible(handle.get(), true))))
                 handle.reset();

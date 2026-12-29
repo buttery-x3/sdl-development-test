@@ -55,13 +55,13 @@ namespace UI
                   this, &Canvas::processDestruction))
         {
             if (!valid())
-                SDL_SetError("Canvas theme requires a label font");
+                SDL_SetError("Canvas theme requires loaded fonts for the label and every supplied text style");
         }
 
         /// Release active host text entry before the widgets and host window go away.
         ~Canvas() { stopTextEntry(); }
 
-        /// @return False if the selected theme lacks a label font. Rendering then does nothing.
+        /// @return False if the theme has a missing baseline or explicit style font. Rendering then does nothing.
         bool valid() const { return theme().valid(); }
 
         /// @return The theme inherited by top-level widgets unless they select their own.

@@ -7,6 +7,7 @@
 
 #include "Layout.hpp"
 #include <SDL3_ttf/SDL_ttf.h>
+#include <optional>
 
 namespace UI
 {
@@ -17,15 +18,8 @@ namespace UI
     /// Borrowed font variant and per-text colour. Keep fonts alive until all users are gone.
     struct TextStyle
     {
-        TTF_Font* font = nullptr; ///< Shared font including size and decorations.
+        TTF_Font* font = nullptr; ///< Required loaded font including size and decorations.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA, with alpha 0 transparent and 255 opaque.
-
-        /**
-         * @brief Inherit a complete text style when this one has no font.
-         * @param fallback Style for an unspecified role.
-         * @return This style if it has a font, otherwise the fallback, including its colour.
-         */
-        TextStyle orDefault(TextStyle fallback) const { return font ? *this : fallback; }
     };
 
     /// Appearance of an ordinary panel. Padding affects inside-aligned children.
@@ -38,7 +32,7 @@ namespace UI
     /// Caption, interior spacing and background colours for the button's interaction states.
     struct ButtonStyle
     {
-        TextStyle textStyle = {}; ///< Defaults to the label style in a theme.
+        std::optional<TextStyle> textStyle = {}; ///< Complete caption style. Omit to inherit the theme role.
         Insets padding = Insets::symmetric({.horizontal = 16, .vertical = 5}); ///< Insets around the centred caption.
         SDL_Color normal   = {39, 66, 106, 255}; ///< Idle.
         SDL_Color hovered  = {55, 90, 140, 255}; ///< Pointer inside.
@@ -51,7 +45,7 @@ namespace UI
     /// Single-line field appearance. Focus takes precedence over hover.
     struct TextInputStyle
     {
-        TextStyle textStyle = {}; ///< Inherit the theme's label style when the font is omitted.
+        std::optional<TextStyle> textStyle = {}; ///< Complete field style. Omit to inherit the theme role.
         Insets padding = Insets::symmetric({.horizontal = 6, .vertical = 4}); ///< Space around the text and insertion caret.
         SDL_Color normal = {23, 30, 42, 255}; ///< Idle background.
         SDL_Color hovered = {30, 42, 59, 255}; ///< Background under the pointer.
@@ -64,7 +58,7 @@ namespace UI
     /// Appearance and layout of a window's frame. Content widgets select their own styles.
     struct WindowStyle
     {
-        TextStyle titleTextStyle = {}; ///< Defaults to the label style in a theme.
+        std::optional<TextStyle> titleTextStyle = {}; ///< Complete title style. Omit to inherit the theme role.
         float titleHeight = 32; ///< Height of the bar above the content in canvas units.
         Insets titlePadding = Insets::symmetric({.horizontal = 8, .vertical = 0}); ///< Right margin separates title and controls when present.
         SDL_Color titleBackground = {39, 66, 106, 255}; ///< Title bar fill.

@@ -7,7 +7,7 @@
 
 #include "Widget.hpp"
 #include "../Graphics/DebugPrimitives.hpp"
-#include "../Graphics/Text.hpp"
+#include "TextOptions.hpp"
 #include "../Timer.hpp"
 #include <algorithm>
 #include <cmath>
@@ -35,7 +35,8 @@ namespace UI
      *     .widget = {.layout = {
      *         .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
      *     }},
-     *     .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost, .text = "Orange Spark"
+     *     .text = {.value = "Orange Spark"},
+     *     .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
      * });
      * submission = input.submitted.connect(this, &Inspector::applyName);
      * @endcode
@@ -48,12 +49,9 @@ namespace UI
         {
             /// Shared settings. Click and Tab focus by default. Padding follows the input style.
             WidgetOptions widget = {};
-            TTF_TextEngine* engine = Graphics::textEngine(); ///< Borrowed renderer text engine.
+            TextOptions text = {}; ///< Initial single-line draft and overrides for the input style.
             std::optional<TextInputStyle> style = {}; ///< Replace this field's theme style.
-            TextStyle textStyle = {}; ///< Optional complete local text style.
-            TTF_Font* font = nullptr; ///< Optional font override preserving text colour.
             SubmitPolicy submitPolicy = SubmitPolicy::EnterOrFocusLost; ///< Automatic acceptance triggers.
-            std::string_view text = {}; ///< Initial UTF-8 copied into the field.
         };
 
         /**
@@ -155,23 +153,25 @@ namespace UI
         TextInput(ThemeHandle selected, const Options& options, const TextInputStyle& appearance)
             : Widget(selected, options.widget,
                      {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}),
-              style(appearance), policy(options.submitPolicy), value(singleLine(options.text)),
+              style(appearance), policy(options.submitPolicy), value(singleLine(options.text.value)),
               originalValue(value), cursor(static_cast<int>(value.size())), selectionAnchor(cursor),
-              display(displayOptions(*selected, options, appearance, value.c_str())) {}
+              display(displayOptions(*selected, options, appearance, value)) {}
 
         /**
          * @param theme Inherited defaults.
          * @param options Local overrides.
          * @param appearance Effective field style.
-         * @param initial Null-terminated single-line UTF-8.
+         * @param initial Sanitised single-line UTF-8 borrowed from the field.
          * @return Text settings that retain individual caret positions for trailing spaces.
          */
         static Graphics::Text::Options displayOptions(const Theme& theme, const Options& options,
-                                                      const TextInputStyle& appearance, const char* initial)
+                                                      const TextInputStyle& appearance, std::string_view initial)
         {
-            const auto text = options.textStyle.orDefault(appearance.textStyle.orDefault(theme.textInput.textStyle));
-            return {.engine = options.engine, .font = options.font ? options.font : text.font,
-                    .text = initial, .colour = text.colour, .preserveWhitespace = true};
+            auto display = options.text.graphicsOptions(
+                theme.textDefaults(theme.textInput.textStyle, appearance.textStyle));
+            display.text = initial;
+            display.preserveWhitespace = true;
+            return display;
         }
 
         /**

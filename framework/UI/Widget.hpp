@@ -980,7 +980,7 @@ namespace UI
                 return activeTheme;
             if (!requested->valid())
             {
-                SDL_Log("Ignoring widget theme without a label font");
+                SDL_Log("Ignoring widget theme with a missing label or explicit text style font");
                 return activeTheme;
             }
             return requested->snapshot();

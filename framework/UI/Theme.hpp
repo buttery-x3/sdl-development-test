@@ -28,16 +28,36 @@ namespace UI
         PanelStyle panel = {};   ///< Standalone panels, independent of composite widget internals.
         TextInputStyle textInput = {}; ///< Single-line fields and their caret.
 
-        /// @return Whether this theme can supply text for every widget.
-        bool valid() const { return label.font != nullptr; }
+        /// @return True when the baseline and all explicitly supplied text styles have loaded fonts.
+        bool valid() const
+        {
+            const auto loaded = [](const std::optional<TextStyle>& style) {
+                return !style || style->font;
+            };
+            return label.font && loaded(button.textStyle) && loaded(textInput.textStyle) &&
+                   loaded(window.titleTextStyle) && loaded(window.closeButton.textStyle) &&
+                   loaded(window.collapseButton.textStyle);
+        }
+
+        /**
+         * @brief Choose the base appearance before applying per-text overrides.
+         * @param role Default caption, title or field style from the theme.
+         * @param local Text style from the selected widget appearance, possibly omitted.
+         * @return The local choice, then the theme role, then the required label style.
+         */
+        TextStyle textDefaults(const std::optional<TextStyle>& role,
+                               const std::optional<TextStyle>& local) const
+        {
+            return local.value_or(role.value_or(label));
+        }
 
         /// @return An immutable snapshot with missing caption and title styles filled in.
         std::shared_ptr<const Theme> snapshot() const
         {
             auto copy = *this;
-            copy.button.textStyle = button.textStyle.orDefault(label);
-            copy.textInput.textStyle = textInput.textStyle.orDefault(label);
-            copy.window.titleTextStyle = window.titleTextStyle.orDefault(label);
+            copy.button.textStyle = button.textStyle.value_or(label);
+            copy.textInput.textStyle = textInput.textStyle.value_or(label);
+            copy.window.titleTextStyle = window.titleTextStyle.value_or(label);
             return std::make_shared<const Theme>(copy);
         }
     };
