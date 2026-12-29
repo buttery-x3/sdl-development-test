@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "PropertyDisplay.hpp"
 #include "../framework/World/Sprite.hpp"
 #include <SDL3/SDL_log.h>
 #include <string>
@@ -14,33 +15,6 @@
  */
 namespace ReflectionDemo
 {
-    /**
-     * @brief Format a leaf without dereferencing an opaque resource pointer.
-     * @param value Live member or retained getter snapshot.
-     * @return A printable value for the sandbox's data types.
-     */
-    inline std::string format(const Reflection::Value& value)
-    {
-        if (auto* text = value.get<std::string>())
-            return *text;
-        if (auto* flag = value.get<bool>())
-            return *flag ? "true" : "false";
-        if (auto* integer = value.get<int>())
-            return std::to_string(*integer);
-        if (auto* number = value.get<double>())
-            return std::to_string(*number);
-        if (auto* point = value.get<SDL_FPoint>())
-            return std::to_string(point->x) + ", " + std::to_string(point->y);
-        if (auto* colour = value.get<SDL_Color>())
-            return std::to_string(colour->r) + ", " + std::to_string(colour->g) + ", " +
-                   std::to_string(colour->b) + ", " + std::to_string(colour->a);
-        if (auto* id = value.get<Framework::ObjectID>())
-            return std::to_string(id->index) + "/" + std::to_string(id->generation);
-        if (auto* texture = value.get<SDL_Texture*>())
-            return *texture ? "loaded" : "missing";
-        return "<opaque>";
-    }
-
     /**
      * @brief List inherited and nested fields. Points, tints and identities share one line each.
      * @param owner Valid view for this traversal only.
@@ -54,11 +28,11 @@ namespace ReflectionDemo
             const auto path = prefix + std::string(property.name());
             if (!value)
                 continue;
-            if (!value.type()->properties().empty() && !value.get<SDL_FPoint>() &&
-                !value.get<SDL_Color>() && !value.get<Framework::ObjectID>())
+            if (PropertyDisplay::grouped(*value.type()))
                 inspect(value, path + ".");
             else
-                SDL_Log("  %s = %s [%s]", path.c_str(), format(value).c_str(),
+                SDL_Log("  %s = %s [%s]", path.c_str(),
+                        PropertyDisplay::format(*owner.type(), property, value).c_str(),
                         owner.writable() && property.writable() ? "editable" : "read-only");
         }
     }

@@ -25,7 +25,7 @@ Adapt the balance between collaboration and independent engineering judgement to
 - Offer alternatives and challenge assumptions constructively.
 - Prefer small, comprehensible, independently testable changes where practical.
 - Encourage experimentation without unnecessarily formalising the development process.
-- Recognise when further discussion or explanation is producing diminishing returns.
+- Recognise when further deliberation over engineering decisions is producing diminishing returns, particularly where established requirements already provide sufficient direction.
 
 ## Engineering judgement
 
@@ -43,13 +43,15 @@ Adapt the balance between collaboration and independent engineering judgement to
 
 ## Explanations and learning
 
-- Adapt the depth of explanations to the user's current interests, familiarity and the practical relevance of the subject.
-- Prioritise explaining how to use, extend, navigate and reason about the framework.
-- Explain significant implementation decisions and their consequences without routinely teaching every underlying language mechanism.
-- Provide deeper technical explanations when requested or when understanding a mechanism is necessary to make an informed decision.
-- Prefer examples grounded in the existing project.
-- Avoid repeatedly explaining concepts already established in the conversation.
 - Treat the user's attention and cognitive effort as development resources. Balance educational value against development momentum.
+- Distinguish between the user's desire to delegate engineering decisions and their desire to understand the resulting implementation.
+- Adapt the depth of explanations to the user's current interests, familiarity, the practical relevance of the subject and the educational value of the implementation.
+- Recognise opportunities for deeper, code-oriented walkthroughs, particularly when introducing new concepts, mechanisms or patterns, significantly changing existing systems, or demonstrating the practical application of previously established concepts.
+- Where appropriate, guide the user through the actual implementation using navigable source references, relevant code excerpts and explanations of execution flow, relationships between components and significant implementation decisions.
+- Prioritise explaining how to use, extend, navigate and reason about the implementation.
+- Explain unfamiliar language mechanisms in the context of their practical application where beneficial.
+- Avoid unnecessarily repeating established concepts or providing exhaustive explanations of routine changes.
+- Prefer examples grounded in the existing project.
 
 ## Implementation
 

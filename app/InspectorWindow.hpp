@@ -1,23 +1,24 @@
 /**
  * @file
- * @brief Edit the selected object's name and display its other live properties.
+ * @brief Read-only inspection of the selected object's reflected properties.
  * @ingroup sandbox
  */
 #pragma once
 
+#include "PropertyDisplay.hpp"
 #include "PropertyRow.hpp"
 #include "Selection.hpp"
-#include "../framework/UI/TextInput.hpp"
 #include "../framework/UI/Window.hpp"
-#include "../framework/World/Sprite.hpp"
-#include <cstdio>
-#include <optional>
+#include <algorithm>
+#include <cmath>
 #include <string>
+#include <vector>
 
 /**
- * @brief Sample the selected object's live properties after animation and before rendering.
+ * @brief Build rows from type descriptions and sample live values after animation.
  * @ingroup sandbox
- * The canvas owns the window. A non-owning handle identifies the object whose name seeded the draft.
+ * The window retains descriptors and its own widgets. It borrows the selected object only
+ * during refresh(), so a different object of the same type can reuse the entire column.
  */
 class InspectorWindow : public UI::Window
 {
@@ -25,175 +26,199 @@ public:
     /**
      * @brief Create the frame. App calls refresh() after attachment to the canvas.
      * @param selected Effective canvas theme.
-     * @param options Initial window placement, title and behaviour.
+     * @param options Initial placement, title and window behaviour.
      */
     InspectorWindow(UI::ThemeHandle selected, const Options& options) : Window(selected, options) {}
 
     /**
-     * @brief Reuse the current rows while the same kinds of properties apply.
-     * A selection change ends editing before rebinding the field. External renames
-     * refresh an idle field, while a focused draft stays intact until submitted or cancelled.
-     * @param selection Shared editor selection, resolved for this call only.
-     * @return False if the column or any displayed text could not be updated.
+     * @brief Resolve the current handle and refresh the readouts through a const view.
+     * @param selection Shared selection after this frame's object updates.
+     * @return False when the column or a label could not be created or updated.
      */
     bool refresh(const Selection& selection)
     {
-        const auto* object = selection.get();
-        // Programmatic selection changes can bypass the viewport's normal click focus transfer.
-        if (fields.name && fields.name->hasFocus() && fields.nameSource.get() != object)
-            fields.name->clearFocus();
-
-        const auto* spatial = dynamic_cast<const Framework::Object2D*>(object);
-        const auto* visual = dynamic_cast<const Framework::Visual2D*>(object);
-        const auto required = visual ? Sections::Visual : spatial ? Sections::Transform :
-                              object ? Sections::Object : Sections::Empty;
-        if (required != sections)
-        {
-            if (!buildColumn(required))
-                return false;
-            sections = required;
-        }
-        if (!object)
-            return true;
-
-        const char* type = dynamic_cast<const Framework::Sprite*>(object) ? "Sprite" :
-                           visual ? "Visual2D" : spatial ? "Object2D" : "Object";
-        const bool newSource = fields.nameSource.get() != object;
-        if (newSource || (!fields.name->hasFocus() && fields.name->text() != object->name))
-        {
-            if (!fields.name->setText(object->name))
-                return false;
-            fields.nameSource = object->handle();
-        }
-        if (!fields.type.set(type))
+        const auto* selected = selection.get();
+        const auto object = selected ? Reflection::view(*selected) : Reflection::Value{};
+        if ((!column || object.type() != displayedType) && !rebuild(object.type()))
             return false;
-
-        if (spatial)
-        {
-            const auto& t = spatial->transform;
-            if (!fields.x.number(t.position.x) || !fields.y.number(t.position.y) ||
-                !fields.rotation.number(t.rotation, "%.2f°") ||
-                !fields.scaleX.number(t.scale.x) || !fields.scaleY.number(t.scale.y))
+        for (auto& field : fields)
+            if (!field.refresh(object))
                 return false;
-        }
-        return !visual || (fields.depth.number(visual->zIndex(), "%.0f") &&
-                           fields.visible.set(visual->visible ? "True" : "False"));
+        return true;
     }
 
 private:
-    /// Each level adds its properties to the previous levels.
-    enum class Sections { Empty, Object, Transform, Visual };
-
-    /// Cache one readout. A field always receives the same type and numeric format.
-    struct Readout
+    /// Confine long readouts to their allocated slot, including the first frame after rebinding.
+    class ValueLabel : public UI::Label
     {
-        UI::Label* label = nullptr; ///< Borrowed from the current column when this field applies.
-        std::string displayed; ///< Last successful text, initially the empty label.
-        std::optional<double> previous; ///< Last numeric sample successfully displayed.
-        Events::Connection gained; ///< Highlight the control panel while its value has focus.
-        Events::Connection lost; ///< Restore the idle background on focus loss.
+    public:
+        using UI::Label::Label;
 
+    private:
         /**
-         * @brief Skip SDL text updates when the displayed string is unchanged.
-         * @param text Null-terminated UTF-8 value.
-         * @return True if the label already shows this text or accepted it.
+         * @brief Clip horizontally to the value column and preserve the canvas clip.
+         * @param renderer Active canvas renderer.
+         * @param area Allocated rectangle in renderer coordinates.
          */
-        bool set(const char* text)
+        void draw(SDL_Renderer* renderer, const SDL_FRect& area) const override
         {
-            if (displayed == text)
-                return true;
-            if (!label->setText(text))
-                return false;
-            displayed = text;
-            return true;
-        }
+            if (textSize().x + resolvedInsets().extent().width <= area.w)
+            {
+                UI::Label::draw(renderer, area);
+                return;
+            }
 
-        /**
-         * @brief Skip formatting unchanged numbers and compare rounded text before updating SDL.
-         * @param value Current transform component or integer depth.
-         * @param format Fixed printf format for one double, including any unit.
-         * @return Whether the displayed value is current.
-         */
-        bool number(double value, const char* format = "%.2f")
-        {
-            if (previous == value)
-                return true;
-            char buffer[64];
-            const int length = std::snprintf(buffer, sizeof buffer, format, value);
-            if (length < 0 || length >= static_cast<int>(sizeof buffer) || !set(buffer))
-                return false;
-            previous = value;
-            return true;
+            const bool clipped = SDL_RenderClipEnabled(renderer);
+            SDL_Rect previous{};
+            const SDL_Rect slot = {static_cast<int>(std::ceil(area.x)), static_cast<int>(std::floor(area.y)),
+                    static_cast<int>(std::floor(area.w)), static_cast<int>(std::ceil(area.h))};
+            SDL_Rect visible = slot;
+            if (clipped && (!SDL_GetRenderClipRect(renderer, &previous) ||
+                            !SDL_GetRectIntersection(&slot, &previous, &visible)))
+                return;
+            if (visible.w <= 0 || !SDL_SetRenderClipRect(renderer, &visible))
+                return;
+            UI::Label::draw(renderer, area);
+            SDL_SetRenderClipRect(renderer, clipped ? &previous : nullptr);
         }
     };
 
-    /// All borrowed labels and their caches are discarded together when the column changes.
-    struct Fields
+    /// One reflected property, represented by either a value label or a group of child fields.
+    struct Field
     {
-        UI::TextInput* name = nullptr; ///< Borrowed editable field owned by the Name row.
-        Framework::ObjectHandle<> nameSource; ///< Non-owning target that supplied the current draft.
-        Events::Connection submitted; ///< Disconnects the rename handler when the column is replaced.
-        Readout type; ///< Most specific object type recognised by the inspector.
-        Readout x; ///< Horizontal world position.
-        Readout y; ///< Vertical world position.
-        Readout rotation; ///< Clockwise angle in degrees.
-        Readout scaleX; ///< Horizontal scale multiplier.
-        Readout scaleY; ///< Vertical scale multiplier.
-        Readout depth; ///< Visual draw priority.
-        Readout visible; ///< Whether drawing is enabled for this visual.
+        const Reflection::Property& property; ///< Cached descriptor, independent of the selected instance.
+        std::vector<Field> children = {}; ///< Nested fields share one read of their owner per refresh.
+        UI::Label* label = nullptr; ///< Column-owned value label for a leaf only.
+        UI::Panel* swatch = nullptr; ///< Optional column-owned tint sample beside the RGBA value.
+        std::string displayed; ///< Last text accepted by SDL_ttf.
+
+        /**
+         * @brief Traverse a fresh read, including getter snapshots, without retaining object pointers.
+         * @param owner Current containing object or nested structure.
+         * @return Whether all affected labels are current.
+         */
+        bool refresh(const Reflection::Value& owner)
+        {
+            const auto value = property.read(owner);
+            if (!label)
+            {
+                if (!value)
+                    return false;
+                for (auto& child : children)
+                    if (!child.refresh(value))
+                        return false;
+                return true;
+            }
+
+            auto text = PropertyDisplay::format(*owner.type(), property, value);
+            if (text == displayed)
+                return true;
+            if (!label->setText(text.c_str()))
+                return false;
+            if (auto* colour = value.get<SDL_Color>(); swatch && colour)
+                swatch->background = *colour;
+            displayed = std::move(text);
+            return true;
+        }
     };
 
     /**
-     * @brief Replace only the property column. The canvas sweeps the old tree at EndFrame.
-     * @param required Deepest applicable property section, or Empty for the placeholder.
-     * @return Whether every caption and readout was created successfully.
+     * @brief Retire the old column at EndFrame and build the new type's rows once.
+     * @param type Runtime description or nullptr for the empty-selection message.
+     * @return Whether the entire replacement column was created.
      */
-    bool buildColumn(Sections required)
+    bool rebuild(const Reflection::Type* type)
     {
         if (column && !column->destroy())
             return false;
-        sections.reset();
-        fields = {};
+        fields.clear();
+        displayedType = nullptr;
         column = &content().createChild<UI::Container>({
             .widget = {
                 .name = "Properties",
                 .layout = {
                     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
-                }
+                },
+                .hitTestMode = UI::HitTestMode::Disabled
             },
             .spacing = 6
         });
-        if (required == Sections::Empty)
-            return heading("No object selected");
 
-        if (!heading("Object") || !nameRow() || !row("Type", fields.type))
+        if (!type)
+            return heading("No object selected", 0);
+        if (!heading("Object", 0))
             return false;
-        if (required == Sections::Object)
-            return true;
-
-        if (!heading("Transform", 6) || !row("Position X", fields.x) || !row("Position Y", fields.y) ||
-            !row("Rotation", fields.rotation) || !row("Scale X", fields.scaleX) || !row("Scale Y", fields.scaleY))
+        auto* typeLabel = row("Type", 0);
+        if (!typeLabel || !typeLabel->setText(type->name().data()))
             return false;
-        if (required == Sections::Transform)
-            return true;
-
-        return heading("Visual", 6) && row("Z-index", fields.depth) && row("Visible", fields.visible);
+        std::vector<const Reflection::Type*> path;
+        if (!populate(*type, fields, path))
+            return false;
+        displayedType = type;
+        return true;
     }
 
     /**
-     * @brief Add a section heading or empty-selection message.
-     * @param text UTF-8 heading copied into a label.
-     * @param gap Extra space above subsequent sections in canvas units.
-     * @return Whether the label was created successfully.
+     * @brief Group inherited scalar fields by declaring class and expand nested descriptions.
+     * @param type Description whose property list already includes all inherited fields.
+     * @param output Bindings for this level of the property tree.
+     * @param path Enclosing descriptions. Stop at a repeated type to avoid recursive getters.
+     * @return True if all groups and leaf controls were constructed.
      */
-    bool heading(const char* text, float gap = 0)
+    bool populate(const Reflection::Type& type, std::vector<Field>& output,
+                  std::vector<const Reflection::Type*>& path)
+    {
+        const auto depth = static_cast<unsigned>(path.size());
+        path.push_back(&type);
+        const Reflection::Type* section = nullptr;
+        const auto& properties = type.properties();
+        for (std::size_t index = 0; index < properties.size(); ++index)
+        {
+            const auto& property = properties[index];
+            auto& field = output.emplace_back(Field{.property = property, .displayed = {}});
+            const auto caption = PropertyDisplay::caption(property.name());
+            if (PropertyDisplay::grouped(property.type()) &&
+                std::find(path.begin(), path.end(), &property.type()) == path.end())
+            {
+                if (!heading(caption, depth) || !populate(property.type(), field.children, path))
+                    return false;
+                section = nullptr;
+                continue;
+            }
+
+            // Each base contributes a prefix. Find the class that introduced this row.
+            const auto* declaring = &type;
+            while (declaring->base() && index < declaring->base()->properties().size())
+                declaring = declaring->base();
+            if (!depth && declaring->base() && section != declaring &&
+                !heading(PropertyDisplay::caption(declaring->name()), 0))
+                return false;
+            section = declaring;
+
+            const bool colour = property.type().native() == typeid(SDL_Color);
+            field.label = row(caption, depth, colour ? &field.swatch : nullptr);
+            if (!field.label)
+                return false;
+        }
+        path.pop_back();
+        return true;
+    }
+
+    /**
+     * @param text Section title or empty-selection message copied on creation.
+     * @param depth Number of containing groups.
+     * @return Whether the heading was created.
+     */
+    bool heading(const std::string& text, unsigned depth)
     {
         return column->createChild<UI::Label>({
             .widget = {
                 .name = text,
                 .layout = {
                     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
-                    .padding = UI::Padding::edges({.top = gap, .bottom = 2})
+                    .padding = UI::Padding::edges({
+                        .left = depth * 10.0f, .top = fields.empty() ? 0.0f : 6.0f, .bottom = 2
+                    })
                 },
                 .allowDirectDestruction = false
             },
@@ -202,87 +227,53 @@ private:
     }
 
     /**
-     * @brief Rename the object that supplied the draft, even if selection has since changed.
-     * @param input Name field submitting on Enter or focus loss. Retired objects are ignored.
+     * @brief Add a passive value label to a protected property row.
+     * @param caption Human-readable label copied during construction.
+     * @param depth First-level rows align with the root. Further nesting indents the caption.
+     * @param swatch Optional destination for the borrowed colour sample.
+     * @return Column-owned label, or nullptr if either text object failed.
      */
-    void submitName(UI::TextInput& input)
+    UI::Label* row(const std::string& caption, unsigned depth, UI::Panel** swatch = nullptr)
     {
-        if (auto* object = fields.nameSource.get())
-            object->name = input.text();
-    }
-
-    /**
-     * @brief Create the editor and connect accepted drafts to the world object.
-     * @return Whether the caption and text input are ready.
-     */
-    bool nameRow()
-    {
-        auto& row = createRow("Name");
-        auto& input = row.content().createChild<UI::TextInput>({
-            .widget = {
-                .name = "NameInput",
-                .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
-                },
-                .allowDirectDestruction = false
-            },
-            .submitPolicy = UI::SubmitPolicy::EnterOrFocusLost
-        });
-        fields.name = &input;
-        fields.submitted = input.submitted.connect(this, &InspectorWindow::submitName);
-        return row.valid() && input.valid();
-    }
-
-    /**
-     * @brief Add a protected row that fills the column width and measures its content vertically.
-     * @param caption Property name copied into the row and its caption.
-     * @return Borrowed row owned by the current column.
-     */
-    PropertyRow& createRow(const char* caption)
-    {
-        return column->createChild<PropertyRow>({
+        const float indent = depth > 1 ? (depth - 1) * 10.0f : 0;
+        auto& property = column->createChild<PropertyRow>({
             .widget = {
                 .name = caption,
                 .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+                    .padding = UI::Padding::edges({.left = indent})
                 },
                 .allowDirectDestruction = false
             },
-            .caption = caption
+            .caption = caption.c_str()
         });
-    }
-
-    /**
-     * @brief Put a read-only label into the row's control area.
-     * @param caption Property name shown on the left.
-     * @param field Receives a borrowed label for this column's lifetime.
-     * @return Whether both labels are usable.
-     */
-    bool row(const char* caption, Readout& field)
-    {
-        auto& property = createRow(caption);
         auto& area = property.content();
-        field.label = &area.createChild<UI::Label>({
+        if (swatch)
+            *swatch = &area.createChild<UI::Panel>({
+                .widget = {
+                    .name = "Tint",
+                    .layout = {
+                        .size = {.width = UI::Dimension::fixed(14), .height = UI::Dimension::fixed(14)},
+                        .position = UI::Position::aligned({.anchor = UI::Point::Left, .alignment = UI::Point::Left}),
+                        .affectsParentSize = false
+                    },
+                    .allowDirectDestruction = false
+                }
+            });
+        auto& value = area.createChild<ValueLabel>({
             .widget = {
                 .name = "Value",
                 .layout = {
-                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
+                    .padding = UI::Padding::edges({.left = swatch ? 20.0f : 0.0f})
                 },
-                .focusPolicy = UI::FocusPolicy::Interaction,
                 .allowDirectDestruction = false
             }
         });
-        // The panel owns the label. The readout disconnects before either is swept.
-        field.gained = field.label->interaction().focusGained.connect([&area](UI::InteractionEvent&) {
-            area.background = {38, 98, 157, 255};
-        });
-        field.lost = field.label->interaction().focusLost.connect([&area](UI::InteractionEvent&) {
-            area.background = {0, 0, 0, 0};
-        });
-        return property.valid() && field.label->valid();
+        return property.valid() && value.valid() ? &value : nullptr;
     }
 
-    UI::Container* column = nullptr; ///< Content-owned branch replaced when the section set changes.
-    std::optional<Sections> sections; ///< Engaged only after a complete column build.
-    Fields fields; ///< Readouts valid only for the current column.
+    UI::Container* column = nullptr; ///< Content-owned branch replaced on type changes.
+    const Reflection::Type* displayedType = nullptr; ///< Cached type only, never an object address.
+    std::vector<Field> fields; ///< Bindings and display caches for this column.
 };

@@ -47,7 +47,8 @@ sdl-development-test/
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark canvas theme
 │   ├── ReflectionDemo.hpp   # One-shot console check of reflected spark properties
-│   ├── InspectorWindow.hpp  # Object renaming and live property readouts
+│   ├── InspectorWindow.hpp  # Read-only reflected properties and nested groups
+│   ├── PropertyDisplay.hpp  # Captions and formatting for the inspector and console
 │   ├── Toolbar.hpp          # Tool buttons and vector icons over the viewport
 │   ├── PropertyRow.hpp      # Caption and control area
 │   └── WorldDemo.hpp        # One-shot console check of object lifetimes
@@ -246,11 +247,11 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 
 Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.interaction()` for direct hover and capture cancellation notifications, including changes caused by layout or destruction. Consuming input marks it handled for the app. Stopping propagation affects only the current widget route.
 
-[App](app/App.hpp) refreshes the [Inspector](app/InspectorWindow.hpp) after updating the sparks. Each [property row](app/PropertyRow.hpp) pairs a caption with space for a control. Read-only labels update only when the displayed value changes. When the applicable sections change, the canvas releases the old column at `EndFrame`.
+Select a spark to inspect its live properties. The [Inspector](app/InspectorWindow.hpp) is read-only, including the name. Dragging updates the position, and rotation follows the animation. Nested structures become groups. [Display rules](app/PropertyDisplay.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
 
-Select a spark and edit **Name** in the [text input](framework/UI/TextInput.hpp). Enter renames the object and keeps focus. Tab or clicking another spark commits outstanding edits to the original object. Escape discards the draft and releases focus. Names can be empty or duplicated and last for the current session.
+[App](app/App.hpp) refreshes the inspector after updating the sparks. Switching between objects of the same reflected type reuses the [property rows](app/PropertyRow.hpp). A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
 
-At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build. The inspector still uses its manually configured rows.
+At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build.
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
 
