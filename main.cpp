@@ -28,6 +28,8 @@
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <exception>
+#include <type_traits>
 
 #include "app/App.hpp"
 #include "framework/EngineTime.hpp"
@@ -39,105 +41,145 @@
 static App app;
 /// Startup settings retained for the host's per-frame clear colour.
 static Framework::AppConfig config;
+/// Unload even a partially loaded resource collection if loadResources() fails or throws.
+static bool resourcesStarted = false;
 
 /** @addtogroup core
  *  @{
  */
 
 /**
+ * @brief Keep C++ failures inside the SDL callback that received control.
+ * @tparam Action Synchronous operation returning SDL_AppResult or void for cleanup.
+ * @param context Callback or shutdown phase to identify in the log.
+ * @param action Work to attempt once. No exception may cross back into SDL.
+ * @return The operation's result, success for completed cleanup, or failure after logging.
+ */
+template<class Action>
+static SDL_AppResult guardCallback(const char* context, Action action) noexcept
+{
+    try
+    {
+        if constexpr (std::is_void_v<decltype(action())>)
+        {
+            action();
+            return SDL_APP_SUCCESS;
+        }
+        else
+            return action();
+    }
+    catch (const std::exception& error)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: %s", context, error.what());
+    }
+    catch (...)
+    {
+        SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "%s: unknown C++ exception", context);
+    }
+    return SDL_APP_FAILURE;
+}
+
+/**
  * @brief Initialise SDL, apply app settings and start the first frame interval.
- * @param[out] appstate Borrowed app pointer set when application initialisation begins.
+ * @param[out] appstate Null until init() starts, then a borrowed app pointer even on failure.
  * @retval SDL_APP_CONTINUE Startup succeeded.
  * @retval SDL_APP_FAILURE SDL, graphics or application initialisation failed.
  */
 SDL_AppResult SDL_AppInit(void** appstate, int, char**)
 {
-    if (!SDL_Init(SDL_INIT_VIDEO))
-    {
-        SDL_Log("SDL initialization failed: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
+    *appstate = nullptr;
+    return guardCallback("SDL_AppInit", [appstate] {
+        if (!SDL_Init(SDL_INIT_VIDEO))
+        {
+            SDL_Log("SDL initialization failed: %s", SDL_GetError());
+            return SDL_APP_FAILURE;
+        }
 
-    config = app.configure();
-    if (!Graphics::init(config))
-    {
-        SDL_Log("Graphics initialization failed: %s", SDL_GetError());
-        return SDL_APP_FAILURE;
-    }
+        config = app.configure();
+        if (!Graphics::init(config))
+        {
+            SDL_Log("Graphics initialization failed: %s", SDL_GetError());
+            return SDL_APP_FAILURE;
+        }
 
-    if (!app.loadResources())
-    {
-        app.unloadResources();
-        return SDL_APP_FAILURE;
-    }
+        resourcesStarted = true;
+        if (!app.loadResources())
+            return SDL_APP_FAILURE;
 
-    // From here on, shutdown must release even partially created app state.
-    *appstate = &app;
-    if (!app.init())
-        return SDL_APP_FAILURE;
+        // From here on, shutdown must release even partially created app state.
+        *appstate = &app;
+        if (!app.init())
+            return SDL_APP_FAILURE;
 
-    // Exclude font loading and UI construction from the first frame interval.
-    EngineTime::init();
-    return SDL_APP_CONTINUE;
+        // Exclude font loading and UI construction from the first frame interval.
+        EngineTime::init();
+        return SDL_APP_CONTINUE;
+    });
 }
 
 /**
  * @brief Handle quit, then dispatch each remaining event as translated input or raw SDL.
  * @param event Borrowed SDL event valid for this callback.
- * @return SDL_APP_SUCCESS on quit or SDL_APP_CONTINUE to keep running.
+ * @return SDL_APP_SUCCESS on quit, SDL_APP_FAILURE on exception, otherwise SDL_APP_CONTINUE.
  */
 SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
 {
-    if (event->type == SDL_EVENT_QUIT)
-        return SDL_APP_SUCCESS;
+    return guardCallback("SDL_AppEvent", [event] {
+        if (event->type == SDL_EVENT_QUIT)
+            return SDL_APP_SUCCESS;
 
-    if (auto input = Input::translate(*event, Graphics::window()))
-        app.handleInput(*input);
-    else
-        app.handleEvent(*event);
-    return SDL_APP_CONTINUE;
+        if (auto input = Input::translate(*event, Graphics::window()))
+            app.handleInput(*input);
+        else
+            app.handleEvent(*event);
+        return SDL_APP_CONTINUE;
+    });
 }
 
 /**
  * @brief Sample time, update application state, clear, draw and present one frame.
  * @note PreRender prepares the canvas lists. EndFrame runs deferred destruction
  * after presentation, so borrowed widget references may expire before the next frame.
- * @return SDL_APP_CONTINUE to request another iteration.
+ * @return SDL_APP_CONTINUE for another frame or SDL_APP_FAILURE on exception.
  */
 SDL_AppResult SDL_AppIterate(void*)
 {
-    EngineTime::update();
-    Scheduling::executePhase(Scheduling::Phase::BeginFrame);
-    Scheduling::executePhase(Scheduling::Phase::PreUpdate);
-    app.update();
-    Scheduling::executePhase(Scheduling::Phase::PostUpdate);
+    return guardCallback("SDL_AppIterate", [] {
+        EngineTime::update();
+        Scheduling::executePhase(Scheduling::Phase::BeginFrame);
+        Scheduling::executePhase(Scheduling::Phase::PreUpdate);
+        app.update();
+        Scheduling::executePhase(Scheduling::Phase::PostUpdate);
 
-    Scheduling::executePhase(Scheduling::Phase::PreRender);
-    SDL_Renderer* renderer = Graphics::renderer();
-    const SDL_Color color = config.clearColor;
-    SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
-    SDL_RenderClear(renderer);
-    app.render();
-    SDL_RenderPresent(renderer);
-    Scheduling::executePhase(Scheduling::Phase::EndFrame);
-    Input::endFrame();
+        Scheduling::executePhase(Scheduling::Phase::PreRender);
+        SDL_Renderer* renderer = Graphics::renderer();
+        const SDL_Color color = config.clearColor;
+        SDL_SetRenderDrawColor(renderer, color.r, color.g, color.b, color.a);
+        SDL_RenderClear(renderer);
+        app.render();
+        SDL_RenderPresent(renderer);
+        Scheduling::executePhase(Scheduling::Phase::EndFrame);
+        Input::endFrame();
 
-    return SDL_APP_CONTINUE;
+        return SDL_APP_CONTINUE;
+    });
 }
 
 /**
  * @brief Release app resources before the shared rendering services they depend on.
  * @param appstate Pointer set by SDL_AppInit, or null if startup stopped before app.init().
+ * @note SDL cannot receive another result here. Guard each stage so cleanup continues after a throw.
  */
 void SDL_AppQuit(void* appstate, SDL_AppResult)
 {
     if (appstate)
+        guardCallback("SDL_AppQuit / shutdown", [] { app.shutdown(); });
+    if (resourcesStarted)
     {
-        app.shutdown();
-        app.unloadResources();
+        resourcesStarted = false;
+        guardCallback("SDL_AppQuit / unloadResources", [] { app.unloadResources(); });
     }
-
-    Graphics::shutdown();
+    guardCallback("SDL_AppQuit / graphics", [] { Graphics::shutdown(); });
 }
 
 /** @} */

@@ -20,8 +20,10 @@
     </style>
 </head>
 <body>
-    <canvas id="canvas" tabindex="0"
-        oncontextmenu="event.preventDefault()"></canvas>
+    <!-- SDL 3.4.2 restores the fill-document canvas using its next sibling.
+         Keep it alone in this parent so minification cannot make a moved script that sibling. -->
+    <div><canvas id="canvas" tabindex="0"
+        oncontextmenu="event.preventDefault()"></canvas></div>
 
     <script>
         // Bind SDL to this canvas before the generated Emscripten runtime starts.

@@ -29,8 +29,9 @@ set(app_assets
 )
 
 if(EMSCRIPTEN)
-    target_compile_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf)
-    target_link_options(sandbox PRIVATE --use-port=sdl3 --use-port=sdl3_ttf)
+    # Native Wasm exceptions must be enabled for both compilation and final linking.
+    target_compile_options(sandbox PRIVATE -fwasm-exceptions --use-port=sdl3 --use-port=sdl3_ttf)
+    target_link_options(sandbox PRIVATE -fwasm-exceptions --use-port=sdl3 --use-port=sdl3_ttf)
     foreach(asset IN LISTS app_assets)
         # Keep each flag paired with its path when CMake de-duplicates options.
         target_link_options(sandbox PRIVATE "SHELL:--embed-file '${CMAKE_CURRENT_SOURCE_DIR}/${asset}@/${asset}'")

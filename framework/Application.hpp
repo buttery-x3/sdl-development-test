@@ -21,6 +21,9 @@ namespace Framework
      *
      * Override configure() and the hooks your application needs. SDL can deliver
      * several events between frames. Each frame calls update() before render().
+     * Catch recoverable errors locally. An exception reaching the host during startup,
+     * input or a frame stops the application with SDL_APP_FAILURE. During quit the host
+     * logs each failed cleanup hook and attempts the remaining stages.
      *
      * @code
      * class Demo : public Framework::Application
@@ -47,7 +50,8 @@ namespace Framework
 
         /**
          * @brief Load shared assets after graphics startup and before init().
-         * @return True to continue. On failure the host calls unloadResources() and skips init().
+         * @return True to continue. On false or an exception the host skips init() and
+         * calls unloadResources() during SDL_AppQuit, even for a partially loaded collection.
          */
         virtual bool loadResources() { return true; }
 
@@ -78,7 +82,7 @@ namespace Framework
 
         /**
          * @brief Release application state and all borrowers of shared assets.
-         * @note Called even when init() returns false. Allow for partially created resources.
+         * @note Called even when init() returns false or throws. Allow for partial state.
          */
         virtual void shutdown() {}
 

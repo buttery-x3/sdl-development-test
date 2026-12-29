@@ -171,6 +171,10 @@ Run the executable:
 
 Ensure the Emscripten environment is active.
 
+The web build requires a browser with native WebAssembly exception handling.
+CMake enables `-fwasm-exceptions` at both compile and link time so the SDL callbacks
+can catch C++ exceptions and run cleanup on Windows and the web.
+
 Configure the web build:
 
 ```powershell

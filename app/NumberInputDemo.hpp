@@ -23,9 +23,10 @@ public:
      * @brief Build the comparison once after attaching the window to the canvas.
      * @param orange Target for previewed scaling and submitted opacity.
      * @param blue Target for submitted scaling.
+	 * @param orangeRotationSpeed Application-owned speed in degrees per second.
      * @return Whether every row has a usable display.
      */
-    bool populate(Framework::Sprite& orange, Framework::Sprite& blue)
+    bool populate(Framework::Sprite& orange, Framework::Sprite& blue, double& orangeRotationSpeed)
     {
         auto& column = content().createChild<UI::Container>({
             .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
@@ -75,11 +76,31 @@ public:
             if (auto* sprite = orangeHandle.get())
                 sprite->appearance.colour.a = static_cast<Uint8>(field.value());
         });
+
+		auto& speed = row(column, "Orange / On Submit", "Rotation").createChild<UI::NumberInput<double>>({
+			.widget = control,
+			.value = orangeRotationSpeed,
+			.numeric = {.step = 15, .precision = 2},
+			.suffix = "°/s"
+		});
+		rotationSpeedConnectionChanged = speed.changed.connect(
+			[&orangeRotationSpeed](auto& field)
+			{
+				orangeRotationSpeed = field.draftValue().value();
+			}
+		);
+		rotationSpeedConnectionCancelled = speed.cancelled.connect(
+			[&orangeRotationSpeed](auto& field)
+			{
+				orangeRotationSpeed = field.draftValue().value();
+			}
+		);
+
         auto& hint = column.createChild<UI::Label>({
             .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
             .text = {.value = "Enter to apply   ·   Esc to revert", .style = AppStyles::caption()}
         });
-        return valid() && rowsValid && live.valid() && deferred.valid() && alpha.valid() && hint.valid();
+        return valid() && rowsValid && live.valid() && deferred.valid() && alpha.valid() && speed.valid() && hint.valid();
     }
 
 private:
@@ -108,4 +129,6 @@ private:
     Events::Connection restore; ///< Undo the preview on cancellation or invalid submission.
     Events::Connection resizeBlue; ///< Apply blue scale only on submission.
     Events::Connection opacity; ///< Apply the integer channel only on submission.
+	Events::Connection rotationSpeedConnectionChanged; ///< Apply orange rotation speed on input value change.
+	Events::Connection rotationSpeedConnectionCancelled; ///< Apply orange rotation speed on input cancel.
 };

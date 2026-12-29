@@ -150,7 +150,7 @@ public:
             .title = {.value = "Number inputs"},
             .allowsClosing = true, .allowsMoving = true, .allowsCollapsing = true
         });
-        return demo.populate(orange, blue) && inspector->valid() && toolbar->valid() && inspector->refresh(selection);
+        return demo.populate(orange, blue, orangeRotationSpeed) && inspector->valid() && toolbar->valid() && inspector->refresh(selection);
     }
 
     /**
@@ -168,7 +168,13 @@ public:
         selection.refresh();
         const double seconds = EngineTime::runtime();
         if (auto* orange = orangeSpark.get())
-            orange->transform.rotation = std::fmod(seconds * 30.0, 360.0);
+			{
+				orange->transform.rotation +=
+					orangeRotationSpeed * EngineTime::deltaTime();
+
+				orange->transform.rotation =
+					std::fmod(orange->transform.rotation, 360.0);
+			}
         if (auto* blue = blueSpark.get())
             blue->transform.rotation = std::fmod(seconds * -55.0, 360.0);
 
@@ -202,6 +208,7 @@ private:
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
     std::optional<Framework::World2D> world; ///< Constructed at init and released before textures unload.
     Graphics::Renderer2D renderer; ///< Borrowed by the composition viewport.
+	double orangeRotationSpeed = 30.0; ///< Orange spark rotation in degrees per second.
     Framework::ObjectHandle<Framework::Sprite> orangeSpark; ///< Clockwise world sprite.
     Framework::ObjectHandle<Framework::Sprite> blueSpark; ///< Translucent counterclockwise world sprite.
     Selection selection; ///< Current editor target, independent of the sprite animation handles.
