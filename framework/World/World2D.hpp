@@ -31,9 +31,10 @@ namespace Framework
 
         /**
          * @brief Create an object compatible with this world.
-         * @tparam T Object subclass whose WorldType is World or World2D.
+         * @tparam T Object subclass with its own static reflect() and WorldType of World or World2D.
          * @param options Initial settings passed to the object's constructor.
          * @return Borrowed reference. Keep a handle for access across destruction sweeps.
+         * @throws std::logic_error Before construction if the description or its reflected base chain is invalid.
          */
         template<std::derived_from<Object> T>
         T& create(const typename T::Options& options = {})

@@ -80,9 +80,6 @@ namespace Framework
             type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex, zIndexMetadata);
         }
 
-        /// @return Concrete description when inspected through a base reference.
-        const Reflection::Type& reflectedType() const override { return Reflection::typeOf<Visual2D>(); }
-
         /**
          * @brief Describe this visual during a cache rebuild without mutating the scene.
          * @return Pointers to members whose addresses stay stable until retirement.

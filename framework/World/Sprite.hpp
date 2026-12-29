@@ -65,9 +65,6 @@ namespace Framework
             type.property("appearance", &Sprite::appearance);
         }
 
-        /// @return Concrete description when inspected through a base reference.
-        const Reflection::Type& reflectedType() const override { return Reflection::typeOf<Sprite>(); }
-
         /// @return A description referencing this sprite's stable members.
         Graphics::RenderData2D renderData() const override
         {

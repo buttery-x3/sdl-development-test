@@ -51,7 +51,8 @@ namespace Reflection
 
     /**
      * @brief Borrow a live object, preserving constness and discovering opted-in runtime types.
-     * For polymorphic classes, override reflectedType() to return typeOf<Concrete>().
+     * A polymorphic object can supply its concrete description through reflectedType().
+     * Worlds bind it automatically during creation. Wait for creation to finish before inspection.
      * If no exact runtime description is available, the static type is used.
      * @tparam T Mutable or const object type, deduced from an lvalue.
      * @param object Existing instance. Resolve handles again before each independent operation.
@@ -204,7 +205,9 @@ namespace Reflection
 
     public:
         /// @return Explicit type name, or a compiler-specific diagnostic name for opaque values.
-        std::string_view name() const { return label; }
+        std::string_view name() const { return hasExplicitName() ? std::string_view(label) : identity.name(); }
+        /// @return Whether registration supplied a public name instead of relying on the diagnostic fallback.
+        bool hasExplicitName() const { return !label.empty(); }
         /// @return Direct reflected base, or nullptr for a root.
         const Type* base() const { return parent; }
         /// @return Reusable ordered descriptions, including inherited members.
@@ -229,9 +232,9 @@ namespace Reflection
         /**
          * @param info C++ identity of the described type.
          */
-        explicit Type(const std::type_info& info) : label(info.name()), identity(info) {}
+        explicit Type(const std::type_info& info) : identity(info) {}
 
-        std::string label; ///< Diagnostic name until registration supplies a public one.
+        std::string label; ///< Explicit public name, empty for types using the native diagnostic name.
         std::type_index identity; ///< Exact C++ type for runtime discovery.
         const Type* parent = nullptr; ///< Single explicitly registered public base.
         const void* (*upcast)(const void*) = nullptr; ///< C++ base adjustment, including nonzero offsets.
@@ -291,8 +294,14 @@ namespace Reflection
 
         /**
          * @param label Public type name copied into the cached description.
+         * @throws std::logic_error If the supplied name is empty or entirely whitespace.
          */
-        void name(std::string_view label) { description.label = label; }
+        void name(std::string_view label)
+        {
+            if (label.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos)
+                throw std::logic_error(std::string("Empty reflected type name for ") + description.native().name());
+            description.label = label;
+        }
 
         /**
          * @brief Include inherited properties and register the correct pointer adjustment.

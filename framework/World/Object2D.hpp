@@ -44,9 +44,6 @@ namespace Framework
             type.property("transform", &Object2D::transform);
         }
 
-        /// @return Concrete description when inspected through a base reference.
-        const Reflection::Type& reflectedType() const override { return Reflection::typeOf<Object2D>(); }
-
     protected:
         /**
          * @brief Copy spatial properties during World2D::create().

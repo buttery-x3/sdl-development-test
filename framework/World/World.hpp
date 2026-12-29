@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -54,6 +55,9 @@ namespace Framework
      * @brief Non-spatial base for objects owned exclusively by a world.
      * @ingroup world
      * Objects have stable addresses until swept. Use handles for longer-lived references.
+     * Each world object type supplies static void reflect(Reflection::Builder<T>&).
+     * Name the type and register its reflected base before any optional local properties.
+     * The world supplies runtime discovery even when inspecting through an Object reference.
      */
     class Object
     {
@@ -114,13 +118,21 @@ namespace Framework
             });
         }
 
-        /// @return Concrete description when inspected through a base reference.
-        virtual const Reflection::Type& reflectedType() const { return Reflection::typeOf<Object>(); }
+        /**
+         * @return Shared concrete description bound by the world alongside the object ID.
+         * @throws std::logic_error If queried before the world finishes constructing the object.
+         */
+        const Reflection::Type& reflectedType() const
+        {
+            if (!description)
+                throw std::logic_error("Object reflection requires completed world creation");
+            return *description;
+        }
 
     protected:
         /**
          * @brief Initialise an object before the world publishes its identity.
-         * @param world Owning world. Wait until create() returns to request a handle or destruction.
+         * @param world Owning world. Wait until create() returns for reflection, handles or destruction.
          * @param options Initial display name.
          */
         Object(World& world, Options options) : name(options.name), owner(world) {}
@@ -130,6 +142,7 @@ namespace Framework
 
     private:
         World& owner; ///< Stable owner for the object's lifetime.
+        const Reflection::Type* description = nullptr; ///< Borrowed program-wide description, bound after construction.
         ObjectID identity; ///< Assigned after construction, before returning to the caller.
         bool pending = false; ///< Set once when queued for destruction.
     };
@@ -192,14 +205,21 @@ namespace Framework
                   {"World destruction", Scheduling::Phase::EndFrame}, this, &World::processDestruction)) {}
 
         /**
-         * @brief Construct first, then publish a stable address in a fresh or recycled slot.
+         * @brief Validate the type, construct the object, then publish its identity and description together.
          * @tparam T Object type admitted by the concrete world. Grant World access to protected constructors.
          * @param options Initial properties passed to T.
          * @return Borrowed object valid until its sweep or world shutdown.
+         * @throws std::logic_error If registration is invalid. No object or slot is created in that case.
          */
         template<typename T>
         T& createObject(const typename T::Options& options)
         {
+            static_assert(requires(Reflection::Builder<T>& builder) {
+                { T::reflect(builder) } -> std::same_as<void>;
+            }, "World objects must declare static void reflect(Reflection::Builder<T>&) for their own type");
+
+            // One validation per concrete type, shared across every instance and world.
+            static const auto& type = validateObjectType(Reflection::typeOf<T>());
             auto object = std::unique_ptr<T>(new T(*this, options));
             auto& result = *object;
             std::size_t index;
@@ -215,13 +235,38 @@ namespace Framework
             }
 
             auto& slot = slots[index];
-            object->identity = {index, slot.generation};
+            Object& base = result;
+            base.description = &type;
+            base.identity = {index, slot.generation};
             slot.object = std::move(object);
             ++liveCount;
             return result;
         }
 
     private:
+        /**
+         * @brief Check every declared base, including abstract types never created on their own.
+         * @param type Cached concrete description. The builder already checks C++ base compatibility.
+         * @return The same description after checking its chain through Object.
+         * @throws std::logic_error If a name is missing or the reflected chain ends outside Object.
+         */
+        static const Reflection::Type& validateObjectType(const Reflection::Type& type)
+        {
+            const auto& root = Reflection::typeOf<Object>();
+            for (auto* current = &type; ; current = current->base())
+            {
+                if (!current->hasExplicitName())
+                    throw std::logic_error(std::string("Missing type.name() for world object type ") +
+                                           current->native().name());
+                if (current == &root)
+                    return type;
+                if (!current->base())
+                    throw std::logic_error("Missing reflected base for " + std::string(current->name()) +
+                                           " while registering " + std::string(type.name()) +
+                                           ". Call type.base<Parent>() to link the chain to Object");
+            }
+        }
+
         /// One token per world. Only the world keeps a strong reference between lookups.
         struct Lifetime
         {

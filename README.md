@@ -259,6 +259,8 @@ At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark t
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
 
+Every world object type must supply its own `static void reflect(Reflection::Builder<T>&)`. Give it a public name and call `type.base<Parent>()` before any local properties, as in [Sprite](framework/World/Sprite.hpp). The world checks the named chain through `Object` before construction and binds the concrete description alongside the ID. Inspect instances after `create()` returns. Individual properties and ordinary configuration types remain opt-in.
+
 ```cpp
 if (auto* selected = selection.get())
 {
