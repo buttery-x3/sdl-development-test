@@ -44,7 +44,8 @@ namespace UI
     public:
         /**
          * @brief Establish the root theme and register draw order and destruction tasks.
-         * @param selected Required theme. Check valid() before building the tree.
+         * @param selected Required theme inherited by top-level widgets.
+         * @throws std::invalid_argument If the theme lacks a required font.
          */
         explicit Canvas(const Theme& selected)
             : root(*this, selected.snapshot()),
@@ -53,17 +54,10 @@ namespace UI
                   this, &Canvas::ensureDrawOrder)),
               destructionTask(Scheduling::registerTask(
                   {"Canvas destruction", Scheduling::Phase::EndFrame},
-                  this, &Canvas::processDestruction))
-        {
-            if (!valid())
-                SDL_SetError("Canvas theme requires loaded fonts for the label and every supplied text style");
-        }
+                  this, &Canvas::processDestruction)) {}
 
         /// Release active host text entry before the widgets and host window go away.
         ~Canvas() { stopTextEntry(); }
-
-        /// @return False if the theme has a missing baseline or explicit style font. Rendering then does nothing.
-        bool valid() const { return theme().valid(); }
 
         /// @return The theme inherited by top-level widgets unless they select their own.
         const Theme& theme() const { return root.theme(); }
@@ -141,6 +135,7 @@ namespace UI
          * @tparam T Widget subclass whose Options contains WidgetOptions widget.
          * @param options Initial settings with positioning relative to the canvas origin.
          * @return A borrowed reference valid until the widget is swept or the canvas is destroyed.
+         * @note Theme and constructor exceptions propagate before the new branch joins the canvas.
          */
         template<typename T>
         T& create(typename T::Options options)
@@ -309,8 +304,6 @@ namespace UI
          */
         void render(SDL_Renderer* renderer)
         {
-            if (!valid())
-                return;
             layout(renderer);
             if (pointerPresent)
             {

@@ -24,9 +24,8 @@ public:
      * @param orange Target for previewed scaling and submitted opacity.
      * @param blue Target for submitted scaling.
 	 * @param orangeRotationSpeed Application-owned speed in degrees per second.
-     * @return Whether every row has a usable display.
      */
-    bool populate(Framework::Sprite& orange, Framework::Sprite& blue, double& orangeRotationSpeed)
+    void populate(Framework::Sprite& orange, Framework::Sprite& blue, double& orangeRotationSpeed)
     {
         auto& column = content().createChild<UI::Container>({
             .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
@@ -96,11 +95,10 @@ public:
 			}
 		);
 
-        auto& hint = column.createChild<UI::Label>({
+        column.createChild<UI::Label>({
             .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
             .text = {.value = "Enter to apply   ·   Esc to revert", .style = AppStyles::caption()}
         });
-        return valid() && rowsValid && live.valid() && deferred.valid() && alpha.valid() && speed.valid() && hint.valid();
     }
 
 private:
@@ -113,18 +111,16 @@ private:
     UI::Panel& row(UI::Container& column, const char* heading, const char* caption)
     {
         const UI::SizeRequest size{.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()};
-        auto& title = column.createChild<UI::Label>({
+        column.createChild<UI::Label>({
             .widget = {.layout = {.size = size}},
             .text = {.value = heading, .style = AppStyles::section()}
         });
         auto& property = column.createChild<PropertyRow>({
             .widget = {.layout = {.size = size}}, .caption = caption
         });
-        rowsValid = rowsValid && title.valid() && property.valid();
         return property.content();
     }
 
-    bool rowsValid = true; ///< Captions and section headings constructed successfully.
     Events::Connection preview; ///< Apply valid orange scale drafts until the window closes.
     Events::Connection restore; ///< Undo the preview on cancellation or invalid submission.
     Events::Connection resizeBlue; ///< Apply blue scale only on submission.

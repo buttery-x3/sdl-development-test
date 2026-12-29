@@ -36,6 +36,7 @@ namespace UI
         /**
          * @brief Construct a field with the caret at the end of its initial value.
          * @param selected Effective widget theme.
+         * @throws std::runtime_error If the field text cannot be created.
          * @param options Geometry, editing policy, appearance and initial value.
          */
         TextInput(ThemeHandle selected, const Options& options)

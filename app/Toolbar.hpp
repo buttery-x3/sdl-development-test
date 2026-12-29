@@ -36,7 +36,7 @@ public:
      * @param options Borrowed app controls that outlive all toolbar interactions.
      */
     Toolbar(UI::ThemeHandle selected, const Options& options)
-        : Panel(selected, options.widget, {.allowDirectDestruction = false}, {30, 39, 53, 255}),
+        : Panel(selected, options.widget, {}, {30, 39, 53, 255}),
           canvas(options.canvas), inspector(options.inspector),
           tools(createChild<UI::Container>({
               .widget = {
@@ -44,22 +44,18 @@ public:
                   .layout = {
                       .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
                       .padding = UI::Padding::none()
-                  },
-                  .allowDirectDestruction = false
+                  }
               },
               .direction = UI::Direction::Vertical, .spacing = 6
           })),
-          inspect(addTool("Inspector", Symbol::Info, true)),
-          create(addTool("Create", Symbol::Document, false)),
-          edit(addTool("Edit", Symbol::Pen, false))
+          inspect(addTool("Inspector", Symbol::Info, true))
     {
+        addTool("Create", Symbol::Document, false);
+        addTool("Edit", Symbol::Pen, false);
         setStrata(UI::Strata::High);
         inspectClick = inspect.clicked.connect(this, &Toolbar::toggleInspector);
         refresh();
     }
-
-    /// @return Whether the captions and the active tool's connection are ready.
-    bool valid() const { return inspect.valid() && create.valid() && edit.valid() && inspectClick.connected(); }
 
     /// Mirror visibility after input, including a title-bar close. Folded windows are still open.
     void refresh() { inspect.setSelected(inspector.isVisible()); }
@@ -88,8 +84,7 @@ private:
         Icon(UI::ThemeHandle selected, const Options& options)
             : Widget(selected, options.widget, {
                   .hitTestMode = UI::HitTestMode::Disabled,
-                  .affectsParentSize = false,
-                  .allowDirectDestruction = false
+                  .affectsParentSize = false
               }),
               symbol(options.symbol), colour(options.colour) {}
 
@@ -167,8 +162,7 @@ private:
                 .name = name,
                 .layout = {
                     .size = {.width = UI::Dimension::fixed(48), .height = UI::Dimension::fixed(48)}
-                },
-                .allowDirectDestruction = false
+                }
             },
             .style = style, .enabled = enabled
         });
@@ -199,7 +193,5 @@ private:
     UI::Window& inspector; ///< App-created sibling retained while hidden.
     UI::Container& tools; ///< Owned vertical stack.
     UI::Button& inspect; ///< Reflects inspector visibility.
-    UI::Button& create; ///< Disabled until the creation window exists.
-    UI::Button& edit; ///< Disabled until the editing window exists.
     Events::Connection inspectClick; ///< Disconnects before the button tree is destroyed.
 };

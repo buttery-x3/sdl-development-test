@@ -33,7 +33,8 @@ public:
     /**
      * @brief Resolve the current handle and refresh the readouts through a const view.
      * @param selection Shared selection after this frame's object updates.
-     * @return False when the column or a label could not be created or updated.
+     * @return False when retiring the old column, reading a value or updating text fails.
+     * @note Widget construction exceptions propagate to the caller.
      */
     bool refresh(const Selection& selection)
     {
@@ -125,7 +126,7 @@ private:
     /**
      * @brief Retire the old column at EndFrame and build the new type's rows once.
      * @param type Runtime description or nullptr for the empty-selection message.
-     * @return Whether the entire replacement column was created.
+     * @return False if retiring the old column or updating the type label failed.
      */
     bool rebuild(const Reflection::Type* type)
     {
@@ -139,21 +140,22 @@ private:
                 .layout = {
                     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
                 },
-                .hitTestMode = UI::HitTestMode::Disabled
+                .hitTestMode = UI::HitTestMode::Disabled,
+                .allowDirectDestruction = true
             },
             .spacing = 6
         });
 
         if (!type)
-            return heading("No object selected", 0);
-        if (!heading("Object", 0))
-            return false;
-        auto* typeLabel = row("Type", 0);
-        if (!typeLabel || !typeLabel->setText(type->name().data()))
+        {
+            heading("No object selected", 0);
+            return true;
+        }
+        heading("Object", 0);
+        if (!row("Type", 0).setText(type->name().data()))
             return false;
         std::vector<const Reflection::Type*> path;
-        if (!populate(*type, fields, path))
-            return false;
+        populate(*type, fields, path);
         displayedType = type;
         return true;
     }
@@ -163,9 +165,8 @@ private:
      * @param type Description whose property list already includes all inherited fields.
      * @param output Bindings for this level of the property tree.
      * @param path Enclosing descriptions. Stop at a repeated type to avoid recursive getters.
-     * @return True if all groups and leaf controls were constructed.
      */
-    bool populate(const Reflection::Type& type, std::vector<Field>& output,
+    void populate(const Reflection::Type& type, std::vector<Field>& output,
                   std::vector<const Reflection::Type*>& path)
     {
         const auto depth = static_cast<unsigned>(path.size());
@@ -180,8 +181,8 @@ private:
             if (PropertyDisplay::grouped(property.type()) &&
                 std::find(path.begin(), path.end(), &property.type()) == path.end())
             {
-                if (!heading(caption, depth) || !populate(property.type(), field.children, path))
-                    return false;
+                heading(caption, depth);
+                populate(property.type(), field.children, path);
                 section = nullptr;
                 continue;
             }
@@ -190,28 +191,23 @@ private:
             const auto* declaring = &type;
             while (declaring->base() && index < declaring->base()->properties().size())
                 declaring = declaring->base();
-            if (!depth && declaring->base() && section != declaring &&
-                !heading(PropertyDisplay::caption(declaring->name()), 0))
-                return false;
+            if (!depth && declaring->base() && section != declaring)
+                heading(PropertyDisplay::caption(declaring->name()), 0);
             section = declaring;
 
             const bool colour = property.type().native() == typeid(SDL_Color);
-            field.label = row(caption, depth, colour ? &field.swatch : nullptr);
-            if (!field.label)
-                return false;
+            field.label = &row(caption, depth, colour ? &field.swatch : nullptr);
         }
         path.pop_back();
-        return true;
     }
 
     /**
      * @param text Section title or empty-selection message copied on creation.
      * @param depth Number of containing groups.
-     * @return Whether the heading was created.
      */
-    bool heading(const std::string& text, unsigned depth)
+    void heading(const std::string& text, unsigned depth)
     {
-        return column->createChild<UI::Label>({
+        column->createChild<UI::Label>({
             .widget = {
                 .name = text,
                 .layout = {
@@ -219,11 +215,10 @@ private:
                     .padding = UI::Padding::edges({
                         .left = depth * 10.0f, .top = fields.empty() ? 0.0f : 6.0f, .bottom = 2
                     })
-                },
-                .allowDirectDestruction = false
+                }
             },
             .text = {.value = text, .style = AppStyles::section()}
-        }).valid();
+        });
     }
 
     /**
@@ -231,9 +226,9 @@ private:
      * @param caption Human-readable label copied during construction.
      * @param depth First-level rows align with the root. Further nesting indents the caption.
      * @param swatch Optional destination for the borrowed colour sample.
-     * @return Column-owned label, or nullptr if either text object failed.
+     * @return Borrowed label owned by the new row.
      */
-    UI::Label* row(const std::string& caption, unsigned depth, UI::Panel** swatch = nullptr)
+    UI::Label& row(const std::string& caption, unsigned depth, UI::Panel** swatch = nullptr)
     {
         const float indent = depth > 1 ? (depth - 1) * 10.0f : 0;
         auto& property = column->createChild<PropertyRow>({
@@ -242,8 +237,7 @@ private:
                 .layout = {
                     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
                     .padding = UI::Padding::edges({.left = indent})
-                },
-                .allowDirectDestruction = false
+                }
             },
             .caption = caption.c_str()
         });
@@ -256,21 +250,18 @@ private:
                         .size = {.width = UI::Dimension::fixed(14), .height = UI::Dimension::fixed(14)},
                         .position = UI::Position::aligned({.anchor = UI::Point::Left, .alignment = UI::Point::Left}),
                         .affectsParentSize = false
-                    },
-                    .allowDirectDestruction = false
+                    }
                 }
             });
-        auto& value = area.createChild<ValueLabel>({
+        return area.createChild<ValueLabel>({
             .widget = {
                 .name = "Value",
                 .layout = {
                     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()},
                     .padding = UI::Padding::edges({.left = swatch ? 20.0f : 0.0f})
-                },
-                .allowDirectDestruction = false
+                }
             }
         });
-        return property.valid() && value.valid() ? &value : nullptr;
     }
 
     UI::Container* column = nullptr; ///< Content-owned branch replaced on type changes.

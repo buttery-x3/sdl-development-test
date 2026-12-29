@@ -282,7 +282,7 @@ In [App.hpp](app/App.hpp), the sparks rotate in place around their current world
 
 The [composition viewport](app/CompositionViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/Selection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 
-The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. Check `canvas.valid()` before building the UI. The label and each explicitly supplied text style require a loaded font. Omitted theme text styles use the label appearance. Close and collapse glyphs follow the resolved window title unless their own button styles specify a text style.
+The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. The label and each explicitly supplied text style require a loaded font. Omitted theme text styles use the label appearance. Close and collapse glyphs follow the resolved window title unless their own button styles specify a text style.
 
 ```cpp
 UI::Canvas canvas(AppTheme::dark());
@@ -299,7 +299,9 @@ column.createChild<UI::Button>({
 });
 ```
 
-Each widget inherits its parent's theme unless `.widget.theme` selects a complete replacement for that subtree. An invalid override logs a warning and keeps the inherited theme. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
+Each widget inherits its parent's theme unless `.widget.theme` selects a complete replacement for that subtree. An invalid canvas theme or explicit override throws `std::invalid_argument`. Widgets share immutable snapshots. Destroy the canvas before unloading the borrowed fonts.
+
+`Canvas::create()` and `Widget::createChild()` attach a widget only after its constructor succeeds. If a required text display cannot be created, the widget throws `std::runtime_error` with the SDL error. Use the returned reference immediately. Later operations such as `Label::setText()` can still fail and return `false`.
 
 A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.widget = {.layout = {.padding = UI::Padding::none()}}` to explicitly clear insets.
 

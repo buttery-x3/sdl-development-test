@@ -49,9 +49,6 @@ namespace UI
             SubmitPolicy submitPolicy = SubmitPolicy::EnterOrFocusLost; ///< Automatic acceptance triggers.
         };
 
-        /// @return Whether SDL_ttf can display the field.
-        bool valid() const { return display.valid() && (!suffix || suffix->valid()); }
-
         /// @return Whether focus loss should submit this draft when permitted by policy.
         virtual bool hasChanges() const = 0;
 
@@ -96,6 +93,7 @@ namespace UI
          * @param selected Effective widget theme.
          * @param options Widget settings and the initial text supplied by the concrete field.
          * @param ending Optional fixed suffix outside the selectable and scrolling text.
+         * @throws std::runtime_error If the display or suffix cannot be created.
          */
         TextField(ThemeHandle selected, const Options& options, std::string_view ending = {})
             : TextField(selected, options, options.style.value_or(selected->textInput), ending) {}
@@ -152,10 +150,10 @@ namespace UI
                      {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text.value)),
               cursor(static_cast<int>(value.size())), selectionAnchor(cursor),
-              display(displayOptions(*selected, options, appearance, value))
+              display(createWidgetText(displayOptions(*selected, options, appearance, value), "Text field"))
         {
             if (!ending.empty())
-                suffix.emplace(displayOptions(*selected, options, appearance, ending));
+                suffix.emplace(createWidgetText(displayOptions(*selected, options, appearance, ending), "Field suffix"));
         }
 
         /**
@@ -518,8 +516,7 @@ namespace UI
         {
             const auto fill = hasFocus() ? style.focused : isHovered() ? style.hovered : style.normal;
             Graphics::draw(Graphics::Debug::Rectangle{area, fill, true}, renderer);
-            if (valid())
-                drawContent(renderer, contentBounds(area));
+            drawContent(renderer, contentBounds(area));
             if (invalidDraft())
                 Graphics::draw(Graphics::Debug::Rectangle{area, style.invalidBorder}, renderer);
             else if (hasFocus())

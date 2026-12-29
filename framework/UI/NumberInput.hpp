@@ -54,6 +54,7 @@ namespace UI
         /**
          * @brief Validate settings and format the initial unfocused value.
          * @param selected Effective widget theme.
+         * @throws std::runtime_error If the field text cannot be created.
          * @param options Initial number and input behaviour.
          * @throws std::logic_error For incompatible settings or an invalid initial value.
          */

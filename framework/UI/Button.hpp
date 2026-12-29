@@ -46,7 +46,7 @@ namespace UI
          * @brief Build a button with a centred, non-interactive label.
          * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial button settings.
-         * @see valid()
+         * @throws std::runtime_error If creation of the caption fails.
          */
         Button(ThemeHandle selected, const Options& options)
             : Button(selected, options, options.style.value_or(selected->button)) {}
@@ -68,8 +68,7 @@ namespace UI
                       .layout = {
                           .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                           .position = Position::aligned({.anchor = Point::Middle, .alignment = Point::Middle})
-                      },
-                      .allowDirectDestruction = false
+                      }
                   },
                   .text = {
                       .value = options.text.value,
@@ -85,9 +84,6 @@ namespace UI
     public:
         /// Connect a callback taking Button& to receive successful activations.
         Events::Signal<Button&> clicked;
-
-        /// @return True when the caption's text object was created.
-        bool valid() const { return label.valid(); }
 
         /**
          * @brief Replace the centred caption without rebuilding the button.

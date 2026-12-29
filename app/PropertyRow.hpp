@@ -45,34 +45,38 @@ public:
               .spacing = 8,
               .childAlignment = UI::CrossAlignment::Middle
           }),
-          caption(createChild<UI::Label>({
-              .widget = {
-                  .name = "Caption",
-                  .layout = {
-                      .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()}
-                  },
-                  .allowDirectDestruction = false
-              },
-              .text = {.value = options.caption, .style = AppStyles::caption()}
-          })),
-          area(createChild<UI::Panel>({
-              .widget = {
-                  .name = "Control",
-                  .layout = {
-                      .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
-                  },
-                  .allowDirectDestruction = false
-              },
-              .background = SDL_Color{0, 0, 0, 0}
-          })) {}
+          area(buildRow(options)) {}
 
     /// @return The row-owned panel into which the caller places its control.
     UI::Panel& content() { return area; }
 
-    /// @return Whether the caption has a usable SDL text object.
-    bool valid() const { return caption.valid(); }
-
 private:
-    UI::Label& caption; ///< Fixed-width child owned by this row.
+    /**
+     * @brief Create the caption first so it precedes the control in horizontal layout.
+     * @param options Caption and row settings.
+     * @return The remaining space for the editor.
+     */
+    UI::Panel& buildRow(const Options& options)
+    {
+        createChild<UI::Label>({
+            .widget = {
+                .name = "Caption",
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(92), .height = UI::Dimension::dynamic()}
+                }
+            },
+            .text = {.value = options.caption, .style = AppStyles::caption()}
+        });
+        return createChild<UI::Panel>({
+            .widget = {
+                .name = "Control",
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}
+                }
+            },
+            .background = SDL_Color{0, 0, 0, 0}
+        });
+    }
+
     UI::Panel& area; ///< Protected child allocated the remaining width.
 };

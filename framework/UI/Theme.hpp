@@ -7,6 +7,7 @@
 
 #include "Styles.hpp"
 #include <memory>
+#include <stdexcept>
 
 // A canvas supplies the initial theme. Descendants can replace it for their own subtree.
 namespace UI
@@ -50,8 +51,12 @@ namespace UI
         }
 
         /// @return An immutable snapshot with missing caption and title styles filled in.
+        /// @throws std::invalid_argument If a required font is missing. Only omitted styles inherit.
         std::shared_ptr<const Theme> snapshot() const
         {
+            if (!valid())
+                throw std::invalid_argument("UI theme requires a loaded label font and fonts for all supplied text styles");
+
             auto copy = *this;
             copy.button.textStyle = button.textStyle.value_or(label);
             copy.textInput.textStyle = textInput.textStyle.value_or(label);

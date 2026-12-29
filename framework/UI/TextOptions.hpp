@@ -8,6 +8,8 @@
 #include "Styles.hpp"
 #include "../Graphics/Text.hpp"
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 
 // Resolve text overrides against the widget style and theme before creating the graphics text object.
@@ -64,4 +66,20 @@ namespace UI
             return {.engine = engine, .font = resolved.font, .text = value, .colour = resolved.colour};
         }
     };
+
+    /**
+     * @ingroup ui
+     * @brief Require a usable display before a widget can join the tree.
+     * @param options Resolved text settings with borrowed engine and font.
+     * @param role Name of the display being constructed for error reporting.
+     * @return Owned text ready for drawing.
+     * @throws std::runtime_error If text creation or configuration fails.
+     */
+    inline Graphics::Text createWidgetText(const Graphics::Text::Options& options, const char* role)
+    {
+        Graphics::Text text(options);
+        if (!text.valid())
+            throw std::runtime_error(std::string(role) + ": " + SDL_GetError());
+        return text;
+    }
 }

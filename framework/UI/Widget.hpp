@@ -83,7 +83,7 @@ namespace UI
         std::optional<Theme> theme = {}; ///< Replace the inherited theme for this widget and its descendants.
         std::optional<FocusPolicy> focusPolicy = {}; ///< Override the initial keyboard focus policy.
         std::optional<HitTestMode> hitTestMode = {}; ///< Override local pointer targeting. Ancestor restrictions still apply.
-        /// False protects a required child from destroy(). Its parent still owns and destroys it.
+        /// Set true to permit destroy(). By default only the owner can release this widget.
         std::optional<bool> allowDirectDestruction = {};
     };
 
@@ -97,7 +97,7 @@ namespace UI
         FocusPolicy focusPolicy = FocusPolicy::None; ///< Initial keyboard focus policy.
         HitTestMode hitTestMode = HitTestMode::Enabled; ///< Local pointer targeting.
         bool affectsParentSize = true; ///< Participate in ordinary dynamic parent measurement.
-        bool allowDirectDestruction = true; ///< Permit independent removal by destroy().
+        bool allowDirectDestruction = false; ///< Independent removal by destroy() is opt-in.
         Insets padding = {}; ///< Effective style margins for Padding::inherit().
 
         /**
@@ -344,6 +344,8 @@ namespace UI
          * @tparam T Widget subclass constructible from its nested Options type containing WidgetOptions widget.
          * @param options Initial configuration passed to the child.
          * @return A borrowed reference to the child owned by this widget.
+         * @note Theme and constructor exceptions propagate before attachment. A failed constructor
+         * releases its already constructed members and owned children during stack unwinding.
          * @warning Destruction of the child or an owning ancestor invalidates the reference.
          *
          * @code
@@ -978,18 +980,12 @@ namespace UI
         /**
          * @brief Select the child's theme before its constructor builds any descendants.
          * @param requested Optional replacement for the whole subtree.
-         * @return A fresh snapshot for a valid override, otherwise the existing snapshot.
+         * @return The inherited snapshot when omitted, otherwise a new snapshot.
+         * @throws std::invalid_argument If an explicit override lacks a required font.
          */
         ThemeHandle childTheme(const std::optional<Theme>& requested) const
         {
-            if (!requested)
-                return activeTheme;
-            if (!requested->valid())
-            {
-                SDL_Log("Ignoring widget theme with a missing label or explicit text style font");
-                return activeTheme;
-            }
-            return requested->snapshot();
+            return requested ? requested->snapshot() : activeTheme;
         }
 
         ThemeHandle activeTheme; ///< Immutable styles shared with descendants until overridden.

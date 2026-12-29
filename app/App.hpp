@@ -63,11 +63,6 @@ public:
     {
         const auto dark = AppTheme::dark();
         canvas = std::make_unique<UI::Canvas>(dark);
-        if (!canvas->valid())
-        {
-            SDL_Log("Failed to load sandbox fonts: %s", SDL_GetError());
-            return false;
-        }
 
         // Place the sprites once. Resizing the host leaves their world coordinates intact.
         const auto extent = canvas->size();
@@ -113,14 +108,13 @@ public:
                         .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
                     }),
                     .padding = UI::Padding::uniform(14)
-                },
-                .allowDirectDestruction = false
+                }
             },
             .title = {.value = "Inspector"},
-            .allowsClosing = true,
+            .defaultCloseButton = true,
             .closeBehaviour = UI::CloseBehaviour::Hide,
             .allowsMoving = true,
-            .allowsCollapsing = true
+            .defaultCollapseButton = true
         });
         toolbar = &canvas->create<Toolbar>({
             .widget = {
@@ -145,12 +139,14 @@ public:
                     .size = {.width = UI::Dimension::fixed(288), .height = UI::Dimension::dynamic()},
                     .position = UI::Position::manual({.x = 76, .y = 24}),
                     .padding = UI::Padding::uniform(16)
-                }
+                },
+                .allowDirectDestruction = true
             },
             .title = {.value = "Number inputs"},
-            .allowsClosing = true, .allowsMoving = true, .allowsCollapsing = true
+            .defaultCloseButton = true, .allowsMoving = true, .defaultCollapseButton = true
         });
-        return demo.populate(orange, blue, orangeRotationSpeed) && inspector->valid() && toolbar->valid() && inspector->refresh(selection);
+        demo.populate(orange, blue, orangeRotationSpeed);
+        return inspector->refresh(selection);
     }
 
     /**

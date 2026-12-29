@@ -37,17 +37,11 @@ namespace UI
          *     .text = {.value = "60 FPS", .font = AppFonts::mono(13), .colour = SDL_Color{130, 220, 150, 255}}
          * });
          * @endcode
-         * @see valid()
+         * @throws std::runtime_error If creation of the label text fails.
          */
         Label(ThemeHandle selected, const Options& options)
             : Widget(selected, options.widget, WidgetDefaults::forPassiveWidget(options.widget)),
-              text(options.text.graphicsOptions(selected->label)) {}
-
-        /**
-         * @brief Check whether SDL_ttf created the text object.
-         * @return True when the label has a text object.
-         */
-        bool valid() const { return text.valid(); }
+              text(createWidgetText(options.text.graphicsOptions(selected->label), "Label")) {}
 
         /**
          * @brief Measure the displayed text independently of the layout rectangle.
@@ -58,7 +52,7 @@ namespace UI
         /**
          * @brief Replace the string. The next measurement refreshes dynamic dimensions.
          * @param value Null-terminated UTF-8 text.
-         * @return False if the text object is missing or SDL_ttf rejects the update.
+         * @return False if SDL_ttf rejects the update.
          */
         bool setText(const char* value) { return text.setText(value); }
 
@@ -93,7 +87,7 @@ namespace UI
          */
         void draw(SDL_Renderer*, const SDL_FRect& area) const override
         {
-            if (text.valid() && !Graphics::draw(text, textPosition(area)))
+            if (!Graphics::draw(text, textPosition(area)))
                 SDL_Log("Text drawing failed: %s", SDL_GetError());
         }
 

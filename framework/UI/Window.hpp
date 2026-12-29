@@ -35,8 +35,8 @@ namespace UI
      *         .size = {.width = UI::Dimension::fixed(280), .height = UI::Dimension::fixed(320)}
      *     }},
      *     .title = {.value = "Tools"},
-     *     .allowsClosing = true, .closeBehaviour = UI::CloseBehaviour::Hide,
-     *     .allowsMoving = true, .allowsCollapsing = true
+     *     .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+     *     .allowsMoving = true, .defaultCollapseButton = true
      * });
      * tools.setCollapsed(true);
      * @endcode
@@ -57,14 +57,14 @@ namespace UI
             TextOptions title = {}; ///< Title content and appearance. Controls share its engine and inherit its resolved style by default.
             /// Replace the theme's window style for this widget only.
             std::optional<WindowStyle> style = {};
-            /// Add a title-bar X. Protected windows allow Hide but omit a destructive X.
-            bool allowsClosing = false;
-            /// Choose what the X does. Explicit destroy() still follows allowDirectDestruction.
+            /// Request the built-in X. Destroy requires widget.allowDirectDestruction or the X is omitted.
+            bool defaultCloseButton = false;
+            /// Action for the built-in X only. Hide keeps the window available for show().
             CloseBehaviour closeBehaviour = CloseBehaviour::Destroy;
             /// Allow left-button title-bar dragging. Moving the window replaces alignment with manual positioning.
             bool allowsMoving = false;
-            /// Add a title button to fold or expand the content. Code can always call setCollapsed().
-            bool allowsCollapsing = false;
+            /// Add the built-in fold button. Custom controls can always call setCollapsed().
+            bool defaultCollapseButton = false;
         };
 
     protected:
@@ -72,7 +72,7 @@ namespace UI
          * @brief Build a title bar and content panel whose final rectangles follow the window.
          * @param selected Effective theme supplied by the parent or canvas.
          * @param options Geometry, title and shared text resources.
-         * @see valid()
+         * @throws std::runtime_error If creation of title-bar text or controls fails.
          */
         Window(ThemeHandle selected, const Options& options)
             : Window(selected, options, options.style.value_or(selected->window)) {}
@@ -107,8 +107,7 @@ namespace UI
                           .size = {.width = Dimension::stretch(), .height = Dimension::fixed(titleHeight)},
                           .padding = Padding::edges(appearance.titlePadding),
                           .affectsParentSize = false
-                      },
-                      .allowDirectDestruction = false
+                      }
                   },
                   .background = appearance.titleBackground
               })),
@@ -118,8 +117,7 @@ namespace UI
                       .layout = {
                           .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                           .position = Position::aligned({.anchor = Point::Left, .alignment = Point::Left})
-                      },
-                      .allowDirectDestruction = false
+                      }
                   },
                   .text = {.value = options.title.value, .style = titleStyle, .engine = options.title.engine}
               })),
@@ -134,8 +132,7 @@ namespace UI
                               .offset = {.y = titleHeight}
                           }),
                           .padding = Padding::none()
-                      },
-                      .allowDirectDestruction = false
+                      }
                   },
                   .background = SDL_Color{0, 0, 0, 0}
               }))
@@ -148,9 +145,9 @@ namespace UI
                 dragEnd = input.up.connect(this, &Window::followPointer);
             }
 
-            const bool canClose = options.allowsClosing &&
+            const bool showCloseButton = options.defaultCloseButton &&
                                   (closeBehaviour == CloseBehaviour::Hide || allowsDirectDestruction());
-            if (!options.allowsCollapsing && !canClose)
+            if (!options.defaultCollapseButton && !showCloseButton)
                 return;
 
             // Button order follows creation order. Match the right inset to the vertical clearance.
@@ -165,8 +162,7 @@ namespace UI
                     .layout = {
                         .size = {.width = Dimension::dynamic(), .height = Dimension::dynamic()},
                         .position = Position::aligned({.anchor = Point::Right, .alignment = Point::Right})
-                    },
-                    .allowDirectDestruction = false
+                    }
                 },
                 .direction = Direction::Horizontal
             });
@@ -177,8 +173,7 @@ namespace UI
                         .name = name,
                         .layout = {
                             .size = {.width = Dimension::fixed(side), .height = Dimension::fixed(side)}
-                        },
-                        .allowDirectDestruction = false
+                        }
                     },
                     .text = {
                         .value = glyph,
@@ -188,14 +183,14 @@ namespace UI
                     .style = style
                 });
             };
-            if (options.allowsCollapsing)
+            if (options.defaultCollapseButton)
             {
                 collapseButton = addButton("CollapseButton", "▲", appearance.collapseButton);
                 collapseConnection = collapseButton->clicked.connect(this, &Window::toggleCollapsed);
             }
-            if (canClose)
+            if (showCloseButton)
             {
-                closeButton = addButton("CloseButton", "X", appearance.closeButton);
+                auto* closeButton = addButton("CloseButton", "X", appearance.closeButton);
                 closeConnection = closeButton->clicked.connect(this, &Window::close);
             }
         }
@@ -230,17 +225,6 @@ namespace UI
             if (isCollapsed())
                 rules.height = Dimension::fixed(titleHeight);
             return rules;
-        }
-
-        /**
-         * @brief Check title bar creation.
-         * @return True when the title and all enabled controls are ready.
-         */
-        bool valid() const
-        {
-            return titleLabel.valid() &&
-                   (!collapseButton || (collapseButton->valid() && collapseConnection.connected())) &&
-                   (!closeButton || (closeButton->valid() && closeConnection.connected()));
         }
 
     private:
@@ -349,7 +333,6 @@ namespace UI
         Button* collapseButton = nullptr; ///< Optional leftmost button owned by the row.
         bool arrowPointsDown = false; ///< Last caption applied, avoiding updates on unchanged layouts.
         Events::Connection collapseConnection; ///< Disconnect before releasing the controls.
-        Button* closeButton = nullptr; ///< Optional rightmost button owned by the row.
         Events::Connection closeConnection; ///< Disconnect before the base widget releases the title bar.
         SDL_FPoint grabPoint = {}; ///< Fixed offset from the title bar's top left during capture.
         Events::Connection dragStart; ///< Direct press listener for movable windows.
