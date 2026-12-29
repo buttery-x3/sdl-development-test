@@ -48,11 +48,18 @@ namespace Framework
         friend class Graphics::RenderScene2D;
 
     public:
-        /// Shared by live visuals and sprite creation options. Neither restricts signed priorities.
-        inline static const Reflection::PropertyMetadata zIndexMetadata{
-            .displayName = "Z-index",
-            .description = "Higher values draw in front. Equal values keep registration order.",
-            .numeric = {.step = 1}
+        /// Shared drawing visibility for creation options and live visuals.
+        inline static const Reflection::PropertyDefinition<bool> visibleProperty{.name = "visible"};
+        /// Shared picking eligibility, independent of visibility.
+        inline static const Reflection::PropertyDefinition<bool> hitTestableProperty{.name = "hitTestable"};
+        /// Signed priority. Options store it directly, while live writes invalidate drawing order.
+        inline static const Reflection::PropertyDefinition<int> zIndexProperty{
+            .name = "zIndex",
+            .metadata = {
+                .displayName = "Z-index",
+                .description = "Higher values draw in front. Equal values keep registration order.",
+                .numeric = {.step = 1}
+            }
         };
 
         bool visible; ///< Checked on every draw. Hiding preserves registration order.
@@ -75,9 +82,9 @@ namespace Framework
         {
             type.name("Visual2D");
             type.base<Object2D>();
-            type.property("visible", &Visual2D::visible);
-            type.property("hitTestable", &Visual2D::hitTestable);
-            type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex, zIndexMetadata);
+            type.property(visibleProperty, &Visual2D::visible);
+            type.property(hitTestableProperty, &Visual2D::hitTestable);
+            type.property(zIndexProperty, &Visual2D::zIndex, &Visual2D::setZIndex);
         }
 
         /**

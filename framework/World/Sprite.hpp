@@ -45,9 +45,9 @@ namespace Framework
                 type.name("Sprite.Options");
                 type.readOnly("name", &Options::name);
                 type.property("transform", &Options::transform);
-                type.property("visible", &Options::visible);
-                type.property("hitTestable", &Options::hitTestable);
-                type.property("zIndex", &Options::zIndex, Visual2D::zIndexMetadata);
+                type.property(Visual2D::visibleProperty, &Options::visible);
+                type.property(Visual2D::hitTestableProperty, &Options::hitTestable);
+                type.property(Visual2D::zIndexProperty, &Options::zIndex);
                 type.property("appearance", &Options::appearance);
             }
         };

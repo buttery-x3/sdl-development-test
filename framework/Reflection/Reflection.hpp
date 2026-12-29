@@ -5,10 +5,11 @@
  */
 #pragma once
 
-#include "PropertyMetadata.hpp"
+#include "PropertyDefinition.hpp"
 #include <concepts>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -124,6 +125,23 @@ namespace Reflection
          */
         template<class T> bool set(std::string_view key, const T& input) const;
 
+        /**
+         * @brief Copy the current value of a shared property, including getter results.
+         * @tparam T Copyable property type. Pointers and views still borrow their underlying data.
+         * @param definition Same definition used at registration.
+         * @return A snapshot, or std::nullopt for an empty view or unmatched definition.
+         */
+        template<class T> std::optional<T> read(const PropertyDefinition<T>& definition) const;
+
+        /**
+         * @brief Write through the owner's registered member or setter.
+         * @tparam T Exact value type deduced from both arguments.
+         * @param definition Same definition used at registration.
+         * @param input New value, checked against the property's hard limits.
+         * @return False for missing, mismatched, read-only or rejected writes.
+         */
+        template<class T> bool set(const PropertyDefinition<T>& definition, const T& input) const;
+
     private:
         /**
          * @param type Concrete description matching the stored address.
@@ -151,6 +169,7 @@ namespace Reflection
     class Property
     {
         template<class> friend class Builder;
+        friend class Type;
 
     public:
         /// @return Stable key within this type and its descendants.
@@ -187,6 +206,7 @@ namespace Reflection
         Property() = default;
 
         std::string key; ///< Owned property name.
+        std::shared_ptr<const void> definitionID; ///< Shared identity, empty for string-only registrations.
         PropertyMetadata information; ///< Validated once when the descriptor is built.
         const Type& (*describeValue)() = nullptr; ///< Typed lookup for the property's declared type.
         std::function<Value(const Value&)> fetch; ///< Member or getter reader.
@@ -223,6 +243,17 @@ namespace Reflection
                 if (field.name() == key)
                     return &field;
             return nullptr;
+        }
+
+        /**
+         * @tparam T Shared property type.
+         * @param definition Typed identity to match, including inherited registrations.
+         * @return Registered descriptor or nullptr. A matching name alone is insufficient.
+         */
+        template<class T> const Property* find(const PropertyDefinition<T>& definition) const
+        {
+            const auto* field = find(definition.name);
+            return field && field->definitionID && field->definitionID == definition.identity ? field : nullptr;
         }
 
         /// @return C++ runtime identity for dispatch within this program, never a persistent ID.
@@ -267,6 +298,25 @@ namespace Reflection
         return field && field->set(*this, input);
     }
 
+    template<class T>
+    std::optional<T> Value::read(const PropertyDefinition<T>& definition) const
+    {
+        const auto* field = type() ? type()->find(definition) : nullptr;
+        if (!field)
+            return std::nullopt;
+        const auto snapshot = field->read(*this);
+        if (const auto* value = snapshot.template get<T>())
+            return *value;
+        return std::nullopt;
+    }
+
+    template<class T>
+    bool Value::set(const PropertyDefinition<T>& definition, const T& input) const
+    {
+        const auto* field = type() ? type()->find(definition) : nullptr;
+        return field && field->set(*this, input);
+    }
+
     /**
      * @ingroup reflection
      * @brief Register members once beside their declarations. Register a base before local fields.
@@ -276,8 +326,8 @@ namespace Reflection
      * {
      *     type.name("Visual2D");
      *     type.base<Object2D>();
-     *     type.property("visible", &Visual2D::visible);
-     *     type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex);
+     *     type.property(visibleProperty, &Visual2D::visible);
+     *     type.property(zIndexProperty, &Visual2D::zIndex, &Visual2D::setZIndex);
      * }
      * @endcode
      */
@@ -318,6 +368,47 @@ namespace Reflection
                 return static_cast<const Base*>(static_cast<const T*>(object));
             };
             description.fields = description.parent->properties();
+        }
+
+        /**
+         * @brief Bind a shared definition to an ordinary member.
+         * @tparam V Exact shared value type.
+         * @param definition Key and metadata shared across owners.
+         * @param member Member on this owner.
+         */
+        template<class V>
+        void property(const PropertyDefinition<V>& definition, V T::* member)
+        {
+            property(definition.name, member, definition.metadata);
+            description.fields.back().definitionID = definition.identity;
+        }
+
+        /**
+         * @brief Expose a shared member and its descendants without write access.
+         * @tparam V Exact shared value type.
+         * @param definition Key and metadata shared across owners.
+         * @param member Member to observe.
+         */
+        template<class V>
+        void readOnly(const PropertyDefinition<V>& definition, V T::* member)
+        {
+            readOnly(definition.name, member, definition.metadata);
+            description.fields.back().definitionID = definition.identity;
+        }
+
+        /**
+         * @brief Bind a shared definition to a getter and optional setter.
+         * @tparam V Exact shared value type.
+         * @param definition Key and metadata shared across owners.
+         * @param getter Read a snapshot from this owner.
+         * @param setter Apply a replacement, or omit for read-only access.
+         */
+        template<class V> requires (!std::is_reference_v<V>)
+        void property(const PropertyDefinition<V>& definition, V (T::*getter)() const,
+                      std::type_identity_t<void (T::*)(V)> setter = nullptr)
+        {
+            property(definition.name, getter, setter, definition.metadata);
+            description.fields.back().definitionID = definition.identity;
         }
 
         /**
