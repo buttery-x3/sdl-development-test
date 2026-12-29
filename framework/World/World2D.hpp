@@ -17,7 +17,7 @@ namespace Framework
      * @ingroup world
      * @code
      * Framework::World2D world;
-     * auto& sun = world.create<Framework::Object2D>({.name = "Sun", .transform = {.position = {100, 50}}});
+     * auto& sun = world.create<Framework::Object2D>({.object = {.name = "Sun"}, .transform = {.position = {100, 50}}});
      * auto selection = sun.handle<Framework::Object2D>();
      * if (auto* object = selection.get())
      *     object->transform.rotation = 45;

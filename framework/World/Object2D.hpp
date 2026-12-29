@@ -27,8 +27,16 @@ namespace Framework
         /// Initial spatial properties copied into the object.
         struct Options
         {
-            std::string_view name = {}; ///< Optional non-unique label.
+            ObjectOptions object = {}; ///< Common editable object settings.
             Transform2D transform = {}; ///< Initial world-space position, scale and rotation.
+
+            /// @param type Describe both sibling groups for spatial drafts.
+            static void reflect(Reflection::Builder<Options>& type)
+            {
+                type.name("Object2D.Options");
+                type.property("object", &Options::object);
+                type.property("transform", &Options::transform);
+            }
         };
 
         Transform2D transform; ///< World-space placement independent of any camera or canvas.
@@ -48,9 +56,17 @@ namespace Framework
         /**
          * @brief Copy spatial properties during World2D::create().
          * @param world Owner checked by the creation template.
-         * @param options Initial properties.
+         * @param object Common settings forwarded to Object.
+         * @param placement World-space transform copied to the live object.
+         */
+        Object2D(World& world, const ObjectOptions& object, const Transform2D& placement)
+            : Object(world, object), transform(placement) {}
+
+        /**
+         * @param world Owning two-dimensional world.
+         * @param options Complete spatial draft.
          */
         Object2D(World& world, const Options& options)
-            : Object(world, {options.name}), transform(options.transform) {}
+            : Object2D(world, options.object, options.transform) {}
     };
 }

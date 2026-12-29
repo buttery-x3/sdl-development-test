@@ -38,6 +38,20 @@ namespace Graphics
 namespace Framework
 {
     /**
+     * @brief Shared drawing and picking settings copied from a creation draft.
+     * @ingroup world
+     */
+    struct VisualOptions
+    {
+        bool visible = true; ///< Hidden visuals are skipped by drawing and picking.
+        bool hitTestable = true; ///< Allow picking while visible.
+        int zIndex = 0; ///< Higher values draw later. Equal values keep registration order.
+
+        /// @param type Bind the live visual definitions to editable draft members.
+        static void reflect(Reflection::Builder<VisualOptions>& type);
+    };
+
+    /**
      * @brief Spatial object that describes one visual representation without drawing it.
      * @ingroup world
      * World2D registers the fully constructed object. Its scene discards borrowed
@@ -97,13 +111,13 @@ namespace Framework
         /**
          * @brief Initialise visual properties before registration.
          * @param world Owning two-dimensional world.
-         * @param options Name and transform.
-         * @param visible Initial drawing preference.
-         * @param hitTestable Whether the visual participates in point queries.
-         * @param zIndex Initial drawing priority.
+         * @param object Common object settings.
+         * @param placement World-space transform.
+         * @param visual Initial visibility, picking and priority before scene registration.
          */
-        Visual2D(World& world, const Object2D::Options& options, bool visible, bool hitTestable, int zIndex)
-            : Object2D(world, options), visible(visible), hitTestable(hitTestable), depth(zIndex) {}
+        Visual2D(World& world, const ObjectOptions& object, const Transform2D& placement, const VisualOptions& visual)
+            : Object2D(world, object, placement), visible(visual.visible),
+              hitTestable(visual.hitTestable), depth(visual.zIndex) {}
 
     private:
         /// Invalidate cached member pointers immediately. No destructor calls back into the scene.
@@ -112,6 +126,14 @@ namespace Framework
         int depth; ///< Priority controlled by setZIndex().
         Graphics::RenderScene2D* scene = nullptr; ///< Borrowed between registration and retirement.
     };
+
+    inline void VisualOptions::reflect(Reflection::Builder<VisualOptions>& type)
+    {
+        type.name("VisualOptions");
+        type.property(Visual2D::visibleProperty, &VisualOptions::visible);
+        type.property(Visual2D::hitTestableProperty, &VisualOptions::hitTestable);
+        type.property(Visual2D::zIndexProperty, &VisualOptions::zIndex);
+    }
 }
 
 // Drawing and picking share this cache. Picking examines the drawing order from front to back.

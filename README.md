@@ -259,6 +259,18 @@ At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark t
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
 
+World creation options group the owned name under `.object`. Spatial drafts add `.transform`, and sprite drafts also expose `.visual` and `.appearance`. Edit the group containing a property. Creating an instance copies the draft values while retaining a borrowed texture.
+
+```cpp
+Framework::Sprite::Options draft;
+auto options = Reflection::view(draft);
+options.read("object").set(Framework::Object::nameProperty, std::string{"Spark"});
+options.read("visual").set(Framework::Visual2D::zIndexProperty, 10);
+draft.appearance.texture = AppTextures::spark();
+auto& spark = world.create<Framework::Sprite>(draft);
+Reflection::view(spark).set(Framework::Visual2D::zIndexProperty, 20);
+```
+
 Every world object type must supply its own `static void reflect(Reflection::Builder<T>&)`. Give it a public name and call `type.base<Parent>()` before any local properties, as in [Sprite](framework/World/Sprite.hpp). The world checks the named chain through `Object` before construction and binds the concrete description alongside the ID. Inspect instances after `create()` returns. Individual properties and ordinary configuration types remain opt-in.
 
 ```cpp

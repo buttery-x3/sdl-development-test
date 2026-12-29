@@ -15,7 +15,6 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,6 +51,18 @@ namespace Framework
     };
 
     /**
+     * @brief Shared creation settings for the object group of every world draft.
+     * @ingroup world
+     */
+    struct ObjectOptions
+    {
+        std::string name = {}; ///< Editable, non-unique label owned by the draft and copied on creation.
+
+        /// @param type Register the name shared with live objects. IDs belong to the world.
+        static void reflect(Reflection::Builder<ObjectOptions>& type);
+    };
+
+    /**
      * @brief Non-spatial base for objects owned exclusively by a world.
      * @ingroup world
      * Objects have stable addresses until swept. Use handles for longer-lived references.
@@ -65,11 +76,20 @@ namespace Framework
 
     public:
         using WorldType = World; ///< Non-spatial objects can live in any world.
+        /// Shared by ObjectOptions and the editable live label.
+        inline static const Reflection::PropertyDefinition<std::string> nameProperty{.name = "name"};
 
         /// Settings for a plain object.
         struct Options
         {
-            std::string_view name = {}; ///< Optional display name copied on creation.
+            ObjectOptions object = {}; ///< Common settings under the same key as spatial drafts.
+
+            /// @param type Describe the creation groups for a plain object.
+            static void reflect(Reflection::Builder<Options>& type)
+            {
+                type.name("Object.Options");
+                type.property("object", &Options::object);
+            }
         };
 
         /// Allow the world to release derived objects through its owning pointers.
@@ -111,7 +131,7 @@ namespace Framework
         static void reflect(Reflection::Builder<Object>& type)
         {
             type.name("Object");
-            type.property("name", &Object::name);
+            type.property(nameProperty, &Object::name);
             type.property("id", &Object::id, nullptr, {
                 .displayName = "ID",
                 .description = "Object slot and generation within this world."
@@ -133,19 +153,31 @@ namespace Framework
         /**
          * @brief Initialise an object before the world publishes its identity.
          * @param world Owning world. Wait until create() returns for reflection, handles or destruction.
-         * @param options Initial display name.
+         * @param options Common settings forwarded by derived objects.
          */
-        Object(World& world, Options options) : name(options.name), owner(world) {}
+        Object(World& world, const ObjectOptions& options) : name(options.name), owner(world) {}
 
         /// Drop borrowed data immediately after retirement, before any EndFrame destructors run.
         virtual void onRetired() {}
 
     private:
+        /**
+         * @param world World creating a plain object.
+         * @param options Complete draft for this concrete type.
+         */
+        Object(World& world, const Options& options) : Object(world, options.object) {}
+
         World& owner; ///< Stable owner for the object's lifetime.
         const Reflection::Type* description = nullptr; ///< Borrowed program-wide description, bound after construction.
         ObjectID identity; ///< Assigned after construction, before returning to the caller.
         bool pending = false; ///< Set once when queued for destruction.
     };
+
+    inline void ObjectOptions::reflect(Reflection::Builder<ObjectOptions>& type)
+    {
+        type.name("ObjectOptions");
+        type.property(Object::nameProperty, &ObjectOptions::name);
+    }
 
     /**
      * @brief Own objects and coordinate their retirement on the application thread.

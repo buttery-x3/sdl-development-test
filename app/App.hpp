@@ -69,15 +69,15 @@ public:
         world.emplace();
         auto* spark = AppTextures::spark();
         auto& orange = world->create<Framework::Sprite>({
-            .name = "Orange Spark",
+            .object = {.name = "Orange Spark"},
             .transform = {.position = {extent.width * 0.35f, extent.height * 0.55f}, .scale = {4, 4}},
-            .zIndex = 10,
+            .visual = {.zIndex = 10},
             .appearance = {.texture = spark, .colour = {255, 149, 48, 255}}
         });
         auto& blue = world->create<Framework::Sprite>({
-            .name = "Blue Spark",
+            .object = {.name = "Blue Spark"},
             .transform = {.position = {extent.width * 0.65f, extent.height * 0.55f}, .scale = {3, 3}},
-            .zIndex = 20,
+            .visual = {.zIndex = 20},
             .appearance = {.texture = spark, .colour = {64, 207, 255, 215}}
         });
         orangeSpark = orange.handle<Framework::Sprite>();

@@ -20,9 +20,9 @@ public:
     void start()
     {
         world.emplace();
-        world->create<Framework::Object>({.name = "Playback"});
+        world->create<Framework::Object>({.object = {.name = "Playback"}});
         auto& sun = world->create<Framework::Object2D>({
-            .name = "Sun", .transform = {.position = {400, 300}}
+            .object = {.name = "Sun"}, .transform = {.position = {400, 300}}
         });
         selection = sun.handle<Framework::Object2D>();
         if (auto* selected = selection.get())
@@ -54,7 +54,7 @@ private:
     /// Demonstrate slot reuse, then destroy the world while a live handle still exists.
     void finish()
     {
-        auto& moon = world->create<Framework::Object2D>({.name = "Moon"});
+        auto& moon = world->create<Framework::Object2D>({.object = {.name = "Moon"}});
         SDL_Log("World demo: after EndFrame sweep, %s [%u:%u], old Sun selection valid: %s",
                 moon.name.c_str(), static_cast<unsigned>(moon.id().index), moon.id().generation, selection ? "yes" : "no");
 

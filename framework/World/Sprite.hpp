@@ -15,8 +15,8 @@ namespace Framework
      * @ingroup world
      * @code
      * auto& spark = world.create<Framework::Sprite>({
-     *     .name = "Spark", .transform = {.scale = {4, 4}},
-     *     .zIndex = 10, .appearance = {.texture = AppTextures::spark()}
+     *     .object = {.name = "Spark"}, .transform = {.scale = {4, 4}},
+     *     .visual = {.zIndex = 10}, .appearance = {.texture = AppTextures::spark()}
      * });
      * spark.setZIndex(20);
      * @endcode
@@ -26,14 +26,19 @@ namespace Framework
         friend class World;
 
     public:
-        /// Settings copied when this sprite joins a world.
+        /**
+         * @brief Settings copied when this sprite joins a world. The texture remains borrowed.
+         * @code
+         * Framework::Sprite::Options draft;
+         * auto options = Reflection::view(draft);
+         * options.read("visual").set(Framework::Visual2D::zIndexProperty, 10);
+         * @endcode
+         */
         struct Options
         {
-            std::string_view name = {}; ///< Optional display name.
+            ObjectOptions object = {}; ///< Common editable object settings.
             Transform2D transform = {}; ///< Initial world placement.
-            bool visible = true; ///< Whether to draw the sprite initially.
-            bool hitTestable = true; ///< Allow hits anywhere inside the transformed image rectangle.
-            int zIndex = 0; ///< Higher priorities draw in front.
+            VisualOptions visual = {}; ///< Initial visibility, picking and drawing priority.
             Graphics::SpriteAppearance appearance = {}; ///< Borrowed texture, anchor and tint.
 
             /**
@@ -43,11 +48,9 @@ namespace Framework
             static void reflect(Reflection::Builder<Options>& type)
             {
                 type.name("Sprite.Options");
-                type.readOnly("name", &Options::name);
+                type.property("object", &Options::object);
                 type.property("transform", &Options::transform);
-                type.property(Visual2D::visibleProperty, &Options::visible);
-                type.property(Visual2D::hitTestableProperty, &Options::hitTestable);
-                type.property(Visual2D::zIndexProperty, &Options::zIndex);
+                type.property("visual", &Options::visual);
                 type.property("appearance", &Options::appearance);
             }
         };
@@ -78,7 +81,7 @@ namespace Framework
          * @param options Initial transform, drawing priority and appearance.
          */
         Sprite(World& world, const Options& options)
-            : Visual2D(world, {options.name, options.transform}, options.visible, options.hitTestable, options.zIndex),
+            : Visual2D(world, options.object, options.transform, options.visual),
               appearance(options.appearance) {}
     };
 }
