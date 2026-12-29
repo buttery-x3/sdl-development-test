@@ -46,7 +46,7 @@ namespace Framework
                 type.property("transform", &Options::transform);
                 type.property("visible", &Options::visible);
                 type.property("hitTestable", &Options::hitTestable);
-                type.property("zIndex", &Options::zIndex);
+                type.property("zIndex", &Options::zIndex, Visual2D::zIndexMetadata);
                 type.property("appearance", &Options::appearance);
             }
         };

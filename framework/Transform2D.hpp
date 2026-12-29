@@ -31,9 +31,21 @@ namespace Framework
         static void reflect(Reflection::Builder<Transform2D>& type)
         {
             type.name("Transform2D");
-            type.property("position", &Transform2D::position);
-            type.property("scale", &Transform2D::scale);
-            type.property("rotation", &Transform2D::rotation);
+            type.property("position", &Transform2D::position, {
+                .description = "Location of the local origin."
+            });
+            type.property("scale", &Transform2D::scale, {
+                .description = "Horizontal and vertical scale multipliers."
+            });
+            type.property("rotation", &Transform2D::rotation, {
+                .description = "Clockwise rotation around the local origin.",
+                .unit = Reflection::Unit::Degrees,
+                .numeric = {
+                    .range = Reflection::NumericRange{.minimum = 0, .maximum = 360},
+                    .step = 1,
+                    .precision = 2
+                }
+            });
         }
 
         /**

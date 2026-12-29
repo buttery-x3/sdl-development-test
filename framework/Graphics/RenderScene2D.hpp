@@ -41,6 +41,13 @@ namespace Framework
         friend class Graphics::RenderScene2D;
 
     public:
+        /// Shared by live visuals and sprite creation options. Neither restricts signed priorities.
+        inline static const Reflection::PropertyMetadata zIndexMetadata{
+            .displayName = "Z-index",
+            .description = "Higher values draw in front. Equal values keep registration order.",
+            .numeric = {.step = 1}
+        };
+
         bool visible; ///< Checked on every draw. Hiding preserves registration order.
         bool hitTestable; ///< False passes hits through this visual without hiding or reordering it.
 
@@ -63,7 +70,7 @@ namespace Framework
             type.base<Object2D>();
             type.property("visible", &Visual2D::visible);
             type.property("hitTestable", &Visual2D::hitTestable);
-            type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex);
+            type.property("zIndex", &Visual2D::zIndex, &Visual2D::setZIndex, zIndexMetadata);
         }
 
         /// @return Concrete description when inspected through a base reference.

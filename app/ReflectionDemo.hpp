@@ -32,7 +32,7 @@ namespace ReflectionDemo
                 inspect(value, path + ".");
             else
                 SDL_Log("  %s = %s [%s]", path.c_str(),
-                        PropertyDisplay::format(*owner.type(), property, value).c_str(),
+                        PropertyDisplay::format(property, value).c_str(),
                         owner.writable() && property.writable() ? "editable" : "read-only");
         }
     }

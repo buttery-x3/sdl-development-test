@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include "PropertyMetadata.hpp"
 #include <concepts>
 #include <functional>
 #include <memory>
@@ -114,7 +115,7 @@ namespace Reflection
          * @tparam T Exact property type. No parsing or numeric conversions occur.
          * @param key Registered property name.
          * @param input Replacement copied or passed to the setter during this call.
-         * @return False for missing, read-only or incompatible properties or owners.
+         * @return False for missing, read-only, incompatible or out-of-limits writes.
          */
         template<class T> bool set(std::string_view key, const T& input) const;
 
@@ -146,6 +147,8 @@ namespace Reflection
     public:
         /// @return Stable key within this type and its descendants.
         std::string_view name() const { return key; }
+        /// @return Optional display and editing rules with the same lifetime as this descriptor.
+        const PropertyMetadata& metadata() const { return information; }
         /// @return Declared value type, discovered lazily to avoid recursive registration.
         const Type& type() const { return describeValue(); }
         /// @return True when the property can be set on a mutable owner.
@@ -161,12 +164,14 @@ namespace Reflection
          * @tparam T Exact property type.
          * @param owner Writable owner or compatible descendant.
          * @param input Replacement value, consumed synchronously.
-         * @return Whether the member was assigned or its setter invoked.
+         * @return False for access or type failures and values outside this property's limits.
+         * @note Validation applies to this individual write. Direct C++ edits, raw edit() pointers
+         * and whole-structure assignments do not run nested checks. Keep invariants in the model.
          */
         template<class T> bool set(const Value& owner, const T& input) const
         {
             return write && owner.writable() && &type() == &typeOf<T>() &&
-                   write(owner, std::addressof(input));
+                   information.numeric.limits.accepts(input) && write(owner, std::addressof(input));
         }
 
     private:
@@ -174,6 +179,7 @@ namespace Reflection
         Property() = default;
 
         std::string key; ///< Owned property name.
+        PropertyMetadata information; ///< Validated once when the descriptor is built.
         const Type& (*describeValue)() = nullptr; ///< Typed lookup for the property's declared type.
         std::function<Value(const Value&)> fetch; ///< Member or getter reader.
         std::function<bool(const Value&, const void*)> write; ///< Checked setter, empty for observations.
@@ -299,11 +305,12 @@ namespace Reflection
          * @tparam V Member type.
          * @param key Unique property name.
          * @param member Pointer to the member, independent of any instance.
+         * @param metadata Optional property details validated and stored on the descriptor.
          */
         template<class V>
-        void property(std::string_view key, V T::* member)
+        void property(std::string_view key, V T::* member, PropertyMetadata metadata = {})
         {
-            auto& field = bind(key, member, true);
+            auto& field = bind(key, member, true, std::move(metadata));
             if constexpr (std::is_copy_assignable_v<V>)
                 field.write = [member](const Value& owner, const void* input) {
                     auto* object = owner.edit<T>();
@@ -319,21 +326,27 @@ namespace Reflection
          * @tparam V Member type.
          * @param key Unique property name.
          * @param member Pointer to the observed member.
+         * @param metadata Optional property details validated and stored on the descriptor.
          */
         template<class V>
-        void readOnly(std::string_view key, V T::* member) { bind(key, member, false); }
+        void readOnly(std::string_view key, V T::* member, PropertyMetadata metadata = {})
+        {
+            bind(key, member, false, std::move(metadata));
+        }
 
         /**
          * @brief Read an owned snapshot and route all edits through a setter on the live owner.
          * @tparam V Value returned by the getter and accepted by the setter.
          * @param key Unique property name.
          * @param getter Const member function returning a value.
-         * @param setter Optional member function. Omitting it makes the property read-only.
+         * @param setter Optional member function. Pass nullptr before metadata for a read-only getter.
+         * @param metadata Optional property details validated and stored on the descriptor.
          */
         template<class V> requires (!std::is_reference_v<V>)
-        void property(std::string_view key, V (T::*getter)() const, void (T::*setter)(V) = nullptr)
+        void property(std::string_view key, V (T::*getter)() const, std::type_identity_t<void (T::*)(V)> setter = nullptr,
+                      PropertyMetadata metadata = {})
         {
-            auto& field = add<V>(key);
+            auto& field = add<V>(key, std::move(metadata));
             field.fetch = [getter](const Value& owner) -> Value {
                 const auto* object = owner.get<T>();
                 if (!object)
@@ -359,16 +372,19 @@ namespace Reflection
         /**
          * @tparam V Declared property type.
          * @param key Unique nonempty key.
+         * @param metadata Optional property details validated and stored on the descriptor.
          * @return New descriptor valid until the next registration.
-         * @throws std::logic_error For empty or duplicate keys, including inherited names.
+         * @throws std::logic_error For invalid metadata or empty or duplicate keys, including inherited names.
          */
         template<class V>
-        Property& add(std::string_view key)
+        Property& add(std::string_view key, PropertyMetadata metadata)
         {
             if (key.empty() || description.find(key))
                 throw std::logic_error("Empty or duplicate reflected property: " + std::string(key));
             Property field;
             field.key = key;
+            metadata.validate<V>(field.key);
+            field.information = std::move(metadata);
             field.describeValue = &typeOf<std::remove_cv_t<V>>;
             description.fields.push_back(std::move(field));
             return description.fields.back();
@@ -379,12 +395,13 @@ namespace Reflection
          * @param key Unique property name.
          * @param member Member address relative to its declaring class.
          * @param allowWrites False restricts the entire member subtree to reads.
+         * @param metadata Optional property details validated and stored on the descriptor.
          * @return Descriptor with a reader that shares any parent snapshot lifetime.
          */
         template<class V>
-        Property& bind(std::string_view key, V T::* member, bool allowWrites)
+        Property& bind(std::string_view key, V T::* member, bool allowWrites, PropertyMetadata metadata)
         {
-            auto& field = add<V>(key);
+            auto& field = add<V>(key, std::move(metadata));
             field.fetch = [member, allowWrites](const Value& owner) -> Value {
                 const auto* object = owner.get<T>();
                 if (!object)

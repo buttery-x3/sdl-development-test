@@ -33,9 +33,13 @@ namespace Reflection
     inline void describe(Builder<SDL_Color>& type)
     {
         type.name("SDL_Color");
-        type.property("r", &SDL_Color::r);
-        type.property("g", &SDL_Color::g);
-        type.property("b", &SDL_Color::b);
-        type.property("a", &SDL_Color::a);
+        const NumericMetadata channel{
+            .limits = {.minimum = 0, .maximum = 255},
+            .step = 1
+        };
+        type.property("r", &SDL_Color::r, {.displayName = "Red", .numeric = channel});
+        type.property("g", &SDL_Color::g, {.displayName = "Green", .numeric = channel});
+        type.property("b", &SDL_Color::b, {.displayName = "Blue", .numeric = channel});
+        type.property("a", &SDL_Color::a, {.displayName = "Alpha", .numeric = channel});
     }
 }

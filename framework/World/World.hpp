@@ -107,7 +107,10 @@ namespace Framework
         {
             type.name("Object");
             type.property("name", &Object::name);
-            type.property("id", &Object::id);
+            type.property("id", &Object::id, nullptr, {
+                .displayName = "ID",
+                .description = "Object slot and generation within this world."
+            });
         }
 
         /// @return Concrete description when inspected through a base reference.

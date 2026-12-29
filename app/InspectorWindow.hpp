@@ -110,7 +110,7 @@ private:
                 return true;
             }
 
-            auto text = PropertyDisplay::format(*owner.type(), property, value);
+            auto text = PropertyDisplay::format(property, value);
             if (text == displayed)
                 return true;
             if (!label->setText(text.c_str()))
@@ -176,7 +176,7 @@ private:
         {
             const auto& property = properties[index];
             auto& field = output.emplace_back(Field{.property = property, .displayed = {}});
-            const auto caption = PropertyDisplay::caption(property.name());
+            const auto caption = PropertyDisplay::caption(property);
             if (PropertyDisplay::grouped(property.type()) &&
                 std::find(path.begin(), path.end(), &property.type()) == path.end())
             {

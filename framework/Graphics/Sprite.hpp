@@ -30,7 +30,9 @@ namespace Graphics
         {
             type.name("SpriteAppearance");
             type.readOnly("texture", &SpriteAppearance::texture);
-            type.property("anchor", &SpriteAppearance::anchor);
+            type.property("anchor", &SpriteAppearance::anchor, {
+                .description = "Pivot in image fractions. (0, 0) is the top left and (1, 1) the bottom right."
+            });
             type.property("colour", &SpriteAppearance::colour);
         }
 
