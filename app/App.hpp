@@ -68,6 +68,7 @@ public:
         const auto extent = canvas->size();
         world.emplace();
         auto* spark = AppTextures::spark();
+        ReflectionDemo::runCatalogue(spark);
         auto& orange = world->create<Framework::Sprite>({
             .object = {.name = "Orange Spark"},
             .transform = {.position = {extent.width * 0.35f, extent.height * 0.55f}, .scale = {4, 4}},

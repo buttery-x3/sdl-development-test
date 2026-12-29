@@ -221,6 +221,23 @@ namespace Framework
         /// @return Number of live objects, excluding those awaiting the sweep.
         std::size_t count() const { return liveCount; }
 
+        /**
+         * @brief Validate a concrete description once, whether discovery or creation happens first.
+         * @tparam T Object providing its own reflection registration.
+         * @return Cached description shared by catalogues and live instances.
+         * @throws std::logic_error If the named base chain does not lead to Object.
+         */
+        template<std::derived_from<Object> T>
+        static const Reflection::Type& objectType()
+        {
+            static_assert(requires(Reflection::Builder<T>& builder) {
+                { T::reflect(builder) } -> std::same_as<void>;
+            }, "World objects must declare static void reflect(Reflection::Builder<T>&) for their own type");
+
+            static const auto& type = validateObjectType(Reflection::typeOf<T>());
+            return type;
+        }
+
         /// Retire all current objects through the normal deferred path. New creations remain live.
         void clear()
         {
@@ -246,12 +263,7 @@ namespace Framework
         template<typename T>
         T& createObject(const typename T::Options& options)
         {
-            static_assert(requires(Reflection::Builder<T>& builder) {
-                { T::reflect(builder) } -> std::same_as<void>;
-            }, "World objects must declare static void reflect(Reflection::Builder<T>&) for their own type");
-
-            // One validation per concrete type, shared across every instance and world.
-            static const auto& type = validateObjectType(Reflection::typeOf<T>());
+            const auto& type = objectType<T>();
             auto object = std::unique_ptr<T>(new T(*this, options));
             auto& result = *object;
             std::size_t index;

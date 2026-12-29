@@ -7,6 +7,7 @@
 
 #include "PropertyDisplay.hpp"
 #include "../framework/World/Sprite.hpp"
+#include "../framework/World/ObjectCatalogue.hpp"
 #include <SDL3/SDL_log.h>
 #include <string>
 
@@ -15,6 +16,45 @@
  */
 namespace ReflectionDemo
 {
+    /**
+     * @brief Discover choices before any live objects exist and submit one edited draft in isolation.
+     * @param spark Loaded application texture borrowed until the temporary world is released.
+     */
+    inline void runCatalogue(SDL_Texture* spark)
+    {
+        using namespace Framework;
+        auto catalogue = ObjectCatalogue<World2D>::create<Object2D>();
+        catalogue.add<Sprite>({
+            .object = {.name = "New Sprite"},
+            .appearance = {.texture = spark}
+        });
+
+        for (const auto& type : catalogue.types())
+            SDL_Log("Catalogue: %s uses %s before creation", type.name().data(), type.optionsType().name().data());
+
+        const auto* type = catalogue.find("Sprite");
+        if (!type)
+            throw std::logic_error("Catalogue demo could not find Sprite");
+
+        auto draft = type->createDraft();
+        auto properties = draft.properties();
+        const bool edited = properties.read("object").set(Object::nameProperty, std::string{"Test Spark"}) &&
+                            properties.read("visual").set(Visual2D::zIndexProperty, 25);
+        auto fresh = type->createDraft();
+        auto defaults = fresh.properties();
+        const bool independent = defaults.read("object").read(Object::nameProperty) == "New Sprite" &&
+                                 defaults.read("visual").read(Visual2D::zIndexProperty) == 0;
+
+        World2D preview;
+        auto& created = draft.create(preview);
+        const auto* sprite = dynamic_cast<const Sprite*>(&created);
+        const bool passed = edited && independent && sprite && sprite->name == "Test Spark" &&
+                            sprite->zIndex() == 25 && spark && sprite->appearance.texture == spark &&
+                            &created.reflectedType() == &type->objectType() && preview.count() == 1;
+        SDL_Log("Catalogue: defaults, independent drafts, nested edits and world creation %s",
+                passed ? "passed" : "FAILED");
+    }
+
     /**
      * @brief List inherited and nested fields. Points, tints and identities share one line each.
      * @param owner Valid view for this traversal only.
