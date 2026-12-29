@@ -5,12 +5,13 @@
  */
 #pragma once
 
-#include "Connection.hpp"
+#include "Subscriber.hpp"
+#include <concepts>
 #include <functional>
 #include <map>
 #include <source_location>
 
-// Keep the Connection returned by connect() alive for as long as the listener should receive calls.
+// Use subscribe() for owner-managed listeners and connect() for individually controlled lifetimes.
 namespace Events
 {
     /**
@@ -22,7 +23,7 @@ namespace Events
      * function when implementing the object's own behaviour. Use one thread only.
      * @code
      * Events::Signal<int> healthChanged;
-     * auto connection = healthChanged.connect(this, &Player::showHealth);
+     * healthChanged.subscribe(*this, &Player::showHealth);
      * healthChanged.emit(75);
      * @endcode
      */
@@ -74,6 +75,33 @@ namespace Events
             return connect([owner, method](Args... args) {
                 (owner->*method)(std::forward<Args>(args)...);
             }, from);
+        }
+
+        /**
+         * @brief Register a callback until the subscriber disconnects or either side is destroyed.
+         * @param owner Stable listener responsible for retaining this subscription.
+         * @param callback Copyable callable. Other borrowed captures must outlive their use.
+         * @param from Original registration site for the debugger.
+         * @note Each call adds a listener. Use connect() to replace or disconnect one independently.
+         */
+        void subscribe(Subscriber& owner, std::function<void(Args...)> callback,
+                       std::source_location from = std::source_location::current())
+        {
+            owner.retain(connect(std::move(callback), from));
+        }
+
+        /**
+         * @brief Register a member function with its target as subscription owner.
+         * @tparam T Subscriber implementing the callback.
+         * @param owner Stable listener that receives the calls and owns the connection.
+         * @param method Member function matching the signal parameters. Null is ignored.
+         * @param from Original registration site for the debugger.
+         */
+        template<typename T> requires std::derived_from<T, Subscriber>
+        void subscribe(T& owner, void (T::*method)(Args...),
+                       std::source_location from = std::source_location::current())
+        {
+            static_cast<Subscriber&>(owner).retain(connect(&owner, method, from));
         }
 
         /**

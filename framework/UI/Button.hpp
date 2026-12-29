@@ -15,7 +15,7 @@ namespace UI
      * @brief Panel that emits clicked on a left press and release inside.
      * @ingroup ui
      *
-     * Connect application actions to clicked and keep the connection alive.
+     * Subscribe to clicked for the listening object's lifetime.
      * The button handles capture, hover feedback and cancellation internally.
      * @code
      * auto& button = column.createChild<UI::Button>({
@@ -24,7 +24,7 @@ namespace UI
      *     }},
      *     .text = {.value = "Reset"}
      * });
-     * resetConnection = button.clicked.connect(this, &Editor::resetEmitter);
+     * button.clicked.subscribe(*this, &Editor::resetEmitter);
      * @endcode
      */
     class Button : public Panel

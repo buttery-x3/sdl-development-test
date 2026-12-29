@@ -56,8 +56,12 @@ namespace UI
                   {"Canvas destruction", Scheduling::Phase::EndFrame},
                   this, &Canvas::processDestruction)) {}
 
-        /// Release active host text entry before the widgets and host window go away.
-        ~Canvas() { stopTextEntry(); }
+        /// Stop text entry and disconnect the whole tree before any derived widget state is released.
+        ~Canvas()
+        {
+            stopTextEntry();
+            root.disconnectRetiringWidgets(true);
+        }
 
         /// @return The theme inherited by top-level widgets unless they select their own.
         const Theme& theme() const { return root.theme(); }
@@ -783,7 +787,8 @@ namespace UI
         /**
          * @brief Sweep retired branches at EndFrame after input dispatch and rendering.
          * Clear affected capture, hover and focus, then refresh the borrowed
-         * draw and hit lists while all widget addresses are still valid.
+         * draw and hit lists while all widget addresses are still valid. Cleanup notifications
+         * run before managed subscriptions are disconnected across all retiring branches.
          * @warning Borrowed references into swept branches expire during this call.
          * @see Widget::destroy()
          */
@@ -804,6 +809,8 @@ namespace UI
             }
 
             ensureDrawOrder();
+            // A destructor may emit a signal observed by a different retiring branch.
+            root.disconnectRetiringWidgets(false);
             root.sweepDestroyedChildren();
         }
 

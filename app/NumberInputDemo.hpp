@@ -43,14 +43,14 @@ public:
         auto& live = row(column, "Orange  /  Live preview", "Scale").createChild<UI::NumberInput<float>>({
             .widget = control, .value = orange.transform.scale.x, .numeric = scale, .suffix = "×"
         });
-        preview = live.changed.connect([orangeHandle](auto& field) {
+        live.changed.subscribe(*this, [orangeHandle](auto& field) {
             if (auto* sprite = orangeHandle.get())
             {
                 const float size = field.draftValue().value();
                 sprite->transform.scale = {size, size};
             }
         });
-        restore = live.cancelled.connect([orangeHandle](auto& field) {
+        live.cancelled.subscribe(*this, [orangeHandle](auto& field) {
             if (auto* sprite = orangeHandle.get())
                 sprite->transform.scale = {field.value(), field.value()};
         });
@@ -58,7 +58,7 @@ public:
         auto& deferred = row(column, "Blue  /  On submit", "Scale").createChild<UI::NumberInput<double>>({
             .widget = control, .value = blue.transform.scale.x, .numeric = scale, .suffix = "×"
         });
-        resizeBlue = deferred.submitted.connect([blueHandle](auto& field) {
+        deferred.submitted.subscribe(*this, [blueHandle](auto& field) {
             if (auto* sprite = blueHandle.get())
             {
                 const float size = static_cast<float>(field.value());
@@ -71,29 +71,23 @@ public:
             .numeric = {.limits = {.minimum = 0, .maximum = 255}, .step = 1},
             .suffix = "/ 255"
         });
-        opacity = alpha.submitted.connect([orangeHandle](auto& field) {
+        alpha.submitted.subscribe(*this, [orangeHandle](auto& field) {
             if (auto* sprite = orangeHandle.get())
                 sprite->appearance.colour.a = static_cast<Uint8>(field.value());
         });
 
-		auto& speed = row(column, "Orange / On Submit", "Rotation").createChild<UI::NumberInput<double>>({
-			.widget = control,
-			.value = orangeRotationSpeed,
-			.numeric = {.step = 15, .precision = 2},
-			.suffix = "°/s"
-		});
-		rotationSpeedConnectionChanged = speed.changed.connect(
-			[&orangeRotationSpeed](auto& field)
-			{
-				orangeRotationSpeed = field.draftValue().value();
-			}
-		);
-		rotationSpeedConnectionCancelled = speed.cancelled.connect(
-			[&orangeRotationSpeed](auto& field)
-			{
-				orangeRotationSpeed = field.draftValue().value();
-			}
-		);
+        auto& speed = row(column, "Orange / On Submit", "Rotation").createChild<UI::NumberInput<double>>({
+            .widget = control,
+            .value = orangeRotationSpeed,
+            .numeric = {.step = 15, .precision = 2},
+            .suffix = "°/s"
+        });
+        speed.changed.subscribe(*this, [&orangeRotationSpeed](auto& field) {
+            orangeRotationSpeed = field.draftValue().value();
+        });
+        speed.cancelled.subscribe(*this, [&orangeRotationSpeed](auto& field) {
+            orangeRotationSpeed = field.value();
+        });
 
         column.createChild<UI::Label>({
             .widget = {.layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::dynamic()}}},
@@ -120,11 +114,4 @@ private:
         });
         return property.content();
     }
-
-    Events::Connection preview; ///< Apply valid orange scale drafts until the window closes.
-    Events::Connection restore; ///< Undo the preview on cancellation or invalid submission.
-    Events::Connection resizeBlue; ///< Apply blue scale only on submission.
-    Events::Connection opacity; ///< Apply the integer channel only on submission.
-	Events::Connection rotationSpeedConnectionChanged; ///< Apply orange rotation speed on input value change.
-	Events::Connection rotationSpeedConnectionCancelled; ///< Apply orange rotation speed on input cancel.
 };

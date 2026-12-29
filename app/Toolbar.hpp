@@ -53,7 +53,7 @@ public:
         addTool("Create", Symbol::Document, false);
         addTool("Edit", Symbol::Pen, false);
         setStrata(UI::Strata::High);
-        inspectClick = inspect.clicked.connect(this, &Toolbar::toggleInspector);
+        inspect.clicked.subscribe(*this, &Toolbar::toggleInspector);
         refresh();
     }
 
@@ -193,5 +193,4 @@ private:
     UI::Window& inspector; ///< App-created sibling retained while hidden.
     UI::Container& tools; ///< Owned vertical stack.
     UI::Button& inspect; ///< Reflects inspector visibility.
-    Events::Connection inspectClick; ///< Disconnects before the button tree is destroyed.
 };

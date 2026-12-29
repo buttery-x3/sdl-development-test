@@ -140,9 +140,9 @@ namespace UI
             if (options.allowsMoving)
             {
                 auto& input = titleBar.pointer();
-                dragStart = input.down.connect(this, &Window::beginDrag);
-                dragMove = input.move.connect(this, &Window::followPointer);
-                dragEnd = input.up.connect(this, &Window::followPointer);
+                input.down.subscribe(*this, &Window::beginDrag);
+                input.move.subscribe(*this, &Window::followPointer);
+                input.up.subscribe(*this, &Window::followPointer);
             }
 
             const bool showCloseButton = options.defaultCloseButton &&
@@ -186,12 +186,12 @@ namespace UI
             if (options.defaultCollapseButton)
             {
                 collapseButton = addButton("CollapseButton", "▲", appearance.collapseButton);
-                collapseConnection = collapseButton->clicked.connect(this, &Window::toggleCollapsed);
+                collapseButton->clicked.subscribe(*this, &Window::toggleCollapsed);
             }
             if (showCloseButton)
             {
                 auto* closeButton = addButton("CloseButton", "X", appearance.closeButton);
-                closeConnection = closeButton->clicked.connect(this, &Window::close);
+                closeButton->clicked.subscribe(*this, &Window::close);
             }
         }
 
@@ -332,12 +332,7 @@ namespace UI
         Container* controls = nullptr; ///< Right-aligned row owned by the title bar when buttons are requested.
         Button* collapseButton = nullptr; ///< Optional leftmost button owned by the row.
         bool arrowPointsDown = false; ///< Last caption applied, avoiding updates on unchanged layouts.
-        Events::Connection collapseConnection; ///< Disconnect before releasing the controls.
-        Events::Connection closeConnection; ///< Disconnect before the base widget releases the title bar.
         SDL_FPoint grabPoint = {}; ///< Fixed offset from the title bar's top left during capture.
-        Events::Connection dragStart; ///< Direct press listener for movable windows.
-        Events::Connection dragMove; ///< Track motion even beyond the title bar during capture.
-        Events::Connection dragEnd; ///< Include the final release position before capture ends.
     };
 }
 	

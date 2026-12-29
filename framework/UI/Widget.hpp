@@ -7,6 +7,7 @@
 
 #include "Layout.hpp"
 #include "Theme.hpp"
+#include "../Events/Subscriber.hpp"
 #include <optional>
 #include "Events/PointerEvent.hpp"
 #include "Events/KeyEvent.hpp"
@@ -117,14 +118,14 @@ namespace UI
      * @brief Base for UI elements that own and render a tree of children.
      * @ingroup ui
      */
-    class Widget
+    class Widget : public Events::Subscriber
     {
     public:
         /// Only a canvas may attach widget types that require a root position.
         static constexpr bool canvasOnly = false;
 
-        /// Destroy the widget and its owned descendants.
-        virtual ~Widget() = default;
+        /// Disconnect before releasing children even if construction failed before canvas attachment.
+        virtual ~Widget() { disconnectSubscriptions(); }
 
         /// @return The theme inherited by new children, independent of local style overrides.
         const Theme& theme() const { return *activeTheme; }
@@ -223,10 +224,10 @@ namespace UI
         std::string name;
 
         /**
-         * @brief Connect application listeners here. Keep each returned Connection alive.
+         * @brief Subscribe for the listener's lifetime or keep a connect() handle for individual control.
          * @return This widget's signals, allocated on first use.
          * @code
-         * press = panel.pointer().down.connect(this, &Editor::handlePress);
+         * panel.pointer().down.subscribe(*this, &Editor::handlePress);
          * @endcode
          * @see onPointerDown
          */
@@ -407,7 +408,7 @@ namespace UI
 
         /**
          * @brief Override for a widget's own press behaviour, before pointer().down.
-         * @param event Direct hit only. Use pointer().down.connect() for application code.
+         * @param event Direct hit only. Application code can subscribe to pointer().down.
          */
         virtual void onPointerDown(PointerEvent& event) { (void)event; }
 
@@ -833,6 +834,20 @@ namespace UI
         virtual bool requestSweep()
         {
             return parent && parent->requestSweep();
+        }
+
+        /**
+         * @brief End managed subscriptions across retiring branches before any widget destructor runs.
+         * @param entireBranch True at shutdown or below a retiring ancestor. Otherwise visit only
+         * marked widgets and their descendants for disconnection.
+         */
+        void disconnectRetiringWidgets(bool entireBranch)
+        {
+            const bool retiring = entireBranch || pendingDestruction;
+            if (retiring)
+                disconnectSubscriptions();
+            for (auto& child : children)
+                child->disconnectRetiringWidgets(retiring);
         }
 
         /**
