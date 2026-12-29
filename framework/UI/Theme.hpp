@@ -8,13 +8,11 @@
 #include "Styles.hpp"
 #include <memory>
 
+// A canvas supplies the initial theme. Descendants can replace it for their own subtree.
 namespace UI
 {
-    /** @addtogroup ui
-     *  @{
-     */
-
     /**
+     * @ingroup ui
      * @brief A complete set of widget styles. The label font is required.
      * Canvas selects the first theme. A widget's optional theme replaces the entire set
      * for its subtree. Local style overrides never change the set passed to children.
@@ -62,8 +60,9 @@ namespace UI
         }
     };
 
-    /// Shared by widgets inheriting the same snapshot, including composite controls.
+    /**
+     * @brief Shared by widgets inheriting the same snapshot, including composite controls.
+     * @ingroup ui
+     */
     using ThemeHandle = std::shared_ptr<const Theme>;
-
-    /** @} */
 }

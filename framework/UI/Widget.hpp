@@ -36,7 +36,10 @@ namespace UI
      */
     enum class Strata { Background, Low, Medium, High, Tooltip, Inherit };
 
-    /// Local visibility. An ancestor can suppress the entire branch without changing this choice.
+    /**
+     * @brief Local visibility. An ancestor can suppress the entire branch without changing this choice.
+     * @ingroup ui
+     */
     enum class Visibility
     {
         Visible,   ///< Participate in layout, drawing and input under the usual widget policies.
@@ -44,7 +47,10 @@ namespace UI
         Collapsed  ///< Skip layout, drawing and input while retaining the widget and its children.
     };
 
-    /// Keyboard focus acquisition. Every policy except None allows explicit focus().
+    /**
+     * @brief Keyboard focus acquisition. Every policy except None allows explicit focus().
+     * @ingroup ui
+     */
     enum class FocusPolicy
     {
         None,         ///< Never receive keyboard focus. An ordinary click preserves existing focus.

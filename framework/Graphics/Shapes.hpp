@@ -8,13 +8,13 @@
 #include "StrokeGeometry.hpp"
 #include <array>
 
+// Use these shapes for immediate drawing. Keep Geometry instead to reuse a generated stroke.
 namespace Graphics
 {
-    /** @addtogroup graphics
-     *  @{
+    /**
+     * @brief An anti-aliased segment with the same stroke cap at both endpoints.
+     * @ingroup graphics
      */
-
-    /// An anti-aliased segment with the same stroke cap at both endpoints.
     struct Line
     {
         SDL_FPoint start = {}; ///< Centre of the first end in renderer coordinates.
@@ -22,13 +22,20 @@ namespace Graphics
         Stroke stroke = {}; ///< Appearance copied into this line.
     };
 
-    /// A connected stroke with joins at the corners and caps on open paths.
+    /**
+     * @brief A connected stroke with joins at the corners and caps on open paths.
+     * @ingroup graphics
+     */
     struct Polyline
     {
         std::span<const SDL_FPoint> points = {}; ///< Renderer positions borrowed until draw() returns.
         Stroke stroke = {}; ///< Appearance shared by all segments and joins.
         bool closed = false; ///< Join the last vertex to the first without repeating it in points.
     };
+
+    /** @addtogroup graphics
+     *  @{
+     */
 
     /**
      * @brief Build and submit a connected stroke on the main thread.

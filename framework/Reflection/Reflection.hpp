@@ -34,12 +34,13 @@
  */
 namespace Reflection
 {
-    /** @addtogroup reflection
-     *  @{
-     */
     class Type;
     class Value;
     template<class T> class Builder;
+
+    /** @addtogroup reflection
+     *  @{
+     */
 
     /**
      * @brief Build once on first use. Descriptions never hold an inspected instance.
@@ -58,7 +59,10 @@ namespace Reflection
      */
     template<class T> Value view(T& object);
 
+    /** @} */
+
     /**
+     * @ingroup reflection
      * @brief A live reference or a read-only snapshot returned by a getter.
      * @warning A borrowed view does not extend an object's lifetime. Keep ObjectHandle across
      * frames and reacquire the view after lookup. Nested views of snapshots share their storage.
@@ -139,7 +143,10 @@ namespace Reflection
         bool mutableAccess = false; ///< Read-only ancestors and getter snapshots prohibit edits.
     };
 
-    /// Reusable description of one named property. Access functions check the supplied owner.
+    /**
+     * @brief Reusable description of one named property. Access functions check the supplied owner.
+     * @ingroup reflection
+     */
     class Property
     {
         template<class> friend class Builder;
@@ -185,7 +192,10 @@ namespace Reflection
         std::function<bool(const Value&, const void*)> write; ///< Checked setter, empty for observations.
     };
 
-    /// Immutable type metadata. The property list is flattened base first, in declaration order.
+    /**
+     * @brief Immutable type metadata. The property list is flattened base first, in declaration order.
+     * @ingroup reflection
+     */
     class Type
     {
         friend class Value;
@@ -255,6 +265,7 @@ namespace Reflection
     }
 
     /**
+     * @ingroup reflection
      * @brief Register members once beside their declarations. Register a base before local fields.
      * @tparam T Class or struct being described.
      * @code
@@ -415,6 +426,10 @@ namespace Reflection
 
         Type& description; ///< Only mutable during one-time registration.
     };
+
+    /** @addtogroup reflection
+     *  @{
+     */
 
     /**
      * @brief Use the class's static reflect() or specialise this function for external structures.

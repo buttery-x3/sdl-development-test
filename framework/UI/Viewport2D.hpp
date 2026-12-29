@@ -10,6 +10,7 @@
 #include "../Graphics/Renderer2D.hpp"
 #include <cmath>
 
+// The viewport borrows its world and maps canvas positions into the coordinates used for drawing.
 namespace UI
 {
     /**

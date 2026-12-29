@@ -8,6 +8,7 @@
 #include "Label.hpp"
 #include "Panel.hpp"
 
+// The canvas tracks interaction state. A button turns a completed press into a click notification.
 namespace UI
 {
     /**

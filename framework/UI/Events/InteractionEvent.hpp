@@ -7,15 +7,22 @@
 
 #include "../../Events/Signal.hpp"
 
+// Canvas state changes notify one widget directly, including changes caused by layout or retirement.
 namespace UI
 {
     class Canvas;
     class Widget;
 
-    /// State transitions can occur during layout or destruction without physical input.
+    /**
+     * @brief State transitions can occur during layout or destruction without physical input.
+     * @ingroup ui
+     */
     enum class InteractionEventType { PointerEnter, PointerLeave, PointerCaptureCancelled, FocusGained, FocusLost };
 
-    /// Why logical keyboard focus changed. None is reserved for unrelated interactions.
+    /**
+     * @brief Why logical keyboard focus changed. None is reserved for unrelated interactions.
+     * @ingroup ui
+     */
     enum class FocusReason { None, Pointer, Tab, Programmatic, Destruction };
 
     /**

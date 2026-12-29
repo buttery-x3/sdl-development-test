@@ -15,8 +15,10 @@
 #include <numbers>
 #include <span>
 
+// Build indexed triangles in renderer coordinates before submitting the stroke to the renderer.
 namespace Graphics
 {
+    // StrokeMesh appends connected sections to the output geometry, sharing vertices at joins.
     namespace Internal
     {
         /**

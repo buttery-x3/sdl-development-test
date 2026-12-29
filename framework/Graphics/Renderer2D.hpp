@@ -9,6 +9,7 @@
 #include "Shapes.hpp"
 #include <ranges>
 
+// Rendering follows the order cached by the scene, so each renderer can share the same world.
 namespace Graphics
 {
     /**

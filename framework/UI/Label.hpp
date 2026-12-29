@@ -10,6 +10,7 @@
 #include "TextOptions.hpp"
 #include <algorithm>
 
+// A label measures and draws the same text object so layout follows changes to its contents.
 namespace UI
 {
     /**

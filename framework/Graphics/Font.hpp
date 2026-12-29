@@ -12,6 +12,7 @@
 #include <map>
 #include <memory>
 
+// A font resource owns its size variants. Text objects borrow them until the resource unloads.
 namespace Graphics
 {
     /**

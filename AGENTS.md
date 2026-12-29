@@ -77,6 +77,7 @@ When explicitly authorised to implement:
 - Keep documentation in the source beside the declaration. Update affected comments and examples as part of each code change.
 - Give every framework component a conceptual Doxygen group. Reuse `core`, `timing`, `graphics`, `scheduling`, `events` or `ui` where appropriate. The example app belongs to `sandbox`.
 - Define each group once with `@defgroup` in its primary header. Use `@ingroup` on related files, namespaces and types. Group free functions with `@addtogroup` and a balanced `@{` / `@}` block. Members follow their owning type.
+- Group markers only organise the generated reference. Give each namespace a meaningful description at its primary declaration. When reopening it in another header, explain that section's purpose and how its declarations work together. For types, put `@ingroup` alongside their descriptions instead of wrapping them in a group block.
 - Document every function at its declaration, including private and protected helpers, overrides, constructors and destructors. Use `/** ... */` with a concise `@brief` or `///` for short descriptions. Keep the first sentence useful in clangd hover and signature help.
 - Describe member variables, including private state, with `///` or trailing `///<` comments. Clarify ownership, validity, units and what updates or invalidates cached state where relevant.
 - For complex functions, explain assumptions, execution order, side effects and lifetime boundaries. Identify who calls the function when that matters, especially for scheduled work and event dispatch.

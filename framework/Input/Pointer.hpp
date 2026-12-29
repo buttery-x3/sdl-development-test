@@ -7,16 +7,19 @@
 
 #include <SDL3/SDL_rect.h>
 
+// The canvas converts these host coordinates to local positions when routing a pointer sample.
 namespace Input
 {
-    /** @addtogroup input
-     *  @{
+    /**
+     * @brief Physical pointer actions. Hover and capture changes belong to the canvas.
+     * @ingroup input
      */
-
-    /// Physical pointer actions. Hover and capture changes belong to the canvas.
     enum class PointerAction { Down, Up, Move, Scroll };
 
-    /// One pointer sample in host window coordinates, currently matching renderer units.
+    /**
+     * @brief One pointer sample in host window coordinates, currently matching renderer units.
+     * @ingroup input
+     */
     struct Pointer
     {
         PointerAction action; ///< Reason for the sample.
@@ -25,6 +28,4 @@ namespace Input
         Uint8 clicks = 0; ///< Consecutive click count for button events.
         SDL_FPoint scroll = {}; ///< Wheel units, positive right and up after direction correction.
     };
-
-    /** @} */
 }

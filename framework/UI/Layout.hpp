@@ -109,7 +109,12 @@ namespace UI
         return area;
     }
 
-    /// Bounds for a dynamic or stretched axis in canvas units. The minimum wins conflicting limits.
+    /** @} */
+
+    /**
+     * @brief Bounds for a dynamic or stretched axis in canvas units. The minimum wins conflicting limits.
+     * @ingroup layout
+     */
     struct DimensionLimits
     {
         float min = 0; ///< Lower bound. Negative values become zero.
@@ -128,7 +133,10 @@ namespace UI
         }
     };
 
-    /// A single axis request. Each alternative carries only the data its layout rule uses.
+    /**
+     * @brief A single axis request. Each alternative carries only the data its layout rule uses.
+     * @ingroup layout
+     */
     class Dimension
     {
         /// Exact extent independent of content and available space.
@@ -225,6 +233,7 @@ namespace UI
     };
 
     /**
+     * @ingroup layout
      * @brief Independent width and height requests. Layout produces numeric Size results.
      * @code
      * panel.size = {
@@ -261,10 +270,16 @@ namespace UI
         }
     };
 
-    /// Vertical stacks advance downwards. Horizontal stacks advance to the right.
+    /**
+     * @brief Vertical stacks advance downwards. Horizontal stacks advance to the right.
+     * @ingroup layout
+     */
     enum class Direction { Vertical, Horizontal };
 
-    /// Reference points on a rectangle, in rows from top to bottom.
+    /**
+     * @brief Reference points on a rectangle, in rows from top to bottom.
+     * @ingroup layout
+     */
     enum class Point
     {
         TopLeft, Top, TopRight,
@@ -272,14 +287,20 @@ namespace UI
         BottomLeft, Bottom, BottomRight
     };
 
-    /// Select the parent reference rectangle even at zero displacement, and orient positive edge offsets.
+    /**
+     * @brief Select the parent reference rectangle even at zero displacement, and orient positive edge offsets.
+     * @ingroup layout
+     */
     enum class OffsetDirection
     {
         Inside, ///< Use the padded interior and move towards the centre.
         Outside ///< Use the full parent rectangle and move away from the centre.
     };
 
-    /// Displacement in canvas units. Centred axes always increase rightwards or downwards.
+    /**
+     * @brief Displacement in canvas units. Centred axes always increase rightwards or downwards.
+     * @ingroup layout
+     */
     struct Offset
     {
         OffsetDirection direction = OffsetDirection::Inside; ///< Selects padding and edge signs even when x and y are zero.
@@ -287,8 +308,15 @@ namespace UI
         float y = 0; ///< Vertical displacement from the parent alignment point.
     };
 
-    /// Child alignment across a container's stacking direction.
+    /**
+     * @brief Child alignment across a container's stacking direction.
+     * @ingroup layout
+     */
     enum class CrossAlignment { Start, Middle, End };
+
+    /** @addtogroup layout
+     *  @{
+     */
 
     /**
      * @brief Convert a rectangle point into horizontal and vertical fractions.
@@ -336,14 +364,22 @@ namespace UI
         return std::nullopt;
     }
 
-    /// Nonnegative distances per axis in canvas units.
+    /** @} */
+
+    /**
+     * @brief Nonnegative distances per axis in canvas units.
+     * @ingroup layout
+     */
     struct SymmetricPadding
     {
         float horizontal = 0; ///< Amount on each of the left and right edges.
         float vertical = 0;   ///< Amount on each of the top and bottom edges.
     };
 
-    /// Concrete style and layout margins in canvas units. Excess padding leaves zero inner extent.
+    /**
+     * @brief Concrete style and layout margins in canvas units. Excess padding leaves zero inner extent.
+     * @ingroup layout
+     */
     struct Insets
     {
         float left = 0;   ///< Space before the inner left edge.
@@ -382,6 +418,7 @@ namespace UI
     };
 
     /**
+     * @ingroup layout
      * @brief Widget padding request. Explicit modes replace all style edges in canvas units.
      * Supply nonnegative distances. Resolving preserves the original mode for inspection.
      * @code
@@ -468,14 +505,20 @@ namespace UI
         Request rule = Inherit{}; ///< Original request retained independently of style resolution.
     };
 
-    /// Manual coordinates measured from the full parent origin.
+    /**
+     * @brief Manual coordinates measured from the full parent origin.
+     * @ingroup layout
+     */
     struct ManualPosition
     {
         float x = 0; ///< Distance right.
         float y = 0; ///< Distance down.
     };
 
-    /// Place a point on the child relative to a point on the parent.
+    /**
+     * @brief Place a point on the child relative to a point on the parent.
+     * @ingroup layout
+     */
     struct AlignedPosition
     {
         Point anchor = Point::TopLeft; ///< Child point placed at the reference plus offset.
@@ -515,6 +558,7 @@ namespace UI
     };
 
     /**
+     * @ingroup layout
      * @brief Request either manual coordinates or aligned placement. Containers override both.
      * @code
      * panel.position = UI::Position::manual({.x = 100, .y = 50});
@@ -597,7 +641,10 @@ namespace UI
         }
     };
 
-    /// Shared layout requests. Omitted fields keep their own defaults during partial initialization.
+    /**
+     * @brief Shared layout requests. Omitted fields keep their own defaults during partial initialization.
+     * @ingroup layout
+     */
     struct LayoutOptions
     {
         SizeRequest size = {}; ///< Independent width and height requests. Omitted axes are fixed at zero.
@@ -607,8 +654,6 @@ namespace UI
         /// Containers always measure their participating children regardless of this flag.
         std::optional<bool> affectsParentSize = {};
     };
-
-    /** @} */
 
     /**
      * @brief Per-widget results owned and updated by the layout traversal.

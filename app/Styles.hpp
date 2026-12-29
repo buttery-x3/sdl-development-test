@@ -8,6 +8,7 @@
 #include "Resources.hpp"
 #include "../framework/UI/Styles.hpp"
 
+/// Build reusable widget styles from the loaded application fonts.
 /// @ingroup sandbox
 namespace AppStyles
 {

@@ -9,6 +9,7 @@
 #include "../../Events/Signal.hpp"
 #include <SDL3/SDL.h>
 
+// Routing adds widget coordinates and capture requests to a physical pointer sample.
 namespace UI
 {
     /** @brief Pointer state shared by a canvas and its active dispatch.
@@ -17,6 +18,7 @@ namespace UI
     namespace Internal
     {
         /// One mouse capture per canvas, tied to the button that started it.
+        /// @ingroup ui
         struct PointerCapture
         {
             Widget* owner = nullptr; ///< Borrowed widget receiving captured input.

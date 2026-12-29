@@ -10,6 +10,7 @@
 #include <memory>
 #include <vector>
 
+// Register dependencies first. The collection unloads resources in reverse order.
 namespace Framework
 {
     /**

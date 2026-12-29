@@ -9,6 +9,7 @@
 #include "../Graphics/RenderScene2D.hpp"
 #include <concepts>
 
+// World2D owns the objects and registers their visuals with the scene shared by renderers.
 namespace Framework
 {
     /**

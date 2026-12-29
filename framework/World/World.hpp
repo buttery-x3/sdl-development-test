@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 
+// The world owns each object. Keep a handle across frames and resolve it before accessing the object.
 namespace Framework
 {
     class World;

@@ -12,13 +12,11 @@
 #include <string_view>
 #include <vector>
 
+// A persistent text object supplies both glyph placement and the geometry used by editing controls.
 namespace Graphics
 {
-    /** @addtogroup graphics
-     *  @{
-     */
-
     /**
+     * @ingroup graphics
      * @brief Own one reusable SDL_ttf text object and borrow its font and renderer text engine.
      * Geometry uses UTF-8 byte offsets and rectangles relative to the snapped top-left draw origin.
      * Boundaries follow SDL_ttf layout clusters, which can span several bytes or code points.
@@ -271,6 +269,10 @@ namespace Graphics
         /// Sole owner of the SDL_ttf object. Its renderer engine determines the draw target.
         std::unique_ptr<TTF_Text, decltype(&TTF_DestroyText)> handle{nullptr, TTF_DestroyText};
     };
+
+    /** @addtogroup graphics
+     *  @{
+     */
 
     /**
      * @brief Draw persistent text through the renderer associated with its engine.

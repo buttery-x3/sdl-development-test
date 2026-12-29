@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+// Implement the load and unload hooks here so a collection can manage different asset types together.
 namespace Framework
 {
     /**

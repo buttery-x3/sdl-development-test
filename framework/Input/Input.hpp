@@ -9,8 +9,10 @@
 #include <SDL3/SDL.h>
 #include <bitset>
 
+// Translation updates polling state before dispatch. Clear transient key edges at the end of the frame.
 namespace Input
 {
+    /// Physical input state shared by translation and polling for the host window.
     /// @ingroup input
     namespace Internal
     {

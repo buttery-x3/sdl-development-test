@@ -9,27 +9,33 @@
 #include <SDL3_ttf/SDL_ttf.h>
 #include <optional>
 
+// A theme selects these styles. A local style override affects only the widget that requested it.
 namespace UI
 {
-    /** @addtogroup ui
-     *  @{
+    /**
+     * @brief Borrowed font variant and per-text colour. Keep fonts alive until all users are gone.
+     * @ingroup ui
      */
-
-    /// Borrowed font variant and per-text colour. Keep fonts alive until all users are gone.
     struct TextStyle
     {
         TTF_Font* font = nullptr; ///< Required loaded font including size and decorations.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA, with alpha 0 transparent and 255 opaque.
     };
 
-    /// Appearance of an ordinary panel. Padding affects inside-aligned children.
+    /**
+     * @brief Appearance of an ordinary panel. Padding affects inside-aligned children.
+     * @ingroup ui
+     */
     struct PanelStyle
     {
         Insets padding = {}; ///< Interior margins in canvas units.
         SDL_Color background = {40, 50, 65, 255}; ///< Fill including opacity.
     };
 
-    /// Caption, interior spacing and background colours for the button's interaction states.
+    /**
+     * @brief Caption, interior spacing and background colours for the button's interaction states.
+     * @ingroup ui
+     */
     struct ButtonStyle
     {
         std::optional<TextStyle> textStyle = {}; ///< Complete caption style. Omit to inherit the theme role.
@@ -42,7 +48,10 @@ namespace UI
         SDL_Color selectedHovered = {38, 119, 201, 255}; ///< Pointer over a selected button.
     };
 
-    /// Single-line field appearance. Focus takes precedence over hover.
+    /**
+     * @brief Single-line field appearance. Focus takes precedence over hover.
+     * @ingroup ui
+     */
     struct TextInputStyle
     {
         std::optional<TextStyle> textStyle = {}; ///< Complete field style. Omit to inherit the theme role.
@@ -55,7 +64,10 @@ namespace UI
         SDL_Color selection = {38, 91, 153, 255}; ///< Highlight behind selected text while focused.
     };
 
-    /// Appearance and layout of a window's frame. Content widgets select their own styles.
+    /**
+     * @brief Appearance and layout of a window's frame. Content widgets select their own styles.
+     * @ingroup ui
+     */
     struct WindowStyle
     {
         std::optional<TextStyle> titleTextStyle = {}; ///< Complete title style. Omit to inherit the theme role.
@@ -80,6 +92,4 @@ namespace UI
             .pressed = {0, 0, 0, 50}
         };
     };
-
-    /** @} */
 }

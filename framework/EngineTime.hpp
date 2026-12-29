@@ -118,5 +118,6 @@ namespace EngineTime
     {
         return Internal::fpsUpdated;
     }
-	
+
+    /** @} */
 }

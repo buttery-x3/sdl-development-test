@@ -15,17 +15,20 @@
  *  @brief Translate SDL events, track physical input and dispatch synchronous application events.
  */
 
+/// Host input samples and consumption state shared by application and UI handlers.
 /// @ingroup input
 namespace Input
 {
-    /** @addtogroup input
-     *  @{
+    /**
+     * @brief Host transitions relevant to input, independent of individual widget states.
+     * @ingroup input
      */
-
-    /// Host transitions relevant to input, independent of individual widget states.
     enum class WindowAction { PointerEnter, PointerLeave, FocusGained, FocusLost, Hidden };
 
-    /// A host transition can restore hover without generating a physical move.
+    /**
+     * @brief A host transition can restore hover without generating a physical move.
+     * @ingroup input
+     */
     struct Window
     {
         WindowAction action; ///< Transition reported by SDL.
@@ -33,6 +36,7 @@ namespace Input
     };
 
     /**
+     * @ingroup input
      * @brief Own exactly one input sample for synchronous routing.
      * Callers decide when to check handled(). Consumption never changes polling
      * or interrupts a widget route already in progress.
@@ -72,6 +76,4 @@ namespace Input
         Sample data; ///< Original host input shared by every recipient.
         bool consumed = false; ///< Independent of UI propagation.
     };
-
-    /** @} */
 }

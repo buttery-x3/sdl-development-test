@@ -8,6 +8,7 @@
 #include "World.hpp"
 #include "../Transform2D.hpp"
 
+// Object2D adds a transform to object identity. Visual2D adds the ability to participate in rendering.
 namespace Framework
 {
     class World2D;

@@ -11,23 +11,30 @@
 #include <variant>
 #include <vector>
 
+// Render data borrows live object members. Only changes to ordering or membership require a new list.
 namespace Graphics
 {
     class RenderScene2D;
     class Renderer2D;
 
-    /// Borrow stable members of the registered object so edits appear without re-sorting.
+    /**
+     * @brief Borrow stable members of the registered object so edits appear without re-sorting.
+     * @ingroup graphics
+     */
     struct SpriteRenderData
     {
         const Framework::Transform2D* transform; ///< Owner's placement in world units.
         const SpriteAppearance* appearance; ///< Owner's live image settings.
     };
 
-    /// One drawing primitive per visual. Add alternatives as new primitives are introduced.
+    /**
+     * @brief One drawing primitive per visual. Add alternatives as new primitives are introduced.
+     * @ingroup graphics
+     */
     using RenderData2D = std::variant<SpriteRenderData>;
-
 }
 
+// Visual2D connects a world object to the scene and reports changes to its drawing priority.
 namespace Framework
 {
     /**
@@ -103,6 +110,7 @@ namespace Framework
     };
 }
 
+// Drawing and picking share this cache. Picking examines the drawing order from front to back.
 namespace Graphics
 {
     /**
@@ -197,6 +205,7 @@ namespace Graphics
     };
 }
 
+// These callbacks need the complete scene definition to invalidate cached visual entries.
 namespace Framework
 {
     inline void Visual2D::setZIndex(int value)

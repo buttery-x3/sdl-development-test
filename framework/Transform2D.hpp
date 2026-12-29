@@ -10,6 +10,7 @@
 #include <numbers>
 #include <optional>
 
+// Drawing and picking use the same transform in opposite directions to agree on local coordinates.
 namespace Framework
 {
     /**
@@ -41,7 +42,7 @@ namespace Framework
                 .description = "Clockwise rotation around the local origin.",
                 .unit = Reflection::Unit::Degrees,
                 .numeric = {
-                    .range = Reflection::NumericRange{.minimum = 0, .maximum = 360},
+                    .range = Framework::NumericRange{.minimum = 0, .maximum = 360},
                     .step = 1,
                     .precision = 2
                 }

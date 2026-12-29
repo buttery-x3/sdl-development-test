@@ -23,14 +23,16 @@
  */
 namespace Scheduling
 {
-    /** @addtogroup scheduling
-     *  @{
+    /**
+     * @brief Dispatch points in SDL_AppIterate, in execution order.
+     * @ingroup scheduling
      */
-
-    /// Dispatch points in SDL_AppIterate, in execution order.
     enum class Phase { BeginFrame, PreUpdate, PostUpdate, PreRender, EndFrame };
 
-    /// Debug name and execution boundary for a persistent registration.
+    /**
+     * @brief Debug name and execution boundary for a persistent registration.
+     * @ingroup scheduling
+     */
     struct TaskOptions
     {
         /// Human-readable label. Different owners may use the same name.
@@ -39,8 +41,6 @@ namespace Scheduling
         Phase phase;
     };
 
-    /** @} */
-
     /**
      * @brief Scheduler-owned records and FIFO queues of non-owning task IDs.
      * @ingroup scheduling
@@ -48,9 +48,11 @@ namespace Scheduling
     namespace Internal
     {
         /// A fresh ID prevents a stale request from targeting a replacement task.
+        /// @ingroup scheduling
         using TaskID = std::uint64_t;
 
         /// Inspect this record at dispatch to trace a callback to its caller.
+        /// @ingroup scheduling
         struct Task
         {
             TaskOptions options;                    ///< Name and phase.
@@ -65,10 +67,6 @@ namespace Scheduling
         inline std::map<Phase, std::deque<TaskID>> queues; ///< Pending IDs by phase.
     }
 
-    /** @addtogroup scheduling
-     *  @{
-     */
-
     class TaskRegistration;
 
     template<typename T>
@@ -76,6 +74,7 @@ namespace Scheduling
                                                std::source_location from = std::source_location::current());
 
     /**
+     * @ingroup scheduling
      * @brief Move-only owner of a scheduler registration.
      * @warning Keep the target at a stable address until the registration is
      * released. Store the registration on its target to tie their lifetimes together.
@@ -150,6 +149,10 @@ namespace Scheduling
         friend TaskRegistration registerTask(TaskOptions, T*, void (T::*)(), std::source_location);
     };
 
+    /** @addtogroup scheduling
+     *  @{
+     */
+
     /**
      * @brief Bind a named task to a member function without queuing it.
      * @tparam T Class that implements the callback.
@@ -206,4 +209,5 @@ namespace Scheduling
         }
     }
 
+    /** @} */
 }

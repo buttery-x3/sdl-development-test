@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <vector>
 
+// The container positions direct children along its chosen axis and applies padding and spacing once.
 namespace UI
 {
     /**

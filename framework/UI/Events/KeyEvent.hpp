@@ -8,6 +8,7 @@
 #include "RoutedEvent.hpp"
 #include "../../Events/Signal.hpp"
 
+// Keyboard commands follow the focused widget route. Text insertion arrives through TextEvent.
 namespace UI
 {
     /**

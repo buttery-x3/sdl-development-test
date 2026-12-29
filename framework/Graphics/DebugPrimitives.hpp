@@ -22,18 +22,20 @@
  */
 namespace Graphics::Debug
 {
-    /** @addtogroup graphics
-     *  @{
+    /**
+     * @brief A single SDL point.
+     * @ingroup graphics
      */
-
-    /// A single SDL point.
     struct Point
     {
         SDL_FPoint position = {}; ///< Renderer position.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA, opaque white by default.
     };
 
-    /// A straight segment between two positions.
+    /**
+     * @brief A straight segment between two positions.
+     * @ingroup graphics
+     */
     struct Line
     {
         SDL_FPoint start = {}; ///< First endpoint.
@@ -41,7 +43,10 @@ namespace Graphics::Debug
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA stroke.
     };
 
-    /// A connected path. Keep the source array alive until draw() returns.
+    /**
+     * @brief A connected path. Keep the source array alive until draw() returns.
+     * @ingroup graphics
+     */
     struct Polyline
     {
         std::span<const SDL_FPoint> points = {}; ///< Borrowed vertices in drawing order.
@@ -49,7 +54,10 @@ namespace Graphics::Debug
         bool closed = false; ///< Join the last vertex to the first. Omit the repeated first vertex.
     };
 
-    /// An axis-aligned box.
+    /**
+     * @brief An axis-aligned box.
+     * @ingroup graphics
+     */
     struct Rectangle
     {
         SDL_FRect bounds = {}; ///< Top left, width and height in renderer units.
@@ -57,23 +65,22 @@ namespace Graphics::Debug
         bool filled = false; ///< Fill the interior instead of drawing the perimeter.
     };
 
-    /// A circular outline approximated by 64 straight segments.
+    /**
+     * @brief A circular outline approximated by 64 straight segments.
+     * @ingroup graphics
+     */
     struct Circle
     {
         SDL_FPoint centre = {}; ///< Renderer position of the centre.
         float radius = 0; ///< Nonnegative distance from the centre in renderer units.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA stroke.
     };
-
-    /** @} */
 }
 
+// These draw overloads borrow the current SDL state and restore it after each diagnostic shape.
 namespace Graphics
 {
-    /** @addtogroup graphics
-     *  @{
-     */
-
+    // Save and restore state even when an SDL primitive fails to draw.
     namespace Internal
     {
         /**
@@ -104,6 +111,10 @@ namespace Graphics
             return drawn && colourRestored && modeRestored;
         }
     }
+
+    /** @addtogroup graphics
+     *  @{
+     */
 
     /**
      * @brief Draw a point.

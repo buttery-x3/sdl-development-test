@@ -9,6 +9,7 @@
 #include <SDL3/SDL_rect.h>
 #include <SDL3/SDL_pixels.h>
 
+// External descriptions expose SDL members without requiring wrapper types or changes to SDL.
 namespace Reflection
 {
     /**
@@ -33,7 +34,7 @@ namespace Reflection
     inline void describe(Builder<SDL_Color>& type)
     {
         type.name("SDL_Color");
-        const NumericMetadata channel{
+        const Framework::NumericSettings channel{
             .limits = {.minimum = 0, .maximum = 255},
             .step = 1
         };

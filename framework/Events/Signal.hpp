@@ -10,6 +10,7 @@
 #include <map>
 #include <source_location>
 
+// Keep the Connection returned by connect() alive for as long as the listener should receive calls.
 namespace Events
 {
     /**

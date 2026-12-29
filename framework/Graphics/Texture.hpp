@@ -9,6 +9,7 @@
 #include "../Resources/Resource.hpp"
 #include <memory>
 
+// Drawables borrow loaded textures. Keep the resource alive until the last draw that uses it.
 namespace Graphics
 {
     /**

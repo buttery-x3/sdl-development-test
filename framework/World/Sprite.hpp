@@ -7,6 +7,7 @@
 
 #include "World2D.hpp"
 
+// Creation copies the appearance into the sprite. The texture itself remains owned by its resource.
 namespace Framework
 {
     /**

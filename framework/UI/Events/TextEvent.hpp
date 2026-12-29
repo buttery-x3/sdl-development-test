@@ -8,6 +8,7 @@
 #include "RoutedEvent.hpp"
 #include "../../Events/Signal.hpp"
 
+// Only the focused editor receives text. Ancestor shortcuts belong on the keyboard route.
 namespace UI
 {
     /**

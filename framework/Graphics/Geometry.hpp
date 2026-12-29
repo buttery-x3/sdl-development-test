@@ -9,13 +9,13 @@
 #include <limits>
 #include <vector>
 
+// Build triangles once and reuse them across draws while their positions and colours stay fixed.
 namespace Graphics
 {
-    /** @addtogroup graphics
-     *  @{
+    /**
+     * @brief Owns CPU-side triangles. Rebuild when positions or colours change.
+     * @ingroup graphics
      */
-
-    /// Owns CPU-side triangles. Rebuild when positions or colours change.
     struct Geometry
     {
         std::vector<SDL_Vertex> vertices; ///< Positions and straight RGBA colours. Texture coordinates are unused.
@@ -28,6 +28,10 @@ namespace Graphics
             indices.clear();
         }
     };
+
+    /** @addtogroup graphics
+     *  @{
+     */
 
     /**
      * @brief Submit untextured triangles on the main thread using the current viewport and clip.

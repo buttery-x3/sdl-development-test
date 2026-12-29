@@ -9,13 +9,13 @@
 #include "../Transform2D.hpp"
 #include <array>
 
+// Standalone sprites and world renderers share the same appearance and transform calculations.
 namespace Graphics
 {
-    /** @addtogroup graphics
-     *  @{
+    /**
+     * @brief Image properties reusable across transforms. The anchor maps the image onto the local origin.
+     * @ingroup graphics
      */
-
-    /// Image properties reusable across transforms. The anchor maps the image onto the local origin.
     struct SpriteAppearance
     {
         SDL_Texture* texture = nullptr; ///< Borrowed from a loaded Texture. Stop drawing before unload.
@@ -61,12 +61,19 @@ namespace Graphics
         }
     };
 
-    /// Standalone drawable with no world membership or resource ownership.
+    /**
+     * @brief Standalone drawable with no world membership or resource ownership.
+     * @ingroup graphics
+     */
     struct Sprite
     {
         Framework::Transform2D transform = {}; ///< Placement of the image anchor in renderer coordinates.
         SpriteAppearance appearance = {}; ///< Image, anchor and tint copied by value.
     };
+
+    /** @addtogroup graphics
+     *  @{
+     */
 
     /**
      * @brief Draw a complete image at a supplied transform on the main thread.

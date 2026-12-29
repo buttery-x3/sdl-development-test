@@ -8,6 +8,7 @@
 #include "Theme.hpp"
 #include "Widget.hpp"
 
+// A panel draws a background. Child placement follows widget layout unless a container arranges it.
 namespace UI
 {
     /**

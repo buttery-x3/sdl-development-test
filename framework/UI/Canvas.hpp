@@ -17,6 +17,7 @@
 #include <type_traits>
 #include <utility>
 
+// Each canvas owns its widget tree and resolves drawing order, hit testing and focus within that tree.
 namespace UI
 {
     /**

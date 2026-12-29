@@ -7,11 +7,15 @@
 
 #include "../../Input/Event.hpp"
 
+// A route tracks propagation between widgets separately from consumption of the underlying input.
 namespace UI
 {
     class Widget;
 
-    /// Ancestors on the way in, the target, then ancestors on the way out.
+    /**
+     * @brief Ancestors on the way in, the target, then ancestors on the way out.
+     * @ingroup ui
+     */
     enum class RoutePhase { Capture, Target, Bubble };
 
     /**

@@ -10,9 +10,13 @@
 #include "Label.hpp"
 #include "Panel.hpp"
 
+// The title bar stays available when the content collapses. Add application widgets through content().
 namespace UI
 {
-    /// Action taken by a window's optional title-bar X.
+    /**
+     * @brief Action taken by a window's optional title-bar X.
+     * @ingroup ui
+     */
     enum class CloseBehaviour
     {
         Destroy, ///< Request deferred destruction of the window and its contents.

@@ -25,6 +25,7 @@ namespace Events
     namespace Internal
     {
         /// Common cancellation interface so all signal signatures use the same Connection.
+        /// @ingroup events
         struct Registry
         {
             /// Release the concrete registry through its cancellation interface.

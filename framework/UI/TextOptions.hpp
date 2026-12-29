@@ -10,6 +10,7 @@
 #include <optional>
 #include <string_view>
 
+// Resolve text overrides against the widget style and theme before creating the graphics text object.
 namespace UI
 {
     /**
