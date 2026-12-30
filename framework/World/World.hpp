@@ -182,8 +182,9 @@ namespace Framework
     /**
      * @brief Own objects and coordinate their retirement on the application thread.
      * @ingroup world
-     * Creation order and storage slots do not define drawing order. One scheduler
-     * registration handles every destruction request for this world.
+     * Traversal follows creation order independently of reusable storage slots.
+     * Rendering applies its own priorities. One scheduler registration handles
+     * every destruction request for this world.
      */
     class World
     {
@@ -220,6 +221,34 @@ namespace Framework
 
         /// @return Number of live objects, excluding those awaiting the sweep.
         std::size_t count() const { return liveCount; }
+
+        /**
+         * @brief Visit live objects in creation order, including nonvisual and hidden objects.
+         * @tparam Visitor Callable accepting a const Object reference.
+         * @param visit Synchronous operation. Borrow the object only for the call.
+         * @note Objects retired before their turn are skipped immediately. Objects created
+         * during a visit wait for the next traversal, even if they reuse earlier slots.
+         * @pre Keep this world alive and leave EndFrame dispatch to the host.
+         * @code
+         * world.forEachObject([](const Framework::Object& object) {
+         *     SDL_Log("%s", object.name.c_str());
+         * });
+         * @endcode
+         */
+        template<class Visitor>
+        void forEachObject(Visitor&& visit) const
+        {
+            const auto stop = lastCreated;
+            auto index = firstCreated;
+            while (index != noSlot)
+            {
+                // The callback may grow slots. Keep only indices and the stable object address.
+                const Object& object = *slots[index].object;
+                index = index == stop ? noSlot : slots[index].next;
+                if (!object.isPendingDestruction())
+                    visit(object);
+            }
+        }
 
         /**
          * @brief Validate a concrete description once, whether discovery or creation happens first.
@@ -286,6 +315,7 @@ namespace Framework
             auto& slot = slots[index];
             base.identity = {index, slot.generation};
             slot.object = std::move(object);
+            appendToOrder(index);
             ++liveCount;
             return result;
         }
@@ -320,12 +350,43 @@ namespace Framework
             World& world; ///< Borrowed only while the issuing world exists.
         };
 
-        /// Reusable location for a single object. Vector growth moves pointers, never objects.
+        static constexpr auto noSlot = std::numeric_limits<std::size_t>::max(); ///< End of the creation chain.
+
+        /// Reusable location for a single object. Indices survive slot vector growth.
         struct Slot
         {
             std::unique_ptr<Object> object; ///< Sole owner until EndFrame or shutdown.
             std::uint32_t generation = 1; ///< Advanced before publishing a replacement.
+            std::size_t previous = noSlot; ///< Earlier neighbour in creation order until swept.
+            std::size_t next = noSlot; ///< Later neighbour in creation order until swept.
         };
+
+        /// @param index Newly published slot. Reusing storage always appends a new creation.
+        void appendToOrder(std::size_t index)
+        {
+            auto& slot = slots[index];
+            slot.previous = lastCreated;
+            slot.next = noSlot;
+            if (lastCreated == noSlot)
+                firstCreated = index;
+            else
+                slots[lastCreated].next = index;
+            lastCreated = index;
+        }
+
+        /// @param slot Retired slot to unlink before reuse or any user destructor can run.
+        void unlinkFromOrder(Slot& slot)
+        {
+            if (slot.previous == noSlot)
+                firstCreated = slot.next;
+            else
+                slots[slot.previous].next = slot.next;
+            if (slot.next == noSlot)
+                lastCreated = slot.previous;
+            else
+                slots[slot.next].previous = slot.previous;
+            slot.previous = slot.next = noSlot;
+        }
 
         /**
          * @brief Remove a live object from lookup and queue its slot once.
@@ -352,6 +413,7 @@ namespace Framework
             for (const auto id : batch)
             {
                 auto& slot = slots[id.index];
+                unlinkFromOrder(slot);
                 // Remove ownership before running user destructors, which might grow the slot vector.
                 auto object = std::move(slot.object);
                 if (slot.generation != std::numeric_limits<std::uint32_t>::max())
@@ -365,6 +427,8 @@ namespace Framework
 
         std::shared_ptr<Lifetime> lifetime; ///< Weak handle lookups expire before teardown.
         std::size_t liveCount = 0; ///< Updated on creation and retirement.
+        std::size_t firstCreated = noSlot; ///< Oldest unswept slot, possibly pending destruction.
+        std::size_t lastCreated = noSlot; ///< Newest unswept slot, independent of storage index.
         std::vector<std::size_t> freeSlots; ///< Vacant indices eligible for another generation.
         std::vector<ObjectID> retired; ///< Exactly one entry per pending object.
         std::vector<Slot> slots; ///< Owns spatial and non-spatial objects together.

@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "../../framework/World/World2D.hpp"
+#include "../../framework/World/Scene2D.hpp"
 #include <SDL3/SDL_log.h>
 #include <optional>
 
@@ -19,14 +19,15 @@ namespace Editor
     class WorldDemo
     {
     public:
-        /// Create two objects and retire one. Queue the second half after the world's own sweep.
+        /// Retire the first object and capture before the sweep. The second half runs after it.
         void start()
         {
             world.emplace();
-            world->create<Framework::Object>({.object = {.name = "Playback"}});
             auto& sun = world->create<Framework::Object2D>({
                 .object = {.name = "Sun"}, .transform = {.position = {400, 300}}
             });
+            world->create<Framework::Object>({.object = {.name = "Playback"}});
+            sunID = sun.id();
             selection = sun.handle<Framework::Object2D>();
             if (auto* selected = selection.get())
             {
@@ -37,6 +38,9 @@ namespace Editor
             }
 
             sun.destroy();
+            const auto pending = Framework::Scene2D::capture(*world);
+            const bool skipped = pending.count() == 1 && pending.at(0).typeName() == "Object";
+            SDL_Log("World demo: capture before deferred destruction %s", skipped ? "passed" : "FAILED");
             SDL_Log("World demo: %u live. Sun pending: %s, selection valid: %s",
                     static_cast<unsigned>(world->count()), sun.isPendingDestruction() ? "yes" : "no", selection ? "yes" : "no");
 
@@ -54,7 +58,7 @@ namespace Editor
         }
 
     private:
-        /// Demonstrate slot reuse, then destroy the world while a live handle still exists.
+        /// Verify that the recycled first slot captures last, then release the original world.
         void finish()
         {
             auto& moon = world->create<Framework::Object2D>({.object = {.name = "Moon"}});
@@ -62,11 +66,20 @@ namespace Editor
                     moon.name.c_str(), static_cast<unsigned>(moon.id().index), moon.id().generation, selection ? "yes" : "no");
 
             auto moonHandle = moon.handle();
+            const auto snapshot = Framework::Scene2D::capture(*world);
+            const bool reused = moon.id().index == sunID.index && moon.id().generation != sunID.generation;
             stop();
             SDL_Log("World demo: world released, Moon handle valid: %s", moonHandle ? "yes" : "no");
+
+            Framework::World2D preview;
+            const auto restored = snapshot.instantiate(preview);
+            const bool ordered = reused && !moonHandle && restored.size() == 2 &&
+                                 restored[0].get()->name == "Playback" && restored[1].get()->name == "Moon";
+            SDL_Log("World demo: creation order after slot reuse %s", ordered ? "passed" : "FAILED");
         }
 
         std::optional<Framework::World2D> world; ///< Exists only for the demonstration.
+        Framework::ObjectID sunID; ///< Original slot and generation for comparison after the sweep.
         Framework::ObjectHandle<Framework::Object2D> selection; ///< Safe across both retirement and slot reuse.
         Scheduling::TaskRegistration afterSweep; ///< One-shot check using the normal frame scheduler.
     };

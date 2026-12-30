@@ -336,7 +336,15 @@ if (auto* selected = selection.get())
 
 Keep a world handle across frames and borrow again after resolving it. A direct field view refers to the original storage. A getter returns a read-only snapshot whose lifetime is shared by its nested views. Keep the view alive while using a pointer from `get<T>()`.
 
-The [world lifetime demo](app/Demos/WorldDemo.hpp) and [graphics samples](app/Demos/GraphicsDemo.hpp) are available separately and disabled during normal use.
+Use `Scene2D::capture()` to reproduce the current world in memory. Each live object contributes its authored settings in creation order. Hidden and nonvisual objects participate. Objects awaiting deferred destruction are already excluded.
+
+```cpp
+const auto snapshot = Framework::Scene2D::capture(world);
+Framework::World2D preview;
+snapshot.instantiate(preview);
+```
+
+The [world lifetime demo](app/Demos/WorldDemo.hpp) checks capture before deferred destruction and after slot reuse. It and the [graphics samples](app/Demos/GraphicsDemo.hpp) are available separately and disabled during normal use.
 
 ### Resources and packaging
 

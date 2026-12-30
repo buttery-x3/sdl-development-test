@@ -42,6 +42,28 @@ namespace Framework
         using Definition = ObjectDefinition<World2D>; ///< One concrete configuration accepted by World2D.
 
         /**
+         * @brief Snapshot all live objects in creation order, preserving equal-priority drawing ties.
+         * @param world Borrowed source, including hidden and nonvisual objects. Pending objects are skipped.
+         * @return Independent definitions with resource IDs and no live handles or runtime identities.
+         * @throws std::logic_error If a definition cannot be reconstructed. Capture errors propagate
+         * without returning a partial scene or retiring any source objects.
+         * @code
+         * const auto snapshot = Framework::Scene2D::capture(editorWorld);
+         * Framework::World2D preview;
+         * snapshot.instantiate(preview);
+         * @endcode
+         */
+        static Scene2D capture(const World2D& world)
+        {
+            Scene2D scene;
+            scene.objects.reserve(world.count());
+            world.forEachObject([&scene](const Object& object) {
+                scene.add(Definition::capture(object));
+            });
+            return scene;
+        }
+
+        /**
          * @brief Describe an object without constructing it or loading resources.
          * @tparam T Concrete reflected object compatible with World2D.
          * @param options Typed settings copied into the scene. Omission uses the type's defaults.
