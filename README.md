@@ -294,7 +294,18 @@ foreground.instantiate(world);
 
 The framework splits access into two independent parts. [Reflection::PropertyBinding](framework/Reflection/PropertyBinding.hpp) follows a path of descriptors for a particular root type. [Framework::ObjectPropertyTarget](framework/World/ObjectPropertyTarget.hpp) supplies a fresh root from an object handle or weak draft reference for one operation. Neither requires editor widgets.
 
-At startup the [reflection demo](app/Demos/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build.
+The reverse operation captures one live object, including edits made since creation. It works through a base reference without an editor catalogue.
+
+```cpp
+const Framework::Object& selected = spark.instantiate(world);
+const auto snapshot = Definition::capture(selected);
+Framework::World2D preview;
+auto& restored = snapshot.instantiate(preview);
+```
+
+The [capture mapping](framework/World/ObjectCapture.hpp) traverses reflected option groups and copies each shared property from the live object. A shared group such as the sprite appearance copies its entire value. Fields omitted from reflection outside those groups keep their C++ defaults. Types with different reconstruction rules can supply `static Options captureOptions(const T&)` for their complete configuration.
+
+At startup the [reflection demo](app/Demos/ReflectionDemo.hpp) captures both sparks through base references, restores temporary edits on the original and checks the captured settings in a separate preview world. Open the browser console for the web build.
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
 

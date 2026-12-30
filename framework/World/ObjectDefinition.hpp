@@ -6,6 +6,8 @@
 #pragma once
 
 #include "World.hpp"
+#include "ObjectCapture.hpp"
+#include <map>
 #include <string_view>
 #include <type_traits>
 
@@ -32,6 +34,7 @@ namespace Framework
     template<class W>
     class ObjectDefinition
     {
+        friend W;
         static_assert(std::derived_from<W, World>, "An object definition requires a world");
 
         /// Operations that depend on the concrete object and its options.
@@ -90,7 +93,79 @@ namespace Framework
 
         std::unique_ptr<Storage> data; ///< Empty only after a move or copying a moved-from value.
 
+        /// Each world family registers one capture operation per concrete reflected type.
+        using Factory = ObjectDefinition (*)(const Object&);
+
+        /// @return Process-local dispatch table. Only the world registers types, never the editor.
+        static auto& factories()
+        {
+            static std::map<const Reflection::Type*, Factory> table;
+            return table;
+        }
+
+        /**
+         * @brief Remember the concrete type while the world still knows it at compile time.
+         * @tparam T Object being created. Registration stores no instance data.
+         */
+        template<class T>
+        static void registerCapture()
+        {
+            static const auto registration = factories().emplace(&World::objectType<T>(), &captureTyped<T>);
+            (void)registration;
+        }
+
+        /**
+         * @brief Build the mapping on first capture, then reuse it across instances and worlds.
+         * @tparam T Exact concrete type registered by the world.
+         * @param object Live instance selected by its runtime description.
+         * @return Owned configuration. An explicit captureOptions hook supplies all options itself.
+         */
+        template<class T>
+        static ObjectDefinition captureTyped(const Object& object)
+        {
+            using Options = typename T::Options;
+            if constexpr (!std::is_copy_constructible_v<Options>)
+                throw std::logic_error("Capture requires copyable options for " + std::string(object.reflectedType().name()));
+            else if constexpr (requires { static_cast<Options (*)(const T&)>(&T::captureOptions); })
+                return create<T>(T::captureOptions(dynamic_cast<const T&>(object)));
+            else if constexpr (std::is_default_constructible_v<Options>)
+            {
+                auto definition = create<T>();
+                static const ObjectCapture mapping(definition.objectType(), definition.optionsType());
+                mapping.apply(Reflection::view(object), definition.properties());
+                return definition;
+            }
+            else
+                throw std::logic_error("Provide captureOptions for " + std::string(object.reflectedType().name()));
+        }
+
     public:
+        /**
+         * @brief Snapshot one live object through its concrete type, even from a base reference.
+         * @param object Published, non-retired object created by a compatible world.
+         * @return Independent options with inactive resource IDs. The source is unchanged.
+         * @throws std::logic_error For retired objects, unknown types or incomplete capture mappings.
+         * @note Automatic capture starts with default options. Register structural groups as
+         * members and share each authored value's PropertyDefinition with the live type.
+         * Unregistered settings retain their defaults. For custom reconstruction a concrete T
+         * can supply static Options captureOptions(const T&). No catalogue is required.
+         * @code
+         * const auto saved = Framework::ObjectDefinition<Framework::World2D>::capture(sprite);
+         * saved.instantiate(preview);
+         * @endcode
+         */
+        static ObjectDefinition capture(const Object& object)
+        {
+            if (object.world().find(object.id()) != &object)
+                throw std::logic_error("Capture requires a live world object");
+            const auto& type = object.reflectedType();
+            const auto& table = factories();
+            const auto found = table.find(&type);
+            if (found == table.end())
+                throw std::logic_error("No capture factory for " + std::string(type.name()) + " in this world type");
+            return found->second(object);
+        }
+
         /**
          * @brief Validate and copy typed settings without constructing an object or loading assets.
          * @tparam T Concrete reflected object supported by W.

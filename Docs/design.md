@@ -21,7 +21,7 @@ That distinction also works in reverse. Selecting a sprite, drawing a selection 
 | Application | Chooses what to create, retain, update, render and release. Owns application state and transitions. | Implemented |
 | World | Owns live objects, assigns runtime identities and manages their lifetimes. A 2D world also registers its visuals for rendering. | Implemented |
 | Canvas | Owns the root of a widget tree and coordinates layout, drawing, input and focus. Each widget owns its children. | Implemented |
-| Scene | Describes a world's authored objects and their initial configuration. | In-memory 2D scenes, resource discovery and instantiation implemented. Capture and persistence planned. |
+| Scene | Describes a world's authored objects and their initial configuration. | In-memory 2D scenes, resource discovery, instantiation and individual object capture implemented. Whole-world capture and persistence planned. |
 | Layout | Describes a widget hierarchy and its configuration for use in a canvas or a subtree. | Future direction |
 
 ### Scenes are data
@@ -63,6 +63,7 @@ Components are a design direction. For example, a sprite could have an authored 
 - Use strong types for mutually exclusive choices. A fixed dimension stays fixed. Dynamic and stretch express different sizing policies. Keep requested configuration separate from calculated results so temporary constraints can be reversed. Preserve the distinction between an omitted setting and an explicit zero or `false`.
 - Keep construction and debugging in ordinary C++20. [Reflection](../framework/Reflection/Reflection.hpp) uses explicit descriptions. World object types must describe their reflected inheritance for runtime discovery. Individual properties are exposed deliberately. Setters preserve behaviour such as invalidating cached drawing order when Z-index changes.
 - Share property definitions where draft and live values have the same meaning. Keep hard validity limits distinct from suggested editing ranges. An inspectable value is not automatically editable or suitable for saving.
+- [Individual object capture](../framework/World/ObjectCapture.hpp) starts from the reflected creation options. Shared definitions identify the live values to copy. Runtime identity and other live-only properties stay out. A shared group is copied as a whole, so keep transient state outside it or provide explicit reconstruction for the object.
 - Runtime discovery answers what an existing object is. The [object catalogue](../framework/World/ObjectCatalogue.hpp) answers which types an application offers for creation and with which defaults. The editor uses both to generate controls.
 
 ### Resources

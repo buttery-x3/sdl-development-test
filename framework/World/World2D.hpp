@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Object2D.hpp"
+#include "ObjectDefinition.hpp"
 #include "../Graphics/RenderScene2D.hpp"
 #include <concepts>
 
@@ -30,7 +31,7 @@ namespace Framework
         Graphics::RenderScene2D& renderScene() { return scene; }
 
         /**
-         * @brief Create an object compatible with this world.
+         * @brief Register its capture factory and create an object compatible with this world.
          * @tparam T Object subclass with its own static reflect() and WorldType of World or World2D.
          * @param options Initial settings passed to the object's constructor.
          * @return Borrowed reference. Keep a handle for access across destruction sweeps.
@@ -41,6 +42,7 @@ namespace Framework
         {
             static_assert(std::derived_from<World2D, typename T::WorldType>,
                           "This object requires a different world type.");
+            ObjectDefinition<World2D>::registerCapture<T>();
             auto& object = createObject<T>(options);
             if constexpr (std::derived_from<T, Visual2D>)
                 scene.attach(object);

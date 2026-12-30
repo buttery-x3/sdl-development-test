@@ -182,6 +182,30 @@ namespace Reflection
         bool writable() const { return bool(write); }
         /// @return True for stored fields, false for getter snapshots.
         bool isMember() const { return stored; }
+        /// @return Whether registration supplied a typed property identity.
+        bool hasDefinition() const { return bool(definitionID); }
+
+        /**
+         * @param other Descriptor on a potentially different owner.
+         * @return True only for the same shared definition and exact value type.
+         */
+        bool sharesDefinition(const Property& other) const
+        {
+            return definitionID && definitionID == other.definitionID && &type() == &other.type();
+        }
+
+        /**
+         * @brief Transfer a shared property using its registered reader and checked write path.
+         * @param owner Destination owner, including any access restrictions inherited from its parents.
+         * @param source Descriptor sharing this property's typed identity.
+         * @param sourceOwner Object supplying the value. Getter snapshots survive through the write.
+         * @return False on an identity, owner, access or validation failure.
+         */
+        bool copyFrom(const Value& owner, const Property& source, const Value& sourceOwner) const
+        {
+            return writable() && owner.writable() && sharesDefinition(source) &&
+                   transfer(*this, owner, source.read(sourceOwner));
+        }
 
         /**
          * @param owner Live owner or compatible descendant.
@@ -211,6 +235,8 @@ namespace Reflection
 
         std::string key; ///< Owned property name.
         std::shared_ptr<const void> definitionID; ///< Shared identity, empty for string-only registrations.
+        /// Recover the registered C++ type at the boundary between two runtime descriptors.
+        bool (*transfer)(const Property&, const Value&, const Value&) = nullptr;
         PropertyMetadata information; ///< Validated once when the descriptor is built.
         const Type& (*describeValue)() = nullptr; ///< Typed lookup for the property's declared type.
         std::function<Value(const Value&)> fetch; ///< Member or getter reader.
@@ -384,7 +410,7 @@ namespace Reflection
         void property(const PropertyDefinition<V>& definition, V T::* member)
         {
             property(definition.name, member, definition.metadata);
-            description.fields.back().definitionID = definition.identity;
+            share(definition);
         }
 
         /**
@@ -397,7 +423,7 @@ namespace Reflection
         void readOnly(const PropertyDefinition<V>& definition, V T::* member)
         {
             readOnly(definition.name, member, definition.metadata);
-            description.fields.back().definitionID = definition.identity;
+            share(definition);
         }
 
         /**
@@ -412,7 +438,7 @@ namespace Reflection
                       std::type_identity_t<void (T::*)(V)> setter = nullptr)
         {
             property(definition.name, getter, setter, definition.metadata);
-            description.fields.back().definitionID = definition.identity;
+            share(definition);
         }
 
         /**
@@ -483,6 +509,22 @@ namespace Reflection
          * @param target Description under construction. Never retain the builder.
          */
         explicit Builder(Type& target) : description(target) {}
+
+        /**
+         * @brief Retain typed assignment for a shared member or accessor after type erasure.
+         * @tparam V Exact property value type.
+         * @param definition Identity of the descriptor just added.
+         */
+        template<class V>
+        void share(const PropertyDefinition<V>& definition)
+        {
+            auto& field = description.fields.back();
+            field.definitionID = definition.identity;
+            field.transfer = [](const Property& destination, const Value& owner, const Value& input) {
+                const auto* value = input.get<V>();
+                return value && destination.set(owner, *value);
+            };
+        }
 
         /**
          * @tparam V Declared property type.

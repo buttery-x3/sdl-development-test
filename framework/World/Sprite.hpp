@@ -26,6 +26,11 @@ namespace Framework
         friend class World;
 
     public:
+        /// Share the anchor, tint and texture identity between live sprites and their settings.
+        inline static const Reflection::PropertyDefinition<Graphics::SpriteAppearance> appearanceProperty{
+            .name = "appearance"
+        };
+
         /**
          * @brief Settings copied when this sprite joins a world. The draft stores only an ID.
          * @code
@@ -49,9 +54,9 @@ namespace Framework
             {
                 type.name("Sprite.Options");
                 type.property("object", &Options::object);
-                type.property("transform", &Options::transform);
+                type.property(transformProperty, &Options::transform);
                 type.property("visual", &Options::visual);
-                type.property("appearance", &Options::appearance);
+                type.property(appearanceProperty, &Options::appearance);
             }
         };
 
@@ -65,7 +70,7 @@ namespace Framework
         {
             type.name("Sprite");
             type.base<Visual2D>();
-            type.property("appearance", &Sprite::appearance);
+            type.property(appearanceProperty, &Sprite::appearance);
         }
 
         /// @return A description referencing this sprite's stable members.

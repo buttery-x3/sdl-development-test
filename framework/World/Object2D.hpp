@@ -23,6 +23,8 @@ namespace Framework
 
     public:
         using WorldType = World2D; ///< Requires a two-dimensional world.
+        /// Capture the complete authored transform as one value.
+        inline static const Reflection::PropertyDefinition<Transform2D> transformProperty{.name = "transform"};
 
         /// Initial spatial properties copied into the object.
         struct Options
@@ -35,7 +37,7 @@ namespace Framework
             {
                 type.name("Object2D.Options");
                 type.property("object", &Options::object);
-                type.property("transform", &Options::transform);
+                type.property(transformProperty, &Options::transform);
             }
         };
 
@@ -49,7 +51,7 @@ namespace Framework
         {
             type.name("Object2D");
             type.base<Object>();
-            type.property("transform", &Object2D::transform);
+            type.property(transformProperty, &Object2D::transform);
         }
 
     protected:

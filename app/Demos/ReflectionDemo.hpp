@@ -126,6 +126,8 @@ namespace Editor
 
             const double initial = *angle.get<double>();
             const bool changed = transform.set("rotation", 45.0) && object.set("zIndex", 30);
+            const auto orange = ObjectDefinition::capture(first);
+            const auto blue = ObjectDefinition::capture(second);
             const auto current = object.read("zIndex");
             const bool checked = changed && *angle.get<double>() == 45.0 &&
                                  current.get<int>() && *current.get<int>() == 30 &&
@@ -135,6 +137,21 @@ namespace Editor
             const bool depthRestored = object.set("zIndex", *original);
             SDL_Log("Reflection: nested edit, setter, shared type, read-only and wrong-type checks %s",
                     checked && angleRestored && depthRestored ? "passed" : "FAILED");
+
+            // The saved values survive restoring the originals. Only live copies retain textures.
+            const auto settings = orange.properties();
+            const auto* options = settings.get<Framework::Sprite::Options>();
+            Framework::World2D preview;
+            auto* restored = dynamic_cast<Framework::Sprite*>(&orange.instantiate(preview));
+            auto* otherCopy = dynamic_cast<Framework::Sprite*>(&blue.instantiate(preview));
+            const bool captured = options && !options->appearance.texture.active() &&
+                                  options->transform.rotation == 45.0 && options->visual.zIndex == 30 &&
+                                  restored && otherCopy && restored->name == first.name &&
+                                  otherCopy->name == second.name && restored->transform.rotation == 45.0 &&
+                                  restored->zIndex() == 30 && restored->appearance.texture &&
+                                  restored->appearance.texture.get() == otherCopy->appearance.texture.get();
+            SDL_Log("Object capture: independent sprite options and preview instances %s",
+                    captured ? "passed" : "FAILED");
         }
         /** @} */
     }
