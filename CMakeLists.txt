@@ -18,9 +18,15 @@ target_link_libraries(sandbox PRIVATE yyjson)
 add_executable(json-check EXCLUDE_FROM_ALL tests/Json.cpp)
 target_link_libraries(json-check PRIVATE yyjson)
 target_compile_options(json-check PRIVATE -Wall -Wextra)
+# Use the actual sprite configuration without launching the editor.
+add_executable(serialization-check EXCLUDE_FROM_ALL tests/Serialization.cpp)
+target_link_libraries(serialization-check PRIVATE yyjson)
+target_compile_options(serialization-check PRIVATE -Wall -Wextra)
 if(EMSCRIPTEN)
     target_compile_options(json-check PRIVATE -fwasm-exceptions)
     target_link_options(json-check PRIVATE -fwasm-exceptions -sEXIT_RUNTIME=1)
+    target_compile_options(serialization-check PRIVATE -fwasm-exceptions --use-port=sdl3 --use-port=sdl3_ttf)
+    target_link_options(serialization-check PRIVATE -fwasm-exceptions --use-port=sdl3 --use-port=sdl3_ttf -sEXIT_RUNTIME=1)
 endif()
 
 # Only the explicit docs target needs Doxygen on PATH.
@@ -62,6 +68,7 @@ else()
     find_package(SDL3 3.4 REQUIRED)
     find_package(SDL3_ttf REQUIRED)
     target_link_libraries(sandbox PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+    target_link_libraries(serialization-check PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
     # Only prune files previously copied by this build. Leave unrelated output alone.
     set(asset_list "${CMAKE_CURRENT_BINARY_DIR}/packaged-assets.txt")
     if(EXISTS "${asset_list}")

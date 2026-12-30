@@ -17,6 +17,7 @@
  * - @ref events — connect listeners and send synchronous notifications.
  * - @ref input — translate host input and poll physical keys.
  * - @ref json — read and construct JSON documents in memory.
+ * - @ref serialization — convert reflected configurations to and from JSON.
  * - @ref reflection — discover types and access registered properties.
  * - @ref world — create world objects and track their lifetimes.
  * - @ref resources - share loaded assets and preload dependencies.

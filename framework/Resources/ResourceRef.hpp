@@ -22,6 +22,10 @@ namespace Framework
         virtual ~ResourceReference() = default;
         /// @return Identity whether loaded or inactive.
         virtual const ResourceID& id() const = 0;
+        /// @brief Change identity through a reflected base view, preserving the resource type.
+        /// @param next Validated ID. Inactive references perform no I/O.
+        /// @throws ResourceError If an active reference cannot acquire the replacement.
+        virtual void setID(ResourceID next) = 0;
         /// @return A new inactive requirement of the same resource type.
         virtual std::unique_ptr<ResourceReference> clone() const = 0;
         /// @param manager Cache to join, even when the current ID is empty.
@@ -79,6 +83,8 @@ namespace Framework
 
         /// @return Stable identity until reassignment.
         const ResourceID& id() const override { return identity; }
+        /// @param next New asset identity, with the same activation rules as typed assignment.
+        void setID(ResourceID next) override { *this = ResourceRef(std::move(next)); }
         /// @return A detached copy for a preload group.
         std::unique_ptr<ResourceReference> clone() const override { return std::make_unique<ResourceRef>(*this); }
         /// @return Whether future assignments automatically acquire from a live manager.

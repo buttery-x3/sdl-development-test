@@ -85,12 +85,14 @@ sdl-development-test/
 │   ├── Reflection/          # Type descriptions, property paths and checked access
 │   ├── Resources/           # Typed resource IDs, caching and preload groups
 │   ├── Scheduling/          # Frame phases and task registrations
+│   ├── Serialization/       # Reflected configuration to and from JSON
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
 │   └── World/               # Scenes, object definitions, catalogues, live worlds and handles
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
 ├── third_party/yyjson/      # Vendored C implementation and MIT licence
 ├── tests/Json.cpp           # Standalone wrapper checks
+├── tests/Serialization.cpp  # Transform and sprite configuration round trips
 ├── CMakeLists.txt           # Shared build configuration
 ├── Doxyfile                 # API documentation settings
 ├── shell.html               # Browser host
@@ -231,10 +233,12 @@ The web application should be served over HTTP rather than opened directly from 
 The [reader](framework/Json/Document.hpp) and [builder](framework/Json/Builder.hpp) work without SDL initialisation. CMake builds yyjson separately and reuses it across C++ rebuilds. The optional checks run independently of editor startup.
 
 ```powershell
-cmake --build build-codex --target json-check
+cmake --build build-codex --target json-check serialization-check
 .\build-codex\json-check.exe
-cmake --build build-web --target json-check
+.\build-codex\serialization-check.exe
+cmake --build build-web --target json-check serialization-check
 node build-web/json-check.js
+node build-web/serialization-check.js
 ```
 
 Use your configured native build directory in place of `build-codex` if different. The web command runs the same WebAssembly checks with Node.js.
@@ -362,6 +366,21 @@ snapshot.instantiate(preview);
 ```
 
 The [world lifetime demo](app/Demos/WorldDemo.hpp) checks capture before deferred destruction and after slot reuse. It and the [graphics samples](app/Demos/GraphicsDemo.hpp) are available separately and disabled during normal use.
+
+### Reflected JSON configurations
+
+[Serialization::Json](framework/Serialization/Json.hpp) uses the registered property names on a configuration and its nested groups. The same rules cover SDL points and colours through [their existing descriptions](framework/Graphics/SDLProperties.hpp).
+
+```cpp
+#include "framework/Serialization/Json.hpp"
+#include "framework/World/Sprite.hpp"
+
+auto options = Serialization::Json::read<Framework::Sprite::Options>(
+    R"({"object":{"name":"Spark"},"transform":{"rotation":-45}})");
+auto text = Serialization::Json::write(options, {.pretty = true});
+```
+
+Reading starts with C++ defaults. Omitted members keep their values. Duplicate or unknown keys, incompatible values and violations of hard limits throw with a diagnostic location. Writing includes defaults. Resource references store only assets-relative paths and remain inactive when read. This converts one configuration in memory. Capturing a world and storing a complete scene are separate operations.
 
 ### Resources and packaging
 
