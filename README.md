@@ -84,7 +84,7 @@ sdl-development-test/
 │   ├── Resources/           # Typed resource IDs, caching and preload groups
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
-│   └── World/               # Object ownership, handles, catalogues and property targets
+│   └── World/               # Scenes, object definitions, catalogues, live worlds and handles
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
 ├── CMakeLists.txt           # Shared build configuration
@@ -351,7 +351,21 @@ Preloading is optional. The [manager](framework/Resources/ResourceManager.hpp) s
 
 ### Rendering and selection
 
-The [spark demo](app/Demos/SparkDemo.hpp) positions two editable sprites once at startup using the initial viewport dimensions. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
+The [spark demo](app/Demos/SparkDemo.hpp) describes two editable sprites in a [Scene2D](framework/World/Scene2D.hpp) using the initial viewport dimensions. Instantiation appends objects in definition order and returns non-owning handles in that order. On a creation error, the scene retires the objects already returned by that call and rethrows the original exception. Previously existing objects remain in the world.
+
+```cpp
+Framework::Scene2D scene;
+scene.add<Framework::Sprite>({.appearance = {.texture = {"particles/spark_2.png"}}});
+Framework::ResourceCollection preload;
+scene.collectResources(preload);
+if (preload.load())
+{
+    auto created = scene.instantiate(world);
+    preload.unload();
+}
+```
+
+Preloading is optional. Discarding the scene or the returned handles leaves the live objects intact. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 
 The [editor viewport](app/UI/EditorViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/World/ObjectSelection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 

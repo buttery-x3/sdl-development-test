@@ -21,12 +21,12 @@ That distinction also works in reverse. Selecting a sprite, drawing a selection 
 | Application | Chooses what to create, retain, update, render and release. Owns application state and transitions. | Implemented |
 | World | Owns live objects, assigns runtime identities and manages their lifetimes. A 2D world also registers its visuals for rendering. | Implemented |
 | Canvas | Owns the root of a widget tree and coordinates layout, drawing, input and focus. Each widget owns its children. | Implemented |
-| Scene | Describes a world's authored objects and their initial configuration. Can be saved, loaded and instantiated. | Agreed direction, persistence and instantiation still to build |
+| Scene | Describes a world's authored objects and their initial configuration. | In-memory 2D scenes, resource discovery and instantiation implemented. Capture and persistence planned. |
 | Layout | Describes a widget hierarchy and its configuration for use in a canvas or a subtree. | Future direction |
 
 ### Scenes are data
 
-A scene has no update loop, rendering callbacks, input handling or active state. Loading a description and creating live objects from it are separate operations. Once instantiated, the world and its objects should remain usable after the description is discarded. The same description should also support independent editor and preview worlds.
+A [Scene2D](../framework/World/Scene2D.hpp) has no update loop, rendering callbacks, input handling or active state. It owns ordered definitions. Instantiation adds objects to a world without clearing it. The world remains usable after the scene is discarded, and a single description can populate independent editor and preview worlds. Resource discovery is separate so the application controls preloading and retention.
 
 Switching from gameplay to a menu, pausing a simulation or keeping a document open behind a settings page are application decisions. The application can retain a world, replace it or just change which widgets are visible. Scene persistence requires no scene manager or second application lifecycle.
 
@@ -48,6 +48,10 @@ The editor chooses to draw through a [Viewport2D](../framework/UI/Viewport2D.hpp
 - Keep dependencies deliberate. Source comments and the generated Doxygen reference describe the API. The [README](../README.md) covers building, running and generating the reference.
 
 ### Objects, widgets and ownership
+
+**Inheritance describes what an object is. Components describe additional behaviour it has. Configuration describes what the author intended. Runtime state describes what's happening right now.**
+
+Components are a design direction. For example, a sprite could have an authored starting angle and an optional rotation component with an authored speed. Elapsed playback time and the angle currently on screen belong to runtime state.
 
 - Use ordinary C++ inheritance for established capabilities. A plain object has identity, a 2D object has a transform, and a visual adds visibility, hit testing and drawing priority. Widgets have a separate hierarchy suited to parent-relative layout and interaction.
 - Owners control destruction. World handles allow later lookup without keeping objects alive. Widget trees use exclusive ownership. Deferred destruction and scoped signal subscriptions let callbacks finish safely while retiring objects and widgets stop participating in interaction.
@@ -75,7 +79,7 @@ The editor supports picking, dragging, selection outlines, read-only inspection,
 
 ## Next goals and open decisions
 
-1. **Scene authoring and persistence.** Collect object definitions into a 2D scene, instantiate them together and capture edits back from a live world. Add New, Open and Save to the editor. Persistent object identities, type naming across file versions, file format and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
+1. **Scene authoring and persistence.** Capture edits from a live world into a scene. Add New, Open and Save to the editor. Persistent object identities, type naming across file versions, file format and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
 2. **Animation.** Decide how to distinguish authored settings from transient playback values. Saving a preview halfway through a rotation should not silently change the intended starting angle.
 3. **Richer tools and UI.** Extend the framework with controls such as sliders, dropdowns, scrolling, multiline editing and rich text. Reuse configuration and reflection for future UI markup where practical. A layer window and particle authoring remain longer-term editor goals.
 
