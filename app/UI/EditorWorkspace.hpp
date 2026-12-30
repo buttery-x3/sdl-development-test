@@ -1,0 +1,173 @@
+/**
+ * @file
+ * @brief Assemble the editor canvas and coordinate its permanent tools.
+ * @ingroup app_ui
+ */
+#pragma once
+
+#include "EditorViewport.hpp"
+#include "Styling/Theme.hpp"
+#include "Toolbar.hpp"
+#include "Windows/ObjectCreationWindow.hpp"
+#include "Windows/ObjectEditorWindow.hpp"
+#include "Windows/ObjectInspectorWindow.hpp"
+#include "../World/ObjectCatalogue.hpp"
+#include "../World/ObjectSelection.hpp"
+#include "../../framework/Graphics/Renderer2D.hpp"
+#include "../../framework/UI/Canvas.hpp"
+
+// The workspace owns the interface. The application owns the world it displays.
+namespace Editor
+{
+    /**
+     * @brief Keep the viewport, tool windows and toolbar together for one canvas lifetime.
+     * @ingroup app_ui
+     * The windows hide on close so the toolbar can safely reopen the same instances.
+     */
+    class EditorWorkspace
+    {
+    public:
+        /**
+         * @brief Build the protected tools before connecting the toolbar to them.
+         * @param world Editable objects shared by the viewport and Create window.
+         * @param catalogue Available creation types, stable until teardown.
+         * @param selection Shared editor selection. All three arguments must outlive the workspace.
+         */
+        EditorWorkspace(Framework::World2D& world, const ObjectCatalogue& catalogue, ObjectSelection& selection)
+            : selection(selection), canvas(Theme::dark())
+        {
+            auto& viewport = canvas.create<EditorViewport>({
+                .widget = {.name = "Editor viewport"},
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}
+                },
+                .world = world,
+                .renderer = renderer,
+                .selection = selection
+            });
+            viewport.setStrata(UI::Strata::Background);
+
+            inspector = &createInspector();
+            editor = &createEditor();
+            auto& creator = createCreator(world, catalogue);
+            editor->hide();
+            creator.hide();
+            toolbar = &createToolbar(creator);
+        }
+
+        /// @return Current canvas extent. The background viewport fills the canvas.
+        UI::Size size() const { return canvas.size(); }
+
+        /// @param event Borrowed input with consumption shared across the application.
+        void handleInput(Input::Event& event) { canvas.handleInput(event); }
+
+        /// @return Whether both property windows reflect the current selection.
+        bool refresh()
+        {
+            toolbar->refresh();
+            const bool edited = editor->refresh();
+            const bool inspected = inspector->refresh(selection);
+            return edited && inspected;
+        }
+
+        /// Draw the viewport and tools in canvas order.
+        void render() { canvas.render(Graphics::renderer()); }
+
+    private:
+        /// @return Initially visible read-only window anchored at the upper right.
+        ObjectInspectorWindow& createInspector()
+        {
+            return canvas.create<ObjectInspectorWindow>({
+                .widget = {.name = "Inspector"},
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::aligned({
+                        .anchor = UI::Point::TopRight,
+                        .alignment = UI::Point::TopRight,
+                        .offset = {.direction = UI::OffsetDirection::Inside, .x = 24, .y = 24}
+                    }),
+                    .padding = UI::Padding::uniform(14)
+                },
+                .title = {.value = "Inspector"},
+                .behaviour = {
+                    .defaultCloseButton = true,
+                    .closeBehaviour = UI::CloseBehaviour::Hide,
+                    .allowsMoving = true,
+                    .defaultCollapseButton = true
+                }
+            });
+        }
+
+        /// @return Selection editor positioned beside the toolbar.
+        ObjectEditorWindow& createEditor()
+        {
+            return canvas.create<ObjectEditorWindow>({
+                .widget = {.name = "Edit"},
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(354), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::manual({.x = 84, .y = 24}),
+                    .padding = UI::Padding::uniform(14)
+                },
+                .title = {.value = "Edit"},
+                .behaviour = {
+                    .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+                    .allowsMoving = true, .defaultCollapseButton = true
+                },
+                .selection = selection
+            });
+        }
+
+        /**
+         * @param world Destination for submitted drafts.
+         * @param catalogue Stable list of creation choices.
+         * @return Canvas-owned creation window.
+         */
+        ObjectCreationWindow& createCreator(Framework::World2D& world, const ObjectCatalogue& catalogue)
+        {
+            return canvas.create<ObjectCreationWindow>({
+                .widget = {.name = "Create"},
+                .layout = {
+                    .size = {.width = UI::Dimension::fixed(354), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::aligned({.anchor = UI::Point::Top, .alignment = UI::Point::Top,
+                        .offset = {.y = 24}}),
+                    .padding = UI::Padding::uniform(14)
+                },
+                .title = {.value = "Create"},
+                .behaviour = {
+                    .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+                    .allowsMoving = true, .defaultCollapseButton = true
+                },
+                .catalogue = catalogue, .world = world, .selection = selection
+            });
+        }
+
+        /**
+         * @param creator Canvas-owned window that retains its draft while hidden.
+         * @return Toolbar bound to all three protected windows.
+         */
+        Toolbar& createToolbar(ObjectCreationWindow& creator)
+        {
+            return canvas.create<Toolbar>({
+                .widget = {.name = "Toolbar"},
+                .layout = {
+                    .size = {.width = UI::Dimension::dynamic(), .height = UI::Dimension::dynamic()},
+                    .position = UI::Position::aligned({
+                        .anchor = UI::Point::TopLeft,
+                        .alignment = UI::Point::TopLeft,
+                        .offset = {.direction = UI::OffsetDirection::Inside, .x = 8, .y = 8}
+                    }),
+                    .padding = UI::Padding::none()
+                },
+                .canvas = canvas,
+                .creator = creator, .editor = *editor, .inspector = *inspector
+            });
+        }
+
+        ObjectSelection& selection; ///< Borrowed from the application.
+        Graphics::Renderer2D renderer; ///< Outlives the viewport that borrows it.
+        UI::Canvas canvas; ///< Sole owner of the widget tree.
+        ObjectInspectorWindow* inspector = nullptr; ///< Read-only selection view.
+        ObjectEditorWindow* editor = nullptr; ///< Selection controls retained while hidden.
+        Toolbar* toolbar = nullptr; ///< Displays the current visibility of all three tools.
+    };
+}

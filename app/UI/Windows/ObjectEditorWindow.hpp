@@ -52,7 +52,7 @@ namespace Editor
             onSelectionChanged();
         }
 
-        /// @return Whether idle fields follow the latest object values after animation.
+        /// @return Whether idle fields follow the latest object values.
         bool refresh() { return properties.refresh(); }
 
     private:

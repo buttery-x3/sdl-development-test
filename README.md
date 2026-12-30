@@ -8,11 +8,11 @@ Use **Inspector** (info), **Create** (document) and **Edit** (pen) on the left t
 
 Open Create to configure a sprite. Its anchor starts at world origin (0, 0), currently the top-left of the viewport. Enter positive X and Y coordinates to place it farther into view. **Create** adds and selects a new object while keeping the draft for repeated placement. **Reset** restores the selected type's defaults. Hiding or folding the window preserves the draft.
 
-Select a spark and open Edit to change its name, position, scale, rotation, Z-index or anchor. Enter or moving focus commits a field. Escape restores the current object value. X and Y commit independently. Both sparks keep animating. The orange spark continues from an edited angle, while the blue spark recalculates its angle from runtime every frame.
+Select a spark and open Edit to change its name, position, scale, rotation, Z-index or anchor. Enter or moving focus commits a field. Escape restores the current object value. X and Y commit independently. Both sparks retain their edited angles.
 
 Shrink the host until the Inspector touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
 
-Click a spark to inspect it. Drag it to watch its world position change while it rotates. Click empty space to clear the selection.
+Click a spark to inspect it. Drag it to watch its world position change. Click empty space to clear the selection.
 
 ## Objectives
 
@@ -49,11 +49,13 @@ sdl-development-test/
 │   ├── Demos/
 │   │   ├── GraphicsDemo.hpp
 │   │   ├── ReflectionDemo.hpp
+│   │   ├── SparkDemo.hpp
 │   │   └── WorldDemo.hpp
 │   ├── Reflection/
 │   │   └── PropertyFormatting.hpp
 │   ├── UI/
 │   │   ├── EditorViewport.hpp
+│   │   ├── EditorWorkspace.hpp
 │   │   ├── Toolbar.hpp
 │   │   ├── Properties/
 │   │   │   ├── PropertyEditors.hpp
@@ -268,9 +270,9 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 
 Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.interaction()` for direct hover and capture cancellation notifications, including changes caused by layout or destruction. Consuming input marks it handled for the app. Stopping propagation affects only the current widget route.
 
-Select a spark to inspect its live properties. The [Inspector](app/UI/Windows/ObjectInspectorWindow.hpp) is read-only, including the name. Dragging updates the position, and rotation follows the animation. Nested structures become groups. [Display rules](app/Reflection/PropertyFormatting.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
+Select a spark to inspect its live properties. The [Inspector](app/UI/Windows/ObjectInspectorWindow.hpp) is read-only, including the name. Dragging updates the position. Nested structures become groups. [Display rules](app/Reflection/PropertyFormatting.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
 
-[App](app/App.hpp) refreshes the inspector after updating the sparks. The inspector passes a fresh const view to the [property panel](app/UI/Properties/PropertyPanel.hpp). Its [bindings](framework/Reflection/PropertyBinding.hpp) retain paths of property descriptors, so switching between objects of the same reflected type reuses the [property rows](app/UI/Properties/PropertyRow.hpp) without retaining the previous object. A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
+[App](app/App.hpp) checks the selection each frame. The [editor workspace](app/UI/EditorWorkspace.hpp) owns the canvas, builds the viewport and tools, and refreshes the toolbar and property windows. The inspector passes a fresh const view to the [property panel](app/UI/Properties/PropertyPanel.hpp). Its [bindings](framework/Reflection/PropertyBinding.hpp) retain paths of property descriptors, so switching between objects of the same reflected type reuses the [property rows](app/UI/Properties/PropertyRow.hpp) without retaining the previous object. A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
 
 The [Edit window](app/UI/Windows/ObjectEditorWindow.hpp) uses the same panel with an editable target. Each [editor](app/UI/Properties/PropertyEditors.hpp) holds the original object handle, subscribes to its own input and writes through the registered descriptor. An ordinary viewport click transfers focus before picking. Programmatically changing selection retires the old column immediately and discards unfinished input, even when the next object has the same type. Unsupported or read-only properties remain visible as readouts.
 
@@ -335,7 +337,7 @@ Preloading is optional. The [manager](framework/Resources/ResourceManager.hpp) s
 
 ### Rendering and selection
 
-In [App.hpp](app/App.hpp), the sparks rotate in place around their current world positions. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
+The [spark demo](app/Demos/SparkDemo.hpp) positions two editable sprites once at startup using the initial viewport dimensions. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 
 The [editor viewport](app/UI/EditorViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/World/ObjectSelection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 

@@ -19,13 +19,13 @@ namespace Editor
     /**
      * @brief App-specific controls for canvas-owned tool windows.
      * @ingroup app_ui
-     * App creates the protected windows first. Their X buttons must hide them so
+     * The workspace creates the protected windows first. Their X buttons must hide them so
      * references remain valid until the canvas and toolbar are released together.
      */
     class Toolbar : public UI::Panel
     {
     public:
-        /// App supplies the windows independently of the toolbar's internal button layout.
+        /// The workspace supplies the windows independently of the toolbar's internal button layout.
         struct Options
         {
             UI::WidgetOptions widget = {}; ///< Shared policies for this protected toolbar.
@@ -198,9 +198,9 @@ namespace Editor
         }
 
         UI::Canvas& canvas; ///< Owner of this toolbar and its windows.
-        UI::Window& creator; ///< App-created sibling retaining its draft while hidden.
-        UI::Window& editor; ///< App-created sibling retained while hidden.
-        UI::Window& inspector; ///< App-created sibling retained while hidden.
+        UI::Window& creator; ///< Canvas sibling retaining its draft while hidden.
+        UI::Window& editor; ///< Canvas sibling retained while hidden.
+        UI::Window& inspector; ///< Canvas sibling retained while hidden.
         UI::Container& tools; ///< Owned vertical stack.
         UI::Button& inspect; ///< Reflects inspector visibility.
         UI::Button& create; ///< Reflects Create window visibility.

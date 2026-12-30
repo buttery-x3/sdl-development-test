@@ -19,7 +19,7 @@
 namespace Editor
 {
     /**
-     * @brief Inspect the selection after animation without retaining a borrowed object.
+     * @brief Inspect the current selection without retaining a borrowed object.
      * @ingroup app_windows
      */
     class ObjectInspectorWindow : public UI::Window
