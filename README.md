@@ -224,7 +224,7 @@ The web application should be served over HTTP rather than opened directly from 
 
 ## Design decisions
 
-[Configuration and property registration](Docs/configuration-design.md) records the agreed direction for widget options and the questions still open for registration.
+[Framework and scene editor design](Docs/design.md) explains what the application, framework and editor each own, how scenes and layouts fit together, and which capabilities are still planned.
 
 ## API documentation
 
