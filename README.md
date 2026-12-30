@@ -30,6 +30,7 @@ Click a spark to inspect it. Drag it to watch its world position change. Click e
 | C++20 | Application language |
 | SDL3 | Windowing, rendering, input and platform abstraction |
 | SDL3_ttf | Text objects and font rendering |
+| [yyjson 0.12.0](third_party/yyjson/LICENSE) | In-memory JSON parsing and writing, built from the included C source |
 | CMake | Build configuration |
 | Ninja | Build execution |
 | MSYS2 UCRT64 | Native Windows toolchain |
@@ -80,6 +81,7 @@ sdl-development-test/
 │   ├── Events/              # Signals and connection lifetimes
 │   ├── Graphics/            # Scene ordering, rendering, text engine, fonts and textures
 │   ├── Input/               # SDL translation, polling and application input events
+│   ├── Json/                # Shared JSON documents, builders and diagnostics
 │   ├── Reflection/          # Type descriptions, property paths and checked access
 │   ├── Resources/           # Typed resource IDs, caching and preload groups
 │   ├── Scheduling/          # Frame phases and task registrations
@@ -87,6 +89,8 @@ sdl-development-test/
 │   └── World/               # Scenes, object definitions, catalogues, live worlds and handles
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
+├── third_party/yyjson/      # Vendored C implementation and MIT licence
+├── tests/Json.cpp           # Standalone wrapper checks
 ├── CMakeLists.txt           # Shared build configuration
 ├── Doxyfile                 # API documentation settings
 ├── shell.html               # Browser host
@@ -221,6 +225,19 @@ emrun --no_browser --port 8080 build-web/sandbox.html
 Open http://localhost:8080/sandbox.html in a browser.
 
 The web application should be served over HTTP rather than opened directly from the filesystem.
+
+### JSON checks
+
+The [reader](framework/Json/Document.hpp) and [builder](framework/Json/Builder.hpp) work without SDL initialisation. CMake builds yyjson separately and reuses it across C++ rebuilds. The optional checks run independently of editor startup.
+
+```powershell
+cmake --build build-codex --target json-check
+.\build-codex\json-check.exe
+cmake --build build-web --target json-check
+node build-web/json-check.js
+```
+
+Use your configured native build directory in place of `build-codex` if different. The web command runs the same WebAssembly checks with Node.js.
 
 ## Design decisions
 

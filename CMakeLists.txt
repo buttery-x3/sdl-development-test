@@ -1,13 +1,27 @@
 
 cmake_minimum_required(VERSION 3.20)
-project(ToasterSandbox LANGUAGES CXX)
+project(ToasterSandbox LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+# Build the vendored yyjson 0.12.0 implementation once per toolchain.
+add_library(yyjson STATIC third_party/yyjson/yyjson.c)
+target_include_directories(yyjson SYSTEM PUBLIC third_party/yyjson)
+
 # main.cpp includes the header-only framework and application in one translation unit.
 add_executable(sandbox main.cpp)
+target_link_libraries(sandbox PRIVATE yyjson)
+
+# Exercise the wrapper without starting SDL or changing normal editor startup.
+add_executable(json-check EXCLUDE_FROM_ALL tests/Json.cpp)
+target_link_libraries(json-check PRIVATE yyjson)
+target_compile_options(json-check PRIVATE -Wall -Wextra)
+if(EMSCRIPTEN)
+    target_compile_options(json-check PRIVATE -fwasm-exceptions)
+    target_link_options(json-check PRIVATE -fwasm-exceptions -sEXIT_RUNTIME=1)
+endif()
 
 # Only the explicit docs target needs Doxygen on PATH.
 add_custom_target(docs
