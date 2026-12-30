@@ -1,11 +1,11 @@
 /**
  * @file
- * @brief Non-owning access to reflected world objects and creation drafts.
+ * @brief Non-owning access to reflected world objects and object definitions.
  * @ingroup world
  */
 #pragma once
 
-#include "ObjectCatalogue.hpp"
+#include "ObjectDefinition.hpp"
 #include <memory>
 #include <type_traits>
 #include <variant>
@@ -14,11 +14,11 @@
 namespace Framework
 {
     /**
-     * @brief Resolve a live object or creation draft for one synchronous operation.
+     * @brief Resolve a live object or object definition for one synchronous operation.
      * @ingroup world
-     * @tparam W World type accepted by the creation draft. Live handles work across world types.
+     * @tparam W World type accepted by the object definition. Live handles work across world types.
      * The owner controls lifetime. Retirement invalidates object handles immediately.
-     * A draft is kept alive during the callback even if its owner releases it.
+     * A definition is kept alive during the callback even if its owner releases it.
      * @code
      * auto target = Framework::ObjectPropertyTarget<Framework::World2D>::object(&sprite);
      * target.withRoot([](Reflection::Value root) { return root.set("zIndex", 10); });
@@ -27,7 +27,7 @@ namespace Framework
     template<class W>
     class ObjectPropertyTarget
     {
-        using Draft = ObjectDraft<W>; ///< Configuration for the chosen world type.
+        using Definition = ObjectDefinition<W>; ///< Configuration for the chosen world type.
         using Handle = ObjectHandle<>; ///< Empty handles resolve to an empty view.
 
     public:
@@ -50,15 +50,15 @@ namespace Framework
          * @param owner Shared owner of the configuration.
          * @return Weak target specific to this instance, independent of subsequent replacements.
          */
-        static ObjectPropertyTarget draft(const std::shared_ptr<Draft>& owner)
+        static ObjectPropertyTarget definition(const std::shared_ptr<Definition>& owner)
         {
             ObjectPropertyTarget target;
-            target.source = std::weak_ptr<Draft>(owner);
+            target.source = std::weak_ptr<Definition>(owner);
             return target;
         }
 
         /**
-         * @brief Borrow the root for one synchronous operation, holding any draft alive until it returns.
+         * @brief Borrow the root for one synchronous operation, holding any definition alive until it returns.
          * @tparam F Callback receiving a Reflection::Value and returning void or a success flag.
          * @param operation Called once, with an empty view if the target expired.
          * @return The callback result.
@@ -74,11 +74,11 @@ namespace Framework
                 auto* live = handle->get();
                 return operation(live ? Reflection::view(*live) : Reflection::Value{});
             }
-            auto current = std::get<std::weak_ptr<Draft>>(source).lock();
+            auto current = std::get<std::weak_ptr<Definition>>(source).lock();
             return operation(current ? current->properties() : Reflection::Value{});
         }
 
     private:
-        std::variant<Handle, std::weak_ptr<Draft>> source; ///< Copies never extend the target lifetime.
+        std::variant<Handle, std::weak_ptr<Definition>> source; ///< Copies never extend the target lifetime.
     };
 }

@@ -14,7 +14,7 @@
 namespace Editor
 {
     /**
-     * @brief Keep a reusable draft across creation, folding and hiding.
+     * @brief Edit a reusable object definition as a draft across creation, folding and hiding.
      * @ingroup app_windows
      * Changing type or pressing Reset replaces the draft and retires its controls.
      * Only Create adds a world object. ObjectSelection then updates Inspector and Edit.
@@ -124,15 +124,15 @@ namespace Editor
         /// Replace the owner before retiring old editors so stale targets cannot access the new draft.
         void resetDraft()
         {
-            draft = std::make_shared<ObjectDraft>(selectedType->createDraft());
-            if (!properties.edit(PropertyTarget::draft(draft)))
+            draft = std::make_shared<ObjectDefinition>(selectedType->createDefinition());
+            if (!properties.edit(PropertyTarget::definition(draft)))
                 throw std::runtime_error("Could not display the creation draft");
         }
 
         /// Submit the latest committed values and keep this configuration for repeated placement.
         void createObject()
         {
-            auto& object = draft->create(world);
+            auto& object = draft->instantiate(world);
             selection.select(object.handle());
         }
 
@@ -143,6 +143,6 @@ namespace Editor
         PropertyPanel& properties; ///< Generated controls holding weak access to the draft.
         const ObjectType* selectedType = nullptr; ///< Borrowed from the application catalogue.
         UI::Button* activeButton = nullptr; ///< Selected button, owned by choices.
-        std::shared_ptr<ObjectDraft> draft; ///< Only persistent owner, released before assets unload.
+        std::shared_ptr<ObjectDefinition> draft; ///< Owns the working copy. Controls hold weak targets.
     };
 }

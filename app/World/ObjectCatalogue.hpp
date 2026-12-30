@@ -22,12 +22,11 @@ namespace Editor
      * @{
      */
     using ObjectCatalogue = Framework::ObjectCatalogue<Framework::World2D>; ///< Ordered choices for this app.
-    using ObjectDraft = Framework::ObjectDraft<Framework::World2D>; ///< One editable configuration.
+    using ObjectDefinition = Framework::ObjectDefinition<Framework::World2D>; ///< Reusable description of one 2D world object.
     using ObjectType = Framework::ObjectType<Framework::World2D>; ///< A catalogue choice and its factory.
 
     /**
      * @brief Start new sprites at world origin regardless of the viewport size.
-     * @pre Load the core assets before building the catalogue.
      * @return Choices whose defaults store the spark ID without retaining its data.
      */
     inline ObjectCatalogue createObjectCatalogue()

@@ -29,7 +29,7 @@ namespace Editor
          * @{
          */
         /**
-         * @brief Discover choices before any live objects exist and submit one edited draft in isolation.
+         * @brief Discover choices before any live objects exist and instantiate an edited copy in isolation.
          * @param catalogue The same choices offered by Create.
          * @param spark Loaded application texture borrowed until the temporary world is released.
          */
@@ -43,17 +43,23 @@ namespace Editor
             if (!type)
                 throw std::logic_error("Catalogue demo could not find Sprite");
 
-            auto draft = type->createDraft();
+            auto draft = type->createDefinition();
             auto properties = draft.properties();
             const bool edited = properties.read("object").set(Object::nameProperty, std::string{"Test Spark"}) &&
                                 properties.read("visual").set(Visual2D::zIndexProperty, 25);
-            auto fresh = type->createDraft();
+            const auto saved = draft;
+            const bool renamed = properties.read("object").set(Object::nameProperty, std::string{"Later edit"});
+            const auto fresh = type->createDefinition();
             auto defaults = fresh.properties();
             const bool independent = defaults.read("object").read(Object::nameProperty) == "New Sprite" &&
                                      defaults.read("visual").read(Visual2D::zIndexProperty) == 0;
 
             World2D preview;
-            auto& created = draft.create(preview);
+            const bool copied = renamed && saved.typeName() == type->name() &&
+                                &saved.optionsType() == &type->optionsType() &&
+                                !saved.properties().read("object").writable() &&
+                                saved.properties().read("object").read(Object::nameProperty) == "Test Spark";
+            auto& created = saved.instantiate(preview);
             const auto* sprite = dynamic_cast<const Sprite*>(&created);
             // Draft identity survives submission. The live field alone follows subsequent assignments.
             using Image = ResourceRef<Graphics::Texture>;
@@ -64,10 +70,10 @@ namespace Editor
                                    sprite->appearance.texture.get() == spark &&
                                    live.set("texture", Image{}) && !sprite->appearance.texture &&
                                    live.set("texture", *image) && sprite->appearance.texture.get() == spark;
-            const bool passed = edited && independent && activated && sprite->name == "Test Spark" &&
+            const bool passed = edited && independent && copied && activated && sprite->name == "Test Spark" &&
                                 sprite->zIndex() == 25 &&
                                 &created.reflectedType() == &type->objectType() && preview.count() == 1;
-            SDL_Log("Catalogue: defaults, independent drafts, nested edits, texture activation and world creation %s",
+            SDL_Log("Catalogue: defaults, independent definitions, nested edits, texture activation and world creation %s",
                     passed ? "passed" : "FAILED");
         }
 

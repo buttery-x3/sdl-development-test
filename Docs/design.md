@@ -71,11 +71,11 @@ The [resource manager](../framework/Resources/ResourceManager.hpp) shares loaded
 
 [App](../app/App.hpp) owns the world, catalogue, selection and [editor workspace](../app/UI/EditorWorkspace.hpp). The workspace builds the viewport, toolbar and tool windows. The [spark demo](../app/Demos/SparkDemo.hpp) supplies two editable sprites at startup. Their angles stay where the user sets them.
 
-The editor supports picking, dragging, selection outlines, read-only inspection, creation from drafts and editing reflected properties. Create and Edit share generated controls. These changes currently live in memory. There is no scene file yet.
+The editor supports picking, dragging, selection outlines, read-only inspection, creation from drafts and editing reflected properties. Create and Edit share generated controls. The Create window's draft is a working copy of an [object definition](../framework/World/ObjectDefinition.hpp). Each definition owns the configuration for one concrete type and can instantiate independent objects in compatible worlds, even after the catalogue is gone. These changes currently live in memory. There is no scene file yet.
 
 ## Next goals and open decisions
 
-1. **Scene authoring and persistence.** Generalise object drafts into reusable definitions, collect them into a 2D scene, instantiate them and capture edits back from a live world. Add New, Open and Save to the editor. Persistent object identities, type names, file format and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
+1. **Scene authoring and persistence.** Collect object definitions into a 2D scene, instantiate them together and capture edits back from a live world. Add New, Open and Save to the editor. Persistent object identities, type naming across file versions, file format and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
 2. **Animation.** Decide how to distinguish authored settings from transient playback values. Saving a preview halfway through a rotation should not silently change the intended starting angle.
 3. **Richer tools and UI.** Extend the framework with controls such as sliders, dropdowns, scrolling, multiline editing and rich text. Reuse configuration and reflection for future UI markup where practical. A layer window and particle authoring remain longer-term editor goals.
 

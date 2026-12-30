@@ -276,7 +276,21 @@ Select a spark to inspect its live properties. The [Inspector](app/UI/Windows/Ob
 
 The [Edit window](app/UI/Windows/ObjectEditorWindow.hpp) uses the same panel with an editable target. Each [editor](app/UI/Properties/PropertyEditors.hpp) holds the original object handle, subscribes to its own input and writes through the registered descriptor. An ordinary viewport click transfers focus before picking. Programmatically changing selection retires the old column immediately and discards unfinished input, even when the next object has the same type. Unsupported or read-only properties remain visible as readouts.
 
-The [Create window](app/UI/Windows/ObjectCreationWindow.hpp) builds its type buttons from the [application catalogue](app/World/ObjectCatalogue.hpp). It owns the active draft. The same editors hold weak references and borrow the draft during each synchronous read or write. Reset or a type change replaces the draft and retires its controls. Created instances retain their own property values and share the loaded texture.
+The [Create window](app/UI/Windows/ObjectCreationWindow.hpp) builds its type buttons from the [application catalogue](app/World/ObjectCatalogue.hpp). Its draft is an independent [object definition](framework/World/ObjectDefinition.hpp) copied from the chosen entry with `createDefinition()`. The same editors hold weak references and borrow the draft during each synchronous read or write. Reset or a type change replaces the draft and retires its controls. Created instances retain their own property values and share the loaded texture.
+
+You can also build a definition directly from C++ options without an editor or catalogue. Copying preserves the current settings. Each call to `instantiate()` creates a new live object.
+
+```cpp
+using Definition = Framework::ObjectDefinition<Framework::World2D>;
+auto spark = Definition::create<Framework::Sprite>({
+    .object = {.name = "Spark"},
+    .appearance = {.texture = {"particles/spark_2.png"}}
+});
+auto foreground = spark;
+foreground.properties().read("visual").set(Framework::Visual2D::zIndexProperty, 20);
+spark.instantiate(world);
+foreground.instantiate(world);
+```
 
 The framework splits access into two independent parts. [Reflection::PropertyBinding](framework/Reflection/PropertyBinding.hpp) follows a path of descriptors for a particular root type. [Framework::ObjectPropertyTarget](framework/World/ObjectPropertyTarget.hpp) supplies a fresh root from an object handle or weak draft reference for one operation. Neither requires editor widgets.
 
