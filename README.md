@@ -4,7 +4,11 @@ Toaster Sandbox is a small SDL3 application for developing a reusable C++ framew
 
 The desktop window starts at 1280 × 720. The web build fills the browser viewport. The Inspector follows the top-right corner until you drag its title bar.
 
-Use **Inspector** on the left toolbar to hide or reopen the window. The X hides it and the arrow folds it to the title bar. Reopening preserves its position and folded state. Create and Edit are disabled previews.
+Use **Inspector** (info), **Create** (document) and **Edit** (pen) on the left toolbar to toggle the windows independently. Create and Edit start hidden. The X hides a window and the arrow folds it to the title bar. Reopening preserves its position and folded state.
+
+Open Create to configure a sprite. Its anchor starts at world origin (0, 0), currently the top-left of the viewport. Enter positive X and Y coordinates to place it farther into view. **Create** adds and selects a new object while keeping the draft for repeated placement. **Reset** restores the selected type's defaults. Hiding or folding the window preserves the draft.
+
+Select a spark and open Edit to change its name, position, scale, rotation, Z-index or anchor. Enter or moving focus commits a field. Escape restores the current object value. X and Y commit independently. Both sparks keep animating. The orange spark continues from an edited angle, while the blue spark recalculates its angle from runtime every frame.
 
 Shrink the host until the Inspector touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
 
@@ -48,7 +52,11 @@ sdl-development-test/
 │   ├── Theme.hpp            # Dark canvas theme
 │   ├── ReflectionDemo.hpp   # One-shot console check of reflected spark properties
 │   ├── InspectorWindow.hpp  # Pass the current selection to a read-only panel
-│   ├── PropertyBinding.hpp  # Cached path through nested reflected properties
+│   ├── CompositionCatalogue.hpp # Available types and initial draft values
+│   ├── CreateWindow.hpp     # Own the draft and submit copies to the world
+│   ├── EditWindow.hpp       # Start a fresh editing session on selection changes
+│   ├── PropertyBinding.hpp  # Object and draft targets, nested property paths
+│   ├── PropertyEditors.hpp  # Text, numeric and paired coordinate controls
 │   ├── PropertyPanel.hpp    # Generate and refresh grouped property rows
 │   ├── PropertyDisplay.hpp  # Captions and formatting for the inspector and console
 │   ├── Toolbar.hpp          # Tool buttons and vector icons over the viewport
@@ -256,6 +264,10 @@ Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.i
 Select a spark to inspect its live properties. The [Inspector](app/InspectorWindow.hpp) is read-only, including the name. Dragging updates the position, and rotation follows the animation. Nested structures become groups. [Display rules](app/PropertyDisplay.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
 
 [App](app/App.hpp) refreshes the inspector after updating the sparks. The inspector passes a fresh const view to the [property panel](app/PropertyPanel.hpp). Its [bindings](app/PropertyBinding.hpp) retain paths of property descriptors, so switching between objects of the same reflected type reuses the [property rows](app/PropertyRow.hpp) without retaining the previous object. A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
+
+The [Edit window](app/EditWindow.hpp) uses the same panel with an editable target. Each [editor](app/PropertyEditors.hpp) holds the original object handle, subscribes to its own input and writes through the registered descriptor. An ordinary viewport click transfers focus before picking. Programmatically changing selection retires the old column immediately and discards unfinished input, even when the next object has the same type. Unsupported or read-only properties remain visible as readouts.
+
+The [Create window](app/CreateWindow.hpp) builds its type buttons from the [application catalogue](app/CompositionCatalogue.hpp). It owns the active draft. The same editors hold weak references and borrow the draft during each synchronous read or write. Reset or a type change replaces the draft and retires its controls. Created instances retain their own property values and share the loaded texture.
 
 At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build.
 

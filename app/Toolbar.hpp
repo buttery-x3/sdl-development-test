@@ -28,6 +28,8 @@ public:
         UI::WidgetOptions widget = {}; ///< Shared policies for this protected toolbar.
         UI::LayoutOptions layout = {}; ///< Size, position, padding and parent measurement.
         UI::Canvas& canvas; ///< Owning canvas, used to raise reopened windows.
+        UI::Window& creator; ///< Protected Create window retained when closed.
+        UI::Window& editor; ///< Protected Edit window retained when closed.
         UI::Window& inspector; ///< Protected, hide-on-close sibling.
     };
 
@@ -38,7 +40,7 @@ public:
      */
     Toolbar(UI::ThemeHandle selected, const Options& options)
         : Panel(selected, options.widget, options.layout, {}, {30, 39, 53, 255}),
-          canvas(options.canvas), inspector(options.inspector),
+          canvas(options.canvas), creator(options.creator), editor(options.editor), inspector(options.inspector),
           tools(createChild<UI::Container>({
               .widget = {.name = "Tools"},
               .layout = {
@@ -47,17 +49,24 @@ public:
               },
               .direction = UI::Direction::Vertical, .spacing = 6
           })),
-          inspect(addTool("Inspector", Symbol::Info, true))
+          inspect(addTool("Inspector", Symbol::Info, true)),
+          create(addTool("Create", Symbol::Document, true)),
+          edit(addTool("Edit", Symbol::Pen, true))
     {
-        addTool("Create", Symbol::Document, false);
-        addTool("Edit", Symbol::Pen, false);
         setStrata(UI::Strata::High);
-        inspect.clicked.subscribe(*this, &Toolbar::toggleInspector);
+        inspect.clicked.subscribe(*this, [this](auto&) { toggle(inspector); });
+        create.clicked.subscribe(*this, [this](auto&) { toggle(creator); });
+        edit.clicked.subscribe(*this, [this](auto&) { toggle(editor); });
         refresh();
     }
 
     /// Mirror visibility after input, including a title-bar close. Folded windows are still open.
-    void refresh() { inspect.setSelected(inspector.isVisible()); }
+    void refresh()
+    {
+        inspect.setSelected(inspector.isVisible());
+        create.setSelected(creator.isVisible());
+        edit.setSelected(editor.isVisible());
+    }
 
 private:
     /// Original line symbols drawn on a 24-unit grid.
@@ -176,17 +185,21 @@ private:
         return button;
     }
 
-    /// Toggle the protected inspector and raise it above other windows when reopened.
-    void toggleInspector(UI::Button&)
+    /// @param window Protected window to toggle and raise when reopened.
+    void toggle(UI::Window& window)
     {
-        inspector.toggleVisibility();
-        if (inspector.isVisible())
-            canvas.bringToFront(inspector);
+        window.toggleVisibility();
+        if (window.isVisible())
+            canvas.bringToFront(window);
         refresh();
     }
 
-    UI::Canvas& canvas; ///< Owner of this toolbar and the inspector.
+    UI::Canvas& canvas; ///< Owner of this toolbar and its windows.
+    UI::Window& creator; ///< App-created sibling retaining its draft while hidden.
+    UI::Window& editor; ///< App-created sibling retained while hidden.
     UI::Window& inspector; ///< App-created sibling retained while hidden.
     UI::Container& tools; ///< Owned vertical stack.
     UI::Button& inspect; ///< Reflects inspector visibility.
+    UI::Button& create; ///< Reflects Create window visibility.
+    UI::Button& edit; ///< Reflects Edit window visibility.
 };

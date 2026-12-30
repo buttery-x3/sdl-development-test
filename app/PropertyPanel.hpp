@@ -1,11 +1,11 @@
 /**
  * @file
- * @brief Generate read-only rows and nested groups from reflected data.
+ * @brief Generate readouts or editors and nested groups from reflected data.
  * @ingroup sandbox
  */
 #pragma once
 
-#include "PropertyBinding.hpp"
+#include "PropertyEditors.hpp"
 #include "PropertyDisplay.hpp"
 #include "PropertyRow.hpp"
 #include <algorithm>
@@ -14,19 +14,24 @@
 #include <vector>
 
 /**
- * @brief Reuse one column of readouts while the reflected root type stays the same.
+ * @brief Reuse readouts by type and regenerate editable columns on target changes.
  * @ingroup sandbox
- * Supply a fresh view on each refresh. Only descriptors, widgets and display caches
- * survive the call. The replaceable column retires at EndFrame on a type change.
+ * refresh(view) displays borrowed data. edit(target) starts a new session and refresh()
+ * follows that target. The old column becomes inactive immediately and retires at EndFrame.
  */
 class PropertyPanel : public UI::Container
 {
 public:
+    /// Editing requires an explicit target. Read-only panels never generate input controls.
+    enum class Mode { ReadOnly, Editable };
+
     /// Shared layout and application-specific text for the root and empty states.
     struct Options
     {
         UI::WidgetOptions widget = {}; ///< Shared widget policies.
         UI::LayoutOptions layout = {}; ///< Bounds of the persistent panel.
+        Mode mode = Mode::ReadOnly; ///< Fixed for this panel.
+        bool showType = true; ///< Omit the type row when a separate chooser identifies the type.
         std::string heading = {}; ///< Optional heading above the type row.
         std::string emptyText = {}; ///< Optional message when no root is supplied.
     };
@@ -37,7 +42,7 @@ public:
      */
     PropertyPanel(UI::ThemeHandle selected, const Options& options)
         : Container(selected, {.widget = options.widget, .layout = options.layout}),
-          rootHeading(options.heading), emptyText(options.emptyText) {}
+          mode(options.mode), showType(options.showType), rootHeading(options.heading), emptyText(options.emptyText) {}
 
     /**
      * @brief Refresh readouts synchronously, building widgets only when the type changes.
@@ -47,7 +52,40 @@ public:
      */
     bool refresh(const Reflection::Value& root)
     {
-        if ((!column || root.type() != displayedType) && !rebuild(root.type()))
+        if (mode != Mode::ReadOnly)
+            return false;
+        return updateFields(root);
+    }
+
+    /**
+     * @brief Retire the previous editors even when the new target has the same type.
+     * @param next Original object or draft for every editor on the new column.
+     * @return Whether the editable column or empty state could be displayed.
+     */
+    bool edit(PropertyTarget next)
+    {
+        if (mode != Mode::Editable)
+            return false;
+        target = next;
+        return target.withRoot([this](const Reflection::Value& root) { return updateFields(root, true); });
+    }
+
+    /// @return Whether the current editable target or expired-target message is up to date.
+    bool refresh()
+    {
+        return mode == Mode::Editable &&
+               target.withRoot([this](const Reflection::Value& root) { return updateFields(root); });
+    }
+
+private:
+    /**
+     * @param root Fresh data for this traversal only.
+     * @param replace Rebuild even if the previous column described the same type.
+     * @return Whether construction and every field update succeeded.
+     */
+    bool updateFields(const Reflection::Value& root, bool replace = false)
+    {
+        if ((replace || !column || root.type() != displayedType) && !rebuild(root))
             return false;
         for (auto& field : fields)
             if (!field.refresh(field.binding.read(root)))
@@ -55,7 +93,6 @@ public:
         return true;
     }
 
-private:
     /// Confine long readouts to their allocated slot, including the first frame after rebinding.
     class ValueLabel : public UI::Label
     {
@@ -96,6 +133,7 @@ private:
     {
         PropertyBinding binding; ///< Complete path, independent of any inspected instance.
         std::vector<Field> children = {}; ///< Nested fields share one read of their owner per refresh.
+        PropertyEditor* editor = nullptr; ///< Row-owned only for editable, supported leaves.
         UI::Label* label = nullptr; ///< Column-owned value label for a leaf only.
         UI::Panel* swatch = nullptr; ///< Optional column-owned tint sample beside the RGBA value.
         std::string displayed; ///< Last text accepted by SDL_ttf.
@@ -107,6 +145,8 @@ private:
          */
         bool refresh(const Reflection::Value& value)
         {
+            if (editor)
+                return editor->refresh(value);
             if (!label)
             {
                 if (!value)
@@ -132,11 +172,12 @@ private:
 
     /**
      * @brief Retire the old column at EndFrame and build the new type's rows once.
-     * @param type Runtime description or nullptr for the empty-selection message.
+     * @param root Current root view or an empty view for the empty-selection message.
      * @return False if retiring the old column or updating the type label failed.
      */
-    bool rebuild(const Reflection::Type* type)
+    bool rebuild(const Reflection::Value& root)
     {
+        const auto* type = root.type();
         if (column && !column->destroy())
             return false;
         fields.clear();
@@ -144,7 +185,7 @@ private:
         column = &createChild<UI::Container>({
             .widget = {
                 .name = "Properties",
-                .hitTestMode = UI::HitTestMode::Disabled,
+                .hitTestMode = mode == Mode::Editable ? UI::HitTestMode::ChildrenOnly : UI::HitTestMode::Disabled,
                 .allowDirectDestruction = true
             },
             .layout = {
@@ -161,10 +202,10 @@ private:
         }
         if (!rootHeading.empty())
             heading(rootHeading, 0);
-        if (!row("Type", 0).setText(type->name().data()))
+        if (showType && !readout(row("Type", 0)).setText(type->name().data()))
             return false;
         std::vector<const Reflection::Type*> path;
-        populate(*type, fields, path, nullptr);
+        populate(*type, fields, path, nullptr, root);
         displayedType = type;
         return true;
     }
@@ -173,11 +214,13 @@ private:
      * @brief Group inherited scalar fields by declaring class and expand nested descriptions.
      * @param type Description whose property list already includes all inherited fields.
      * @param output Bindings for this level of the property tree.
+     * @param owner Current containing view, used to check writable access on editable panels.
      * @param parent Path to the containing group, or nullptr at the root.
      * @param path Enclosing descriptions. Stop at a repeated type to avoid recursive getters.
      */
     void populate(const Reflection::Type& type, std::vector<Field>& output,
-                  std::vector<const Reflection::Type*>& path, const PropertyBinding* parent)
+                  std::vector<const Reflection::Type*>& path, const PropertyBinding* parent,
+                  const Reflection::Value& owner)
     {
         const auto depth = static_cast<unsigned>(path.size());
         path.push_back(&type);
@@ -192,7 +235,8 @@ private:
                 std::find(path.begin(), path.end(), &property.type()) == path.end())
             {
                 heading(caption, depth);
-                populate(property.type(), field.children, path, &field.binding);
+                populate(property.type(), field.children, path, &field.binding,
+                         mode == Mode::Editable ? property.read(owner) : Reflection::Value{});
                 section = nullptr;
                 continue;
             }
@@ -205,8 +249,15 @@ private:
                 heading(PropertyDisplay::caption(declaring->name()), 0);
             section = declaring;
 
+            auto& area = row(caption, depth);
+            if (mode == Mode::Editable)
+            {
+                field.editor = PropertyEditors::create(area, field.binding, target, owner);
+                if (field.editor)
+                    continue;
+            }
             const bool colour = property.type().native() == typeid(SDL_Color);
-            field.label = &row(caption, depth, colour ? &field.swatch : nullptr);
+            field.label = &readout(area, colour ? &field.swatch : nullptr);
         }
         path.pop_back();
     }
@@ -230,13 +281,12 @@ private:
     }
 
     /**
-     * @brief Add a passive value label to a protected property row.
+     * @brief Allocate the same control area for labels and generated editors.
      * @param caption Human-readable label copied during construction.
      * @param depth First-level rows align with the root. Further nesting indents the caption.
-     * @param swatch Optional destination for the borrowed colour sample.
-     * @return Borrowed label owned by the new row.
+     * @return Row-owned content panel.
      */
-    UI::Label& row(const std::string& caption, unsigned depth, UI::Panel** swatch = nullptr)
+    UI::Panel& row(const std::string& caption, unsigned depth)
     {
         const float indent = depth > 1 ? (depth - 1) * 10.0f : 0;
         auto& property = column->createChild<PropertyRow>({
@@ -247,7 +297,16 @@ private:
             },
             .caption = caption.c_str()
         });
-        auto& area = property.content();
+        return property.content();
+    }
+
+    /**
+     * @param area Control panel provided by the row.
+     * @param swatch Optional destination for the borrowed colour sample.
+     * @return Borrowed passive value label owned by the row.
+     */
+    UI::Label& readout(UI::Panel& area, UI::Panel** swatch = nullptr)
+    {
         if (swatch)
             *swatch = &area.createChild<UI::Panel>({
                 .widget = {.name = "Tint"},
@@ -266,6 +325,9 @@ private:
         });
     }
 
+    Mode mode; ///< Controls input generation and hit testing.
+    bool showType; ///< Display the reflected name above the fields.
+    PropertyTarget target; ///< Original target for this editable column.
     std::string rootHeading; ///< Application-supplied root caption.
     std::string emptyText; ///< Message used when the target is unavailable.
     UI::Container* column = nullptr; ///< Panel-owned branch replaced on type changes.

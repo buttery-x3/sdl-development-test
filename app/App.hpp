@@ -15,7 +15,8 @@
 #include "ReflectionDemo.hpp"
 #include "Resources.hpp"
 #include "InspectorWindow.hpp"
-#include "NumberInputDemo.hpp"
+#include "EditWindow.hpp"
+#include "CreateWindow.hpp"
 #include "Toolbar.hpp"
 #include "Theme.hpp"
 #include "Selection.hpp"
@@ -68,7 +69,8 @@ public:
         const auto extent = canvas->size();
         world.emplace();
         auto* spark = AppTextures::spark();
-        ReflectionDemo::runCatalogue(spark);
+        catalogue.emplace(Composition::createCatalogue());
+        ReflectionDemo::runCatalogue(*catalogue, spark);
         auto& orange = world->create<Framework::Sprite>({
             .object = {.name = "Orange Spark"},
             .transform = {.position = {extent.width * 0.35f, extent.height * 0.55f}, .scale = {4, 4}},
@@ -115,6 +117,37 @@ public:
                 .defaultCollapseButton = true
             }
         });
+        editor = &canvas->create<EditWindow>({
+            .widget = {.name = "Edit"},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(354), .height = UI::Dimension::dynamic()},
+                .position = UI::Position::manual({.x = 84, .y = 24}),
+                .padding = UI::Padding::uniform(14)
+            },
+            .title = {.value = "Edit"},
+            .behaviour = {
+                .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+                .allowsMoving = true, .defaultCollapseButton = true
+            },
+            .selection = selection
+        });
+        editor->hide();
+        creator = &canvas->create<CreateWindow>({
+            .widget = {.name = "Create"},
+            .layout = {
+                .size = {.width = UI::Dimension::fixed(354), .height = UI::Dimension::dynamic()},
+                .position = UI::Position::aligned({.anchor = UI::Point::Top, .alignment = UI::Point::Top,
+                    .offset = {.y = 24}}),
+                .padding = UI::Padding::uniform(14)
+            },
+            .title = {.value = "Create"},
+            .behaviour = {
+                .defaultCloseButton = true, .closeBehaviour = UI::CloseBehaviour::Hide,
+                .allowsMoving = true, .defaultCollapseButton = true
+            },
+            .catalogue = *catalogue, .world = *world, .selection = selection
+        });
+        creator->hide();
         toolbar = &canvas->create<Toolbar>({
             .widget = {.name = "Toolbar"},
             .layout = {
@@ -127,21 +160,8 @@ public:
                 .padding = UI::Padding::none()
             },
             .canvas = *canvas,
-            .inspector = *inspector
+            .creator = *creator, .editor = *editor, .inspector = *inspector
         });
-        auto& demo = canvas->create<NumberInputDemo>({
-            .widget = {.name = "Number inputs", .allowDirectDestruction = true},
-            .layout = {
-                .size = {.width = UI::Dimension::fixed(288), .height = UI::Dimension::dynamic()},
-                .position = UI::Position::manual({.x = 76, .y = 24}),
-                .padding = UI::Padding::uniform(16)
-            },
-            .title = {.value = "Number inputs"},
-            .behaviour = {
-                .defaultCloseButton = true, .allowsMoving = true, .defaultCollapseButton = true
-            }
-        });
-        demo.populate(orange, blue, orangeRotationSpeed);
         return inspector->refresh(selection);
     }
 
@@ -154,23 +174,20 @@ public:
         canvas->handleInput(event);
     }
 
-    /// Resolve selection and animation before sampling the inspector's live values.
+    /// Resolve selection and animation before sampling the live property panels.
     void update() override
     {
         selection.refresh();
         const double seconds = EngineTime::runtime();
         if (auto* orange = orangeSpark.get())
-			{
-				orange->transform.rotation +=
-					orangeRotationSpeed * EngineTime::deltaTime();
-
-				orange->transform.rotation =
-					std::fmod(orange->transform.rotation, 360.0);
-			}
+            orange->transform.rotation = std::fmod(orange->transform.rotation +
+                                                   orangeRotationSpeed * EngineTime::deltaTime(), 360.0);
         if (auto* blue = blueSpark.get())
             blue->transform.rotation = std::fmod(seconds * -55.0, 360.0);
 
         toolbar->refresh();
+        if (!editor->refresh())
+            SDL_Log("Editor update failed: %s", SDL_GetError());
         if (!inspector->refresh(selection))
             SDL_Log("Inspector update failed: %s", SDL_GetError());
     }
@@ -184,13 +201,16 @@ public:
     /// Release widget and sprite references before unloading assets.
     void shutdown() override
     {
-        selection.clear();
         toolbar = nullptr;
         inspector = nullptr;
+        creator = nullptr;
+        editor = nullptr;
         canvas.reset();
+        selection.clear();
         orangeSpark = {};
         blueSpark = {};
         world.reset();
+        catalogue.reset();
     }
 
     /// Unload shared fonts and textures after shutdown.
@@ -199,12 +219,15 @@ public:
 private:
     static constexpr const char* title = "Toaster Sandbox"; ///< Shared host and sandbox title.
     std::optional<Framework::World2D> world; ///< Constructed at init and released before textures unload.
+    std::optional<Composition::Catalogue> catalogue; ///< Built after assets load and retained through canvas teardown.
     Graphics::Renderer2D renderer; ///< Borrowed by the composition viewport.
-	double orangeRotationSpeed = 30.0; ///< Orange spark rotation in degrees per second.
+    static constexpr double orangeRotationSpeed = 30.0; ///< Orange spark rotation in degrees per second.
     Framework::ObjectHandle<Framework::Sprite> orangeSpark; ///< Clockwise world sprite.
     Framework::ObjectHandle<Framework::Sprite> blueSpark; ///< Translucent counterclockwise world sprite.
     Selection selection; ///< Current editor target, independent of the sprite animation handles.
     std::unique_ptr<UI::Canvas> canvas; ///< Owns the viewport and windows. Released before the world.
+    CreateWindow* creator = nullptr; ///< Protected canvas child retaining the draft while hidden.
+    EditWindow* editor = nullptr; ///< Protected canvas child, borrowed until shutdown.
     InspectorWindow* inspector = nullptr; ///< Protected canvas child, borrowed until shutdown.
     Toolbar* toolbar = nullptr; ///< Protected canvas overlay, borrowed until shutdown.
 };
