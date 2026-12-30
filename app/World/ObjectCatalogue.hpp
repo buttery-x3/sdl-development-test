@@ -28,7 +28,7 @@ namespace Editor
     /**
      * @brief Start new sprites at world origin regardless of the viewport size.
      * @pre Load the core assets before building the catalogue.
-     * @return Choices whose defaults borrow the spark texture until resource unload.
+     * @return Choices whose defaults store the spark ID without retaining its data.
      */
     inline ObjectCatalogue createObjectCatalogue()
     {
@@ -36,7 +36,7 @@ namespace Editor
         catalogue.add<Framework::Sprite>({
             .object = {.name = "New Sprite"},
             .transform = {.position = {0, 0}, .scale = {3, 3}},
-            .appearance = {.texture = Textures::spark()}
+            .appearance = {.texture = Textures::spark}
         });
         return catalogue;
     }

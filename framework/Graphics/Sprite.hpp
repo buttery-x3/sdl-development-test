@@ -6,6 +6,8 @@
 #pragma once
 
 #include "Graphics.hpp"
+#include "Texture.hpp"
+#include "../Resources/ResourceRef.hpp"
 #include "../Transform2D.hpp"
 #include <array>
 
@@ -18,7 +20,7 @@ namespace Graphics
      */
     struct SpriteAppearance
     {
-        SDL_Texture* texture = nullptr; ///< Borrowed from a loaded Texture. Stop drawing before unload.
+        Framework::ResourceRef<Texture> texture = {}; ///< Activated by World or explicitly for immediate drawing.
         SDL_FPoint anchor = {0.5f, 0.5f}; ///< Rotation pivot in image fractions, from (0,0) top left to (1,1) bottom right.
         SDL_Color colour = {255, 255, 255, 255}; ///< RGBA multipliers. Opaque white preserves the source image.
 
@@ -29,7 +31,7 @@ namespace Graphics
         static void reflect(Reflection::Builder<SpriteAppearance>& type)
         {
             type.name("SpriteAppearance");
-            type.readOnly("texture", &SpriteAppearance::texture);
+            type.property("texture", &SpriteAppearance::texture);
             type.property("anchor", &SpriteAppearance::anchor, {
                 .description = "Pivot in image fractions. (0, 0) is the top left and (1, 1) the bottom right."
             });
@@ -39,10 +41,11 @@ namespace Graphics
         /// @return Unscaled image rectangle relative to the anchor, or an empty rectangle without a texture.
         SDL_FRect localBounds() const
         {
-            if (!texture)
+            auto* image = texture.get();
+            if (!image)
                 return {};
-            const float width = static_cast<float>(texture->w);
-            const float height = static_cast<float>(texture->h);
+            const float width = static_cast<float>(image->get()->w);
+            const float height = static_cast<float>(image->get()->h);
             return {-anchor.x * width, -anchor.y * height, width, height};
         }
 
@@ -62,7 +65,7 @@ namespace Graphics
     };
 
     /**
-     * @brief Standalone drawable with no world membership or resource ownership.
+     * @brief Standalone drawable with explicit texture activation and no world membership.
      * @ingroup graphics
      */
     struct Sprite
@@ -78,20 +81,25 @@ namespace Graphics
     /**
      * @brief Draw a complete image at a supplied transform on the main thread.
      * @param transform Renderer-space anchor position, nonnegative scale and clockwise rotation.
-     * @param appearance Image and tint borrowing a texture created for target.
+     * @param appearance Image and tint with an active texture created for target.
      * @param target Borrowed renderer, defaulting to the framework renderer.
-     * @return True on success, including an invisible sprite. Check SDL_GetError() on failure.
+     * @return True on success, including an invisible or unassigned sprite. Check SDL_GetError() on failure.
      * @note Draw order controls overlap. Restore shared texture modulation even if rendering fails.
      * @code
-     * Graphics::draw({.position = {120, 80}, .rotation = 45}, {.texture = Editor::Textures::spark()});
+     * Graphics::SpriteAppearance image{.texture = {"particles/spark_2.png"}};
+     * image.texture.activate();
+     * Graphics::draw({.position = {120, 80}, .rotation = 45}, image);
      * @endcode
      */
     inline bool draw(const Framework::Transform2D& transform, const SpriteAppearance& appearance,
                      SDL_Renderer* target = renderer())
     {
-        auto* texture = appearance.texture;
-        if (!texture)
-            return SDL_SetError("Sprite requires a loaded texture");
+        if (appearance.texture.id().empty())
+            return true;
+        auto* image = appearance.texture.get();
+        if (!image)
+            return SDL_SetError("Activate the sprite texture before drawing");
+        auto* texture = image->get();
         if (transform.scale.x < 0 || transform.scale.y < 0)
             return SDL_SetError("Sprite scale must be nonnegative");
         if (!appearance.colour.a || !transform.scale.x || !transform.scale.y)

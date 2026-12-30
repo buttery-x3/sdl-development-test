@@ -74,9 +74,9 @@ namespace Editor
             // Place the sprites once. Resizing the host leaves their world coordinates intact.
             const auto extent = canvas->size();
             world.emplace();
-            auto* spark = Textures::spark();
+            const auto& spark = Textures::spark;
             catalogue.emplace(createObjectCatalogue());
-            ReflectionDemo::runCatalogue(*catalogue, spark);
+            ReflectionDemo::runCatalogue(*catalogue, spark.get());
             auto& orange = world->create<Framework::Sprite>({
                 .object = {.name = "Orange Spark"},
                 .transform = {.position = {extent.width * 0.35f, extent.height * 0.55f}, .scale = {4, 4}},

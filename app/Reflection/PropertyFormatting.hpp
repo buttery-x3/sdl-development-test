@@ -149,8 +149,8 @@ namespace Editor
                 return std::to_string(*integer) + unit;
             if (auto* id = value.get<Framework::ObjectID>())
                 return std::to_string(id->index) + " / " + std::to_string(id->generation);
-            if (auto* texture = value.get<SDL_Texture*>())
-                return *texture ? "Loaded" : "None";
+            if (auto* asset = value.get<Framework::ResourceReference>())
+                return asset->id().empty() ? "None" : asset->id().path();
 
             if (auto* point = value.get<SDL_FPoint>())
                 return decimal(point->x) + ", " + decimal(point->y);

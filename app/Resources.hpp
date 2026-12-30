@@ -17,7 +17,7 @@ namespace Editor
      */
     namespace Resources
     {
-        inline Framework::ResourceCollection core; ///< Owns assets shared throughout the sandbox.
+        inline Framework::ResourceCollection core; ///< Retains assets shared throughout the sandbox.
     }
 
     /** @brief Stable references to the core collection's fonts. Borrow sizes between load and unload.
@@ -25,20 +25,43 @@ namespace Editor
      */
     namespace Fonts
     {
+        /**
+         * @brief Borrow cached variants from a face retained by the editor.
+         * @ingroup sandbox
+         */
+        struct Face
+        {
+            const Framework::ResourceRef<Graphics::Font>& font; ///< Stable core preload entry.
+
+            /// @param size Positive point size.
+            /// @return Shared plain variant until core unload, or null on failure.
+            TTF_Font* operator()(float size) const { return (*this)(Graphics::FontOptions{.size = size}); }
+
+            /// @param options Size and style settings for this request.
+            /// @return Shared variant until core unload, or null on failure.
+            TTF_Font* operator()(Graphics::FontOptions options) const
+            {
+                if (auto* loaded = font.get())
+                    return (*loaded)(options);
+                SDL_SetError("Load the editor fonts before requesting a variant");
+                return nullptr;
+            }
+        };
+
         /// Proportional interface text.
-        inline auto& regular = Resources::core.create<Graphics::Font>("assets/fonts/Inter-Regular.ttf");
+        inline const Face regular{Resources::core.add<Graphics::Font>("fonts/Inter-Regular.ttf")};
         /// Semibold window titles.
-        inline auto& heading = Resources::core.create<Graphics::Font>("assets/fonts/Inter-SemiBold.ttf", 17);
+        inline const Face heading{Resources::core.add<Graphics::Font>("fonts/Inter-SemiBold.ttf")};
         /// Fixed-width text for diagnostics.
-        inline auto& mono = Resources::core.create<Graphics::Font>("assets/fonts/IBMPlexMono-Regular.ttf", 13);
+        inline const Face mono{Resources::core.add<Graphics::Font>("fonts/IBMPlexMono-Regular.ttf")};
     }
 
-    /** @brief Images shared by sandbox sprites while the core collection is loaded.
+    /** @brief Named defaults copied into sprite drafts as inactive IDs.
      *  @ingroup sandbox
      */
     namespace Textures
     {
-        /// White spark with transparent edges, suitable for tinting.
-        inline auto& spark = Resources::core.create<Graphics::Texture>("assets/particles/spark_2.png");
+        /// Preload the editor's default image. Each live sprite retains its own claim.
+        inline const auto& spark = Resources::core.add<Graphics::Texture>("particles/spark_2.png");
     }
 }

@@ -1,40 +1,37 @@
 /**
  * @file
- * @brief Lifecycle contract for collection-owned assets.
- * @ingroup core
+ * @defgroup resources Resources
+ * @brief Share packaged assets across applications, worlds and preload groups.
  */
 #pragma once
 
 #include <string>
 #include <utility>
 
-// Implement the load and unload hooks here so a collection can manage different asset types together.
+// Implement the load and unload hooks here so a manager can manage different asset types together.
 namespace Framework
 {
     /**
-     * @brief A persistent asset definition whose loaded data has a shorter lifetime.
-     * @ingroup core
-     * Constructors only record settings. ResourceCollection manages the data while
+     * @brief One loaded asset in a manager cache.
+     * @ingroup resources
+     * ResourceManager manages the data while
      * graphics services are available. Derived types expose their own accessors.
      */
     class Resource
     {
-        friend class ResourceCollection;
+        friend class ResourceManager;
 
     public:
-        /// Destroy through the collection's owning base pointer after unloading.
+        /// Destroy through the manager's owning base pointer after unloading.
         virtual ~Resource() = default;
-        /// Resource addresses stay fixed for the lifetime of the collection.
+        /// Resource addresses stay fixed for the lifetime of the cache entry.
         Resource(const Resource&) = delete;
         /// Prevent replacing a registered definition or its loaded data.
         Resource& operator=(const Resource&) = delete;
 
     protected:
-        /**
-         * @brief Record an asset without opening it or calling SDL.
-         * @param path File relative to the executable or web filesystem root.
-         */
-        explicit Resource(std::string path) : path(std::move(path)) {}
+        /// Loading is separate so the manager can clean up a partially loaded resource.
+        Resource() = default;
 
     private:
         /**
@@ -45,8 +42,6 @@ namespace Framework
         virtual bool load(const std::string& file) = 0;
 
         /// Release data, including any partial state left by a failed load.
-        virtual void unload() = 0;
-
-        std::string path; ///< Relative path retained across unload and reload.
+        virtual void unload() noexcept = 0;
     };
 }

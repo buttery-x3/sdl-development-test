@@ -21,7 +21,7 @@ namespace Framework
      * @ingroup world
      * @tparam W Concrete world accepting the selected type.
      * Moving transfers ownership without relocating the options. Destroying or replacing
-     * the draft invalidates its views. Resources referenced by pointer remain borrowed.
+     * the draft invalidates its views. Resource references copy their IDs without activating.
      */
     template<class W>
     class ObjectDraft
@@ -155,7 +155,7 @@ namespace Framework
         /**
          * @brief Validate the choice before publishing it. No world instance is needed.
          * @tparam T Concrete reflected object supported by W.
-         * @param defaults Copied into each new draft. Keep borrowed assets loaded through use.
+         * @param defaults Copied into each new draft. Resource acquisition waits for world creation.
          * @throws std::logic_error For invalid descriptions or duplicate object names.
          */
         template<std::derived_from<Object> T>

@@ -21,19 +21,13 @@ namespace Graphics
     class Texture : public Framework::Resource
     {
     public:
-        /**
-         * @brief Register an image without touching the renderer during static initialisation.
-         * @param path PNG path relative to the application base directory.
-         */
-        explicit Texture(std::string path) : Resource(std::move(path)) {}
-
-        /// @return Borrowed texture until collection unload, or nullptr while unloaded.
-        SDL_Texture* operator()() const { return handle.get(); }
+        /// @return Borrowed texture until manager eviction, or nullptr while unloaded.
+        SDL_Texture* get() const { return handle.get(); }
 
     private:
         /**
          * @brief Decode the PNG, upload it once and release the temporary CPU surface.
-         * @param file Resolved path supplied by the resource collection.
+         * @param file Resolved path supplied by the resource manager.
          * @return True when the renderer texture is ready for alpha-blended drawing.
          */
         bool load(const std::string& file) override
@@ -53,7 +47,7 @@ namespace Graphics
         }
 
         /// Release the texture after sprites stop using it and before renderer shutdown.
-        void unload() override { handle.reset(); }
+        void unload() noexcept override { handle.reset(); }
 
         /// Exclusive owner of the renderer resource while loaded.
         std::unique_ptr<SDL_Texture, decltype(&SDL_DestroyTexture)> handle{nullptr, SDL_DestroyTexture};

@@ -19,22 +19,20 @@ add_custom_target(docs
 
 target_compile_options(sandbox PRIVATE -Wall -Wextra)
 
-set(app_assets
-    assets/fonts/IBMPlexMono-Regular.ttf
-    assets/fonts/OFL.txt
-    assets/fonts/Inter-Regular.ttf
-    assets/fonts/Inter-SemiBold.ttf
-    assets/fonts/Inter-LICENSE.txt
-    assets/particles/spark_2.png
-)
+# The same assets-relative IDs work in the native folder and the web filesystem.
+file(GLOB_RECURSE app_assets CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
+    "assets/*")
 
 if(EMSCRIPTEN)
     # Native Wasm exceptions must be enabled for both compilation and final linking.
     target_compile_options(sandbox PRIVATE -fwasm-exceptions --use-port=sdl3 --use-port=sdl3_ttf)
     target_link_options(sandbox PRIVATE -fwasm-exceptions --use-port=sdl3 --use-port=sdl3_ttf)
+    # Embed the directory once so the command line stays short as the library grows.
+    target_link_options(sandbox PRIVATE "SHELL:--embed-file '${CMAKE_CURRENT_SOURCE_DIR}/assets@/assets'")
+    # Removing a file must also trigger a relink.
+    file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/embedded-assets.txt" CONTENT "${app_assets}")
+    set_property(TARGET sandbox APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/embedded-assets.txt")
     foreach(asset IN LISTS app_assets)
-        # Keep each flag paired with its path when CMake de-duplicates options.
-        target_link_options(sandbox PRIVATE "SHELL:--embed-file '${CMAKE_CURRENT_SOURCE_DIR}/${asset}@/${asset}'")
         set_property(TARGET sandbox APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/${asset}")
     endforeach()
 	target_link_options(sandbox PRIVATE
@@ -50,8 +48,26 @@ else()
     find_package(SDL3 3.4 REQUIRED)
     find_package(SDL3_ttf REQUIRED)
     target_link_libraries(sandbox PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf)
+    # Only prune files previously copied by this build. Leave unrelated output alone.
+    set(asset_list "${CMAKE_CURRENT_BINARY_DIR}/packaged-assets.txt")
+    if(EXISTS "${asset_list}")
+        file(STRINGS "${asset_list}" previous_assets ENCODING UTF-8)
+        foreach(asset IN LISTS previous_assets)
+            if(NOT asset IN_LIST app_assets AND asset MATCHES "^assets/" AND
+               NOT asset MATCHES "[.][.]" AND NOT asset MATCHES ":")
+                file(REAL_PATH "${CMAKE_CURRENT_BINARY_DIR}/${asset}" previous_path)
+                set(output_root "${CMAKE_CURRENT_BINARY_DIR}/assets")
+                cmake_path(IS_PREFIX output_root "${previous_path}" NORMALIZE inside_assets)
+                if(inside_assets AND NOT IS_DIRECTORY "${previous_path}")
+                    file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/${asset}")
+                endif()
+            endif()
+        endforeach()
+    endif()
+    file(WRITE "${asset_list}" "")
     # Mirror the asset path under the native build directory for SDL_GetBasePath().
     foreach(asset IN LISTS app_assets)
         configure_file("${asset}" "${asset}" COPYONLY)
+        file(APPEND "${asset_list}" "${asset}\n")
     endforeach()
 endif()

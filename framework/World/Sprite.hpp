@@ -11,12 +11,12 @@
 namespace Framework
 {
     /**
-     * @brief World sprite with independent placement and a borrowed texture.
+     * @brief World sprite with independent placement and an active texture reference.
      * @ingroup world
      * @code
      * auto& spark = world.create<Framework::Sprite>({
      *     .object = {.name = "Spark"}, .transform = {.scale = {4, 4}},
-     *     .visual = {.zIndex = 10}, .appearance = {.texture = Editor::Textures::spark()}
+     *     .visual = {.zIndex = 10}, .appearance = {.texture = Editor::Textures::spark}
      * });
      * spark.setZIndex(20);
      * @endcode
@@ -27,7 +27,7 @@ namespace Framework
 
     public:
         /**
-         * @brief Settings copied when this sprite joins a world. The texture remains borrowed.
+         * @brief Settings copied when this sprite joins a world. The draft stores only an ID.
          * @code
          * Framework::Sprite::Options draft;
          * auto options = Reflection::view(draft);
@@ -39,7 +39,7 @@ namespace Framework
             ObjectOptions object = {}; ///< Common editable object settings.
             Transform2D transform = {}; ///< Initial world placement.
             VisualOptions visual = {}; ///< Initial visibility, picking and drawing priority.
-            Graphics::SpriteAppearance appearance = {}; ///< Borrowed texture, anchor and tint.
+            Graphics::SpriteAppearance appearance = {}; ///< Texture ID, anchor and tint.
 
             /**
              * @brief Describe Sprite.Options properties once for inspection.
@@ -55,7 +55,7 @@ namespace Framework
             }
         };
 
-        Graphics::SpriteAppearance appearance; ///< Live properties. The texture must outlive drawing.
+        Graphics::SpriteAppearance appearance; ///< Live assignments acquire replacement textures before release.
 
         /**
          * @brief Describe Sprite properties once for inspection.

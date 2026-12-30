@@ -79,7 +79,7 @@ sdl-development-test/
 │   ├── Graphics/            # Scene ordering, rendering, text engine, fonts and textures
 │   ├── Input/               # SDL translation, polling and application input events
 │   ├── Reflection/          # Type descriptions, property paths and checked access
-│   ├── Resources/           # Asset ownership and ordered loading
+│   ├── Resources/           # Typed resource IDs, caching and preload groups
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
 │   └── World/               # Object ownership, handles, catalogues and property targets
@@ -282,14 +282,14 @@ At startup the [reflection demo](app/Demos/ReflectionDemo.hpp) logs the orange s
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
 
-World creation options group the owned name under `.object`. Spatial drafts add `.transform`, and sprite drafts also expose `.visual` and `.appearance`. Edit the group containing a property. Creating an instance copies the draft values while retaining a borrowed texture.
+World creation options group the owned name under `.object`. Spatial drafts add `.transform`, and sprite drafts also expose `.visual` and `.appearance`. Edit the group containing a property. Drafts store texture IDs. World creation activates the live copy before publishing the object.
 
 ```cpp
 Framework::Sprite::Options draft;
 auto options = Reflection::view(draft);
 options.read("object").set(Framework::Object::nameProperty, std::string{"Spark"});
 options.read("visual").set(Framework::Visual2D::zIndexProperty, 10);
-draft.appearance.texture = Editor::Textures::spark();
+draft.appearance.texture = Editor::Textures::spark;
 auto& spark = world.create<Framework::Sprite>(draft);
 Reflection::view(spark).set(Framework::Visual2D::zIndexProperty, 20);
 ```
@@ -311,9 +311,29 @@ Keep a world handle across frames and borrow again after resolving it. A direct 
 
 The [world lifetime demo](app/Demos/WorldDemo.hpp) and [graphics samples](app/Demos/GraphicsDemo.hpp) are available separately and disabled during normal use.
 
-[App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `Editor::Fonts::regular(15)` borrows a shared font until unload. Add bundled files and licences to `app_assets` in CMakeLists.txt.
+### Resources and packaging
 
-Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world sprites](framework/World/Sprite.hpp) share one [texture](framework/Graphics/Texture.hpp) borrowed through `Editor::Textures::spark()`. Each pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). [Standalone sprites](framework/Graphics/Sprite.hpp) still support immediate drawing without a world.
+Put files and licences under `assets/` and rebuild. CMake discovers the tree automatically, copies it beside the native executable and embeds it in the Web build. Everything in that folder ships. Use exact case and forward slashes relative to that folder. Both builds require SDL 3.4 or newer for PNG loading.
+
+[App resources](app/Resources.hpp) defines the editor's core preloads. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `Editor::Fonts::regular(15)` borrows a shared font until unload. The two [world sprites](framework/World/Sprite.hpp) and the editor preload share one [texture](framework/Graphics/Texture.hpp) through `Editor::Textures::spark`.
+
+A [resource reference](framework/Resources/ResourceRef.hpp) stores a typed ID. Copy construction copies only the ID. Assignment to a live field resolves the replacement synchronously and keeps the previous value if loading throws `Framework::ResourceError`. An empty ID clears the image. Register nested resource fields as writable reflected members for automatic activation. Getter snapshots are skipped.
+
+```cpp
+Framework::Sprite::Options draft{.appearance = {.texture = {"particles/spark_2.png"}}};
+Framework::ResourceCollection preload;
+preload.collect(Reflection::view(draft));
+if (preload.load())
+{
+    auto& sprite = world.create<Framework::Sprite>(draft);
+    preload.unload(); // The sprite retains the texture independently.
+    sprite.appearance.texture = {};
+}
+```
+
+Preloading is optional. The [manager](framework/Resources/ResourceManager.hpp) shares each type and ID across worlds. The last release requests an EndFrame sweep. For [standalone sprites](framework/Graphics/Sprite.hpp), call `sprite.appearance.texture.activate()` once before drawing. Keep the reference active while borrowing its data.
+
+### Rendering and selection
 
 In [App.hpp](app/App.hpp), the sparks rotate in place around their current world positions. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 

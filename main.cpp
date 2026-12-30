@@ -18,6 +18,7 @@
  * - @ref input — translate host input and poll physical keys.
  * - @ref reflection — discover types and access registered properties.
  * - @ref world — create world objects and track their lifetimes.
+ * - @ref resources - share loaded assets and preload dependencies.
  * - @ref graphics — access the shared renderer and text engine.
  * - @ref ui — build a widget tree and arrange its children.
  * - @ref sandbox — see how the example app uses these systems together.
@@ -36,6 +37,7 @@
 #include "framework/Graphics/Graphics.hpp"
 #include "framework/Input/Input.hpp"
 #include "framework/Scheduling/Scheduler.hpp"
+#include "framework/Resources/ResourceManager.hpp"
 
 /// Stable application instance borrowed by SDL callbacks until shutdown.
 static Editor::App app;
@@ -179,6 +181,7 @@ void SDL_AppQuit(void* appstate, SDL_AppResult)
         resourcesStarted = false;
         guardCallback("SDL_AppQuit / unloadResources", [] { app.unloadResources(); });
     }
+    guardCallback("SDL_AppQuit / resources", [] { Framework::resources().shutdown(); });
     guardCallback("SDL_AppQuit / graphics", [] { Graphics::shutdown(); });
 }
 

@@ -54,19 +54,11 @@ namespace Graphics
      * @brief Open one typeface at startup and cache additional variants on demand.
      * @ingroup graphics
      * @note Access on the loading thread. Each distinct combination stays cached
-     * until the owning collection unloads, so use a bounded set for animation.
+     * until the manager evicts the face, so use a bounded set for animation.
      */
     class Font : public Framework::Resource
     {
     public:
-        /**
-         * @brief Record the file and the first size to open during collection loading.
-         * @param path Asset path relative to the application base directory.
-         * @param initialSize Positive point size to preload.
-         */
-        explicit Font(std::string path, float initialSize = 16)
-            : Resource(std::move(path)), initial{.size = initialSize} {}
-
         /**
          * @brief Request a point size with all other FontOptions defaults.
          * @param points Positive finite point size.
@@ -141,9 +133,9 @@ namespace Graphics
         }
 
         /// Close every cached variant after all borrowing labels have been destroyed.
-        void unload() override { variants.clear(); }
+        void unload() noexcept override { variants.clear(); }
 
-        FontOptions initial; ///< Plain preloaded face used as the source of every copy.
+        const FontOptions initial{}; ///< Plain preloaded face used as the source of every copy.
         std::map<FontOptions, Handle> variants; ///< Owned fonts keyed by all font-level settings.
     };
 }

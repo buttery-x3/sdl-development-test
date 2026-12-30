@@ -1,91 +1,117 @@
 /**
  * @file
- * @brief Ownership and ordered loading for a group of resources.
- * @ingroup core
+ * @brief Optional preload groups for applications and scenes.
+ * @ingroup resources
  */
 #pragma once
 
-#include "Resource.hpp"
-#include <SDL3/SDL.h>
-#include <memory>
+#include "ResourceRef.hpp"
 #include <vector>
 
-// Register dependencies first. The collection unloads resources in reverse order.
+// A group retains the same entries as live objects and releases only its own claims.
 namespace Framework
 {
     /**
-     * @brief Own resource definitions and load their files in registration order.
-     * @ingroup core
+     * @brief Accumulate unique typed dependencies, then retain them together.
+     * @ingroup resources
+     * Group entries stay at stable addresses. Unload before changing the dependency list.
      * @code
-     * inline Framework::ResourceCollection core;
-     * inline auto& regular = core.create<Graphics::Font>("assets/fonts/Inter-Regular.ttf");
-     * // Call core.load() in loadResources() and core.unload() in unloadResources().
+     * Framework::ResourceCollection scene;
+     * scene.collect(Reflection::view(draft));
+     * if (scene.load())
+     *     world.create<Framework::Sprite>(draft);
+     * scene.unload();
      * @endcode
      */
     class ResourceCollection
     {
     public:
-        /// Start empty. Creating the collection does not require SDL.
-        ResourceCollection() = default;
-        /// Keep ownership and the loaded count together for the lifetime of the collection.
-        ResourceCollection(const ResourceCollection&) = delete;
-        /// Prevent replacement while other code holds references to resource definitions.
-        ResourceCollection& operator=(const ResourceCollection&) = delete;
-
         /**
-         * @brief Register an asset for the next load without performing file I/O.
-         * @tparam T Concrete Resource subclass.
-         * @tparam Args Constructor argument types.
-         * @param args Arguments forwarded to the resource constructor.
-         * @return Reference valid for the collection's lifetime, even across reloads.
+         * @tparam T Concrete loader.
+         * @param path ID relative to assets/.
+         * @return Stable group reference valid until group destruction. Access data after load().
          */
-        template<typename T, typename... Args>
-        T& create(Args&&... args)
+        template<class T>
+        const ResourceRef<T>& add(std::string path)
         {
-            auto resource = std::make_unique<T>(std::forward<Args>(args)...);
-            auto& result = *resource;
-            resources.push_back(std::move(resource));
-            return result;
+            return static_cast<const ResourceRef<T>&>(include(ResourceRef<T>{std::move(path)}));
         }
 
         /**
-         * @brief Load outstanding assets relative to SDL's base path after graphics startup.
-         * @return True when all assets are ready. Failure unloads the entire collection,
-         * including the failed resource, so a later call can retry from the beginning.
-         * @warning Finish loading before handing out borrowed data to consumers.
+         * @brief Copy dependencies from stored fields without retaining their owner or loading files.
+         * @param root Reflected draft or live object, including const views.
          */
-        bool load()
+        void collect(const Reflection::Value& root)
         {
-            std::string base;
-            if (const char* path = SDL_GetBasePath())
-                base = path;
+            visitResources(root, [&](const Reflection::Value& field) {
+                const auto& reference = *field.get<ResourceReference>();
+                if (!reference.id().empty())
+                    include(reference);
+            });
+        }
 
-            while (loaded < resources.size())
+        /// @return Number of distinct typed requirements.
+        std::size_t size() const { return entries.size(); }
+
+        /**
+         * @brief Retain all entries synchronously. Repeated loads on the same manager are harmless.
+         * @param manager Cache shared with the intended consumers.
+         * @return False after rolling back this group's claims on a load failure.
+         * @throws std::logic_error If switching managers without unloading.
+         */
+        bool load(ResourceManager& manager = resources())
+        {
+            if (auto current = owner.lock(); current && &current->owner != &manager)
+                throw std::logic_error("Unload the resource group before changing managers");
+            try
             {
-                auto& resource = *resources[loaded];
-                if (!resource.load(base + resource.path))
-                {
-                    resource.unload();
-                    unload();
-                    return false;
-                }
-                ++loaded;
+                for (auto& entry : entries)
+                    entry->activate(manager);
+                owner = manager.lifetime;
+                return true;
             }
-            return true;
+            catch (const ResourceError& error)
+            {
+                unload();
+                SDL_Log("%s", error.what());
+                return false;
+            }
+            catch (...)
+            {
+                unload();
+                throw;
+            }
         }
 
-        /**
-         * @brief Release loaded data in reverse order. Repeated calls are safe.
-         * @pre Destroy consumers first and keep SDL services alive until this returns.
-         */
-        void unload()
+        /// Drop all claims in reverse order, retaining the dependency list for reuse.
+        void unload() noexcept
         {
-            while (loaded > 0)
-                resources[--loaded]->unload();
+            for (auto it = entries.rbegin(); it != entries.rend(); ++it)
+                (*it)->deactivate();
+            owner.reset();
         }
 
     private:
-        std::vector<std::unique_ptr<Resource>> resources; ///< Definitions in creation order.
-        std::size_t loaded = 0; ///< Number of consecutive ready resources at the start of the list.
+        /**
+         * @param reference Typed requirement to copy once.
+         * @return Existing or newly owned inactive reference.
+         */
+        const ResourceReference& include(const ResourceReference& reference)
+        {
+            if (!owner.expired())
+                throw std::logic_error("Unload the resource group before adding dependencies");
+            if (reference.id().empty())
+                throw std::invalid_argument("A preload requires a nonempty resource ID");
+            for (const auto& entry : entries)
+            {
+                const auto& existing = *entry;
+                if (typeid(existing) == typeid(reference) && existing.id() == reference.id())
+                    return existing;
+            }
+            return *entries.emplace_back(reference.clone());
+        }
+
+        std::vector<std::unique_ptr<ResourceReference>> entries; ///< Unique requirements in insertion order.
+        std::weak_ptr<ResourceManager::Lifetime> owner; ///< Expires on manager shutdown.
     };
 }

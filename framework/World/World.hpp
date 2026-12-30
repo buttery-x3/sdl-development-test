@@ -7,7 +7,7 @@
 #pragma once
 
 #include "../Scheduling/Scheduler.hpp"
-#include "../Reflection/Reflection.hpp"
+#include "../Resources/ResourceRef.hpp"
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -258,6 +258,7 @@ namespace Framework
          * @tparam T Object type admitted by the concrete world. Grant World access to protected constructors.
          * @param options Initial properties passed to T.
          * @return Borrowed object valid until its sweep or world shutdown.
+         * @throws ResourceError If a stored resource cannot be activated before publication.
          * @throws std::logic_error If registration is invalid. No object or slot is created in that case.
          */
         template<typename T>
@@ -266,6 +267,10 @@ namespace Framework
             const auto& type = objectType<T>();
             auto object = std::unique_ptr<T>(new T(*this, options));
             auto& result = *object;
+            Object& base = result;
+            base.description = &type;
+            // A failed acquisition destroys the unpublished object without consuming a slot.
+            activateResources(Reflection::view(result));
             std::size_t index;
             if (freeSlots.empty())
             {
@@ -279,8 +284,6 @@ namespace Framework
             }
 
             auto& slot = slots[index];
-            Object& base = result;
-            base.description = &type;
             base.identity = {index, slot.generation};
             slot.object = std::move(object);
             ++liveCount;

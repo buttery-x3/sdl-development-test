@@ -33,7 +33,7 @@ namespace Editor
          * @param catalogue The same choices offered by Create.
          * @param spark Loaded application texture borrowed until the temporary world is released.
          */
-        inline void runCatalogue(const ObjectCatalogue& catalogue, SDL_Texture* spark)
+        inline void runCatalogue(const ObjectCatalogue& catalogue, const Graphics::Texture* spark)
         {
             using namespace Framework;
             for (const auto& type : catalogue.types())
@@ -55,10 +55,19 @@ namespace Editor
             World2D preview;
             auto& created = draft.create(preview);
             const auto* sprite = dynamic_cast<const Sprite*>(&created);
-            const bool passed = edited && independent && sprite && sprite->name == "Test Spark" &&
-                                sprite->zIndex() == 25 && spark && sprite->appearance.texture == spark &&
+            // Draft identity survives submission. The live field alone follows subsequent assignments.
+            using Image = ResourceRef<Graphics::Texture>;
+            auto field = properties.read("appearance").read("texture");
+            const auto* image = field.get<Image>();
+            auto live = Reflection::view(created).read("appearance");
+            const bool activated = sprite && image && !image->active() && spark &&
+                                   sprite->appearance.texture.get() == spark &&
+                                   live.set("texture", Image{}) && !sprite->appearance.texture &&
+                                   live.set("texture", *image) && sprite->appearance.texture.get() == spark;
+            const bool passed = edited && independent && activated && sprite->name == "Test Spark" &&
+                                sprite->zIndex() == 25 &&
                                 &created.reflectedType() == &type->objectType() && preview.count() == 1;
-            SDL_Log("Catalogue: defaults, independent drafts, nested edits and world creation %s",
+            SDL_Log("Catalogue: defaults, independent drafts, nested edits, texture activation and world creation %s",
                     passed ? "passed" : "FAILED");
         }
 

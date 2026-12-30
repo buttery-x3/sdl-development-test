@@ -180,6 +180,8 @@ namespace Reflection
         const Type& type() const { return describeValue(); }
         /// @return True when the property can be set on a mutable owner.
         bool writable() const { return bool(write); }
+        /// @return True for stored fields, false for getter snapshots.
+        bool isMember() const { return stored; }
 
         /**
          * @param owner Live owner or compatible descendant.
@@ -204,6 +206,8 @@ namespace Reflection
     private:
         /// Only the typed builder may pair an access function with a value type.
         Property() = default;
+
+        bool stored = false; ///< Member traversal can skip computed snapshots without invoking them.
 
         std::string key; ///< Owned property name.
         std::shared_ptr<const void> definitionID; ///< Shared identity, empty for string-only registrations.
@@ -513,6 +517,7 @@ namespace Reflection
         Property& bind(std::string_view key, V T::* member, bool allowWrites, PropertyMetadata metadata)
         {
             auto& field = add<V>(key, std::move(metadata));
+            field.stored = true;
             field.fetch = [member, allowWrites](const Value& owner) -> Value {
                 const auto* object = owner.get<T>();
                 if (!object)
