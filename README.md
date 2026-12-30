@@ -47,7 +47,9 @@ sdl-development-test/
 │   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
 │   ├── Theme.hpp            # Dark canvas theme
 │   ├── ReflectionDemo.hpp   # One-shot console check of reflected spark properties
-│   ├── InspectorWindow.hpp  # Read-only reflected properties and nested groups
+│   ├── InspectorWindow.hpp  # Pass the current selection to a read-only panel
+│   ├── PropertyBinding.hpp  # Cached path through nested reflected properties
+│   ├── PropertyPanel.hpp    # Generate and refresh grouped property rows
 │   ├── PropertyDisplay.hpp  # Captions and formatting for the inspector and console
 │   ├── Toolbar.hpp          # Tool buttons and vector icons over the viewport
 │   ├── PropertyRow.hpp      # Caption and control area
@@ -253,7 +255,7 @@ Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.i
 
 Select a spark to inspect its live properties. The [Inspector](app/InspectorWindow.hpp) is read-only, including the name. Dragging updates the position, and rotation follows the animation. Nested structures become groups. [Display rules](app/PropertyDisplay.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
 
-[App](app/App.hpp) refreshes the inspector after updating the sparks. Switching between objects of the same reflected type reuses the [property rows](app/PropertyRow.hpp). A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
+[App](app/App.hpp) refreshes the inspector after updating the sparks. The inspector passes a fresh const view to the [property panel](app/PropertyPanel.hpp). Its [bindings](app/PropertyBinding.hpp) retain paths of property descriptors, so switching between objects of the same reflected type reuses the [property rows](app/PropertyRow.hpp) without retaining the previous object. A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
 
 At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build.
 
