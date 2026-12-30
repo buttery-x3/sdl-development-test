@@ -1,6 +1,6 @@
 # 🟧 Toaster Sandbox
 
-Toaster Sandbox is a small SDL3 application for developing a reusable C++ framework for future Flamehorn projects. The same source builds for Windows and the browser.
+Toaster Sandbox is a scene editor built with our reusable SDL3 framework. The framework owns runtime objects and their capabilities. The editor supplies selection, tools and presentation. The same source builds for Windows and the browser.
 
 The desktop window starts at 1280 × 720. The web build fills the browser viewport. The Inspector follows the top-right corner until you drag its title bar.
 
@@ -43,25 +43,32 @@ Click a spark to inspect it. Drag it to watch its world position change while it
 ```text
 sdl-development-test/
 ├── main.cpp                 # SDL callbacks and frame lifecycle
-├── app/
-│   ├── App.hpp              # Configuration, resources, input and window creation
-│   ├── CompositionViewport.hpp # Picking, dragging and selection outlines
-│   ├── Selection.hpp        # Shared editor selection
-│   ├── Resources.hpp        # Core collection and named font references
-│   ├── Styles.hpp           # Sandbox colours, fonts and window metrics
-│   ├── Theme.hpp            # Dark canvas theme
-│   ├── ReflectionDemo.hpp   # One-shot console check of reflected spark properties
-│   ├── InspectorWindow.hpp  # Pass the current selection to a read-only panel
-│   ├── CompositionCatalogue.hpp # Available types and initial draft values
-│   ├── CreateWindow.hpp     # Own the draft and submit copies to the world
-│   ├── EditWindow.hpp       # Start a fresh editing session on selection changes
-│   ├── PropertyBinding.hpp  # Object and draft targets, nested property paths
-│   ├── PropertyEditors.hpp  # Text, numeric and paired coordinate controls
-│   ├── PropertyPanel.hpp    # Generate and refresh grouped property rows
-│   ├── PropertyDisplay.hpp  # Captions and formatting for the inspector and console
-│   ├── Toolbar.hpp          # Tool buttons and vector icons over the viewport
-│   ├── PropertyRow.hpp      # Caption and control area
-│   └── WorldDemo.hpp        # One-shot console check of object lifetimes
+├── app/                     # Editor namespace
+│   ├── App.hpp
+│   ├── Resources.hpp
+│   ├── Demos/
+│   │   ├── GraphicsDemo.hpp
+│   │   ├── ReflectionDemo.hpp
+│   │   └── WorldDemo.hpp
+│   ├── Reflection/
+│   │   └── PropertyFormatting.hpp
+│   ├── UI/
+│   │   ├── EditorViewport.hpp
+│   │   ├── Toolbar.hpp
+│   │   ├── Properties/
+│   │   │   ├── PropertyEditors.hpp
+│   │   │   ├── PropertyPanel.hpp
+│   │   │   └── PropertyRow.hpp
+│   │   ├── Styling/
+│   │   │   ├── Styles.hpp
+│   │   │   └── Theme.hpp
+│   │   └── Windows/
+│   │       ├── ObjectCreationWindow.hpp
+│   │       ├── ObjectEditorWindow.hpp
+│   │       └── ObjectInspectorWindow.hpp
+│   └── World/
+│       ├── ObjectCatalogue.hpp
+│       └── ObjectSelection.hpp
 ├── framework/
 │   ├── AppConfig.hpp        # Startup settings
 │   ├── Application.hpp      # Overridable application hooks
@@ -71,11 +78,11 @@ sdl-development-test/
 │   ├── Events/              # Signals and connection lifetimes
 │   ├── Graphics/            # Scene ordering, rendering, text engine, fonts and textures
 │   ├── Input/               # SDL translation, polling and application input events
-│   ├── Reflection/          # Type descriptions, borrowed members and getter snapshots
+│   ├── Reflection/          # Type descriptions, property paths and checked access
 │   ├── Resources/           # Asset ownership and ordered loading
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
-│   └── World/               # Object ownership, handles, transforms and world sprites
+│   └── World/               # Object ownership, handles, catalogues and property targets
 ├── assets/fonts/            # Inter, IBM Plex Mono and their licences
 ├── assets/particles/        # Shared spark PNG from Solar2DParticleDesigner
 ├── CMakeLists.txt           # Shared build configuration
@@ -257,19 +264,21 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 | `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
 | `SDL_AppQuit` | Release application resources before shutting down graphics |
 
-[Input](framework/Input/Input.hpp) updates polling before `App::handleInput()` receives each translated event. Press and release flags survive through `EndFrame`. The app forwards input to the canvas and can check `event.handled()` before running shortcuts. Events outside this translation still reach `App::handleEvent()`.
+[Input](framework/Input/Input.hpp) updates polling before `Editor::App::handleInput()` receives each translated event. Press and release flags survive through `EndFrame`. The app forwards input to the canvas and can check `event.handled()` before running shortcuts. Events outside this translation still reach `Editor::App::handleEvent()`.
 
 Use `widget.pointer()` for routed button, motion and wheel events. Use `widget.interaction()` for direct hover and capture cancellation notifications, including changes caused by layout or destruction. Consuming input marks it handled for the app. Stopping propagation affects only the current widget route.
 
-Select a spark to inspect its live properties. The [Inspector](app/InspectorWindow.hpp) is read-only, including the name. Dragging updates the position, and rotation follows the animation. Nested structures become groups. [Display rules](app/PropertyDisplay.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
+Select a spark to inspect its live properties. The [Inspector](app/UI/Windows/ObjectInspectorWindow.hpp) is read-only, including the name. Dragging updates the position, and rotation follows the animation. Nested structures become groups. [Display rules](app/Reflection/PropertyFormatting.hpp) keep coordinates together, show IDs as slot / generation and display colours as #RRGGBBAA beside a swatch.
 
-[App](app/App.hpp) refreshes the inspector after updating the sparks. The inspector passes a fresh const view to the [property panel](app/PropertyPanel.hpp). Its [bindings](app/PropertyBinding.hpp) retain paths of property descriptors, so switching between objects of the same reflected type reuses the [property rows](app/PropertyRow.hpp) without retaining the previous object. A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
+[App](app/App.hpp) refreshes the inspector after updating the sparks. The inspector passes a fresh const view to the [property panel](app/UI/Properties/PropertyPanel.hpp). Its [bindings](framework/Reflection/PropertyBinding.hpp) retain paths of property descriptors, so switching between objects of the same reflected type reuses the [property rows](app/UI/Properties/PropertyRow.hpp) without retaining the previous object. A type change or clearing the selection replaces the column, with the old tree released at `EndFrame`.
 
-The [Edit window](app/EditWindow.hpp) uses the same panel with an editable target. Each [editor](app/PropertyEditors.hpp) holds the original object handle, subscribes to its own input and writes through the registered descriptor. An ordinary viewport click transfers focus before picking. Programmatically changing selection retires the old column immediately and discards unfinished input, even when the next object has the same type. Unsupported or read-only properties remain visible as readouts.
+The [Edit window](app/UI/Windows/ObjectEditorWindow.hpp) uses the same panel with an editable target. Each [editor](app/UI/Properties/PropertyEditors.hpp) holds the original object handle, subscribes to its own input and writes through the registered descriptor. An ordinary viewport click transfers focus before picking. Programmatically changing selection retires the old column immediately and discards unfinished input, even when the next object has the same type. Unsupported or read-only properties remain visible as readouts.
 
-The [Create window](app/CreateWindow.hpp) builds its type buttons from the [application catalogue](app/CompositionCatalogue.hpp). It owns the active draft. The same editors hold weak references and borrow the draft during each synchronous read or write. Reset or a type change replaces the draft and retires its controls. Created instances retain their own property values and share the loaded texture.
+The [Create window](app/UI/Windows/ObjectCreationWindow.hpp) builds its type buttons from the [application catalogue](app/World/ObjectCatalogue.hpp). It owns the active draft. The same editors hold weak references and borrow the draft during each synchronous read or write. Reset or a type change replaces the draft and retires its controls. Created instances retain their own property values and share the loaded texture.
 
-At startup the [reflection demo](app/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build.
+The framework splits access into two independent parts. [Reflection::PropertyBinding](framework/Reflection/PropertyBinding.hpp) follows a path of descriptors for a particular root type. [Framework::ObjectPropertyTarget](framework/World/ObjectPropertyTarget.hpp) supplies a fresh root from an object handle or weak draft reference for one operation. Neither requires editor widgets.
+
+At startup the [reflection demo](app/Demos/ReflectionDemo.hpp) logs the orange spark through an `Object&`, checks the shared type of both sparks and restores its temporary edits before rendering. Open the browser console for the web build.
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
 
@@ -280,7 +289,7 @@ Framework::Sprite::Options draft;
 auto options = Reflection::view(draft);
 options.read("object").set(Framework::Object::nameProperty, std::string{"Spark"});
 options.read("visual").set(Framework::Visual2D::zIndexProperty, 10);
-draft.appearance.texture = AppTextures::spark();
+draft.appearance.texture = Editor::Textures::spark();
 auto& spark = world.create<Framework::Sprite>(draft);
 Reflection::view(spark).set(Framework::Visual2D::zIndexProperty, 20);
 ```
@@ -300,20 +309,20 @@ if (auto* selected = selection.get())
 
 Keep a world handle across frames and borrow again after resolving it. A direct field view refers to the original storage. A getter returns a read-only snapshot whose lifetime is shared by its nested views. Keep the view alive while using a pointer from `get<T>()`.
 
-The [world lifetime demo](app/WorldDemo.hpp) and [graphics samples](app/GraphicsDemo.hpp) are available separately and disabled during normal use.
+The [world lifetime demo](app/Demos/WorldDemo.hpp) and [graphics samples](app/Demos/GraphicsDemo.hpp) are available separately and disabled during normal use.
 
-[App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `AppFonts::regular(15)` borrows a shared font until unload. Add bundled files and licences to `app_assets` in CMakeLists.txt.
+[App resources](app/Resources.hpp) defines the core collection. The host calls `loadResources()` before `init()` and `unloadResources()` after `shutdown()`. A request such as `Editor::Fonts::regular(15)` borrows a shared font until unload. Add bundled files and licences to `app_assets` in CMakeLists.txt.
 
-Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world sprites](framework/World/Sprite.hpp) share one [texture](framework/Graphics/Texture.hpp) borrowed through `AppTextures::spark()`. Each pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). [Standalone sprites](framework/Graphics/Sprite.hpp) still support immediate drawing without a world.
+Both builds require SDL 3.4 or newer for PNG loading. The orange and blue [world sprites](framework/World/Sprite.hpp) share one [texture](framework/Graphics/Texture.hpp) borrowed through `Editor::Textures::spark()`. Each pairs a [transform](framework/Transform2D.hpp) (position, scale and rotation) with an appearance (texture, anchor and tint). [Standalone sprites](framework/Graphics/Sprite.hpp) still support immediate drawing without a world.
 
 In [App.hpp](app/App.hpp), the sparks rotate in place around their current world positions. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 
-The [composition viewport](app/CompositionViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/Selection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
+The [editor viewport](app/UI/EditorViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/World/ObjectSelection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
 
-The [sandbox theme](app/Theme.hpp) combines [reusable styles](app/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. The label and each explicitly supplied text style require a loaded font. Omitted theme text styles use the label appearance. Close and collapse glyphs follow the resolved window title unless their own button styles specify a text style.
+The [sandbox theme](app/UI/Styling/Theme.hpp) combines [reusable styles](app/UI/Styling/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. The label and each explicitly supplied text style require a loaded font. Omitted theme text styles use the label appearance. Close and collapse glyphs follow the resolved window title unless their own button styles specify a text style.
 
 ```cpp
-UI::Canvas canvas(AppTheme::dark());
+UI::Canvas canvas(Editor::Theme::dark());
 auto& column = canvas.create<UI::Container>({
     .layout = {
         .size = {.width = UI::Dimension::fixed(180), .height = UI::Dimension::fixed(100)}
@@ -335,7 +344,7 @@ Each widget inherits its parent's theme unless `.widget.theme` selects a complet
 
 A local `.style` replaces just one widget's style. Copy the effective style to change a few fields, or supply a fresh style to start from framework defaults. Use `.layout = {.padding = UI::Padding::none()}` to explicitly clear insets.
 
-Use [TextOptions](framework/UI/TextOptions.hpp) under `.text` for labels, buttons and inputs, or `.title` for windows. Set `.value` to the initial UTF-8 content. The widget style supplies the default appearance, falling back to its theme role. A nested `.style` such as `AppStyles::section()` replaces the font and colour together. Then `.font` and `.colour` override those properties independently. Omit `.engine` to use the shared text engine.
+Use [TextOptions](framework/UI/TextOptions.hpp) under `.text` for labels, buttons and inputs, or `.title` for windows. Set `.value` to the initial UTF-8 content. The widget style supplies the default appearance, falling back to its theme role. A nested `.style` such as `Editor::Styles::section()` replaces the font and colour together. Then `.font` and `.colour` override those properties independently. Omit `.engine` to use the shared text engine.
 
 ```cpp
 auto danger = column.theme().button;

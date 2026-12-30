@@ -62,10 +62,14 @@ Construction settings and runtime properties can overlap without being identical
 
 Runtime discovery through a selected `Object*` is available through `Reflection::view(*selected)`. It is separate from looking up a type by name for construction. Neither capability is required to configure a widget. Existing owners, handles and creation functions retain their lifetime and ownership responsibilities.
 
+## Scene editor and runtime
+
+Keep authored object capabilities available without an editor canvas. The framework supplies [property paths](../framework/Reflection/PropertyBinding.hpp) and [object and draft access](../framework/World/ObjectPropertyTarget.hpp). Selection, formatting, creation defaults and tool windows belong to the editor. Cached descriptors are process-local. A saved scene will need persistent identifiers.
+
 ## Where to resume
 
 Unified dimensions are in place. `SizeRequest` holds a `Dimension` per axis. Fixed takes an exact extent. Dynamic and stretch accept optional limits. Measurement and allocation produce numeric `Size` values. `Position::manual()` ignores padding. `Position::aligned()` uses `offset.direction` to choose both the reference rectangle and the direction of positive edge offsets, even at zero displacement. `Padding` retains the requested mode and resolves against concrete style `Insets`. `WidgetOptions` carries caller overrides. `WidgetDefaults` supplies policies independently of partial initializers.
 
-[Reflection](../framework/Reflection/Reflection.hpp) now caches base-first property lists and discovers world types at runtime. Direct members borrow live storage. Getter snapshots own their results and edits go through setters. Use object handles across frames. The [console demo](../app/ReflectionDemo.hpp) checks nested and runtime access. Type lookup by persistent name, construction factories, resource identifiers, serialization and generated editors remain open.
+[Reflection](../framework/Reflection/Reflection.hpp) now caches base-first property lists and discovers world types at runtime. Direct members borrow live storage. Getter snapshots own their results and edits go through setters. Use object handles across frames. The [console demo](../app/Demos/ReflectionDemo.hpp) checks nested and runtime access. The [catalogue](../framework/World/ObjectCatalogue.hpp) provides runtime construction and the [editor](../app/UI/Properties/PropertyPanel.hpp) generates property controls. Persistent type names, resource identifiers and serialization remain open.
 
 Keep this record focused on design decisions. Update it when a decision changes and keep implementation details in source comments.

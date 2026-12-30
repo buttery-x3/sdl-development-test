@@ -83,7 +83,7 @@ namespace Graphics
      * @return True on success, including an invisible sprite. Check SDL_GetError() on failure.
      * @note Draw order controls overlap. Restore shared texture modulation even if rendering fails.
      * @code
-     * Graphics::draw({.position = {120, 80}, .rotation = 45}, {.texture = AppTextures::spark()});
+     * Graphics::draw({.position = {120, 80}, .rotation = 45}, {.texture = Editor::Textures::spark()});
      * @endcode
      */
     inline bool draw(const Framework::Transform2D& transform, const SpriteAppearance& appearance,

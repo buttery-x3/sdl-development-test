@@ -24,7 +24,7 @@ namespace Graphics
      * @pre Create, update, draw and destroy on the renderer thread. Release before unloading fonts
      * or shutting down the text engine. Moving transfers ownership. Copying is disabled.
      * @code
-     * Graphics::Text caption({.font = AppFonts::regular(16), .text = "Orange Spark"});
+     * Graphics::Text caption({.font = Editor::Fonts::regular(16), .text = "Orange Spark"});
      * if (caption.valid())
      *     Graphics::draw(caption, {100, 200});
      * @endcode

@@ -28,7 +28,7 @@ namespace UI
      * changes where the tree draws while preserving widget coordinates.
      *
      * @code
-     * UI::Canvas canvas(AppTheme::dark());
+     * UI::Canvas canvas(Editor::Theme::dark());
      * canvas.origin = {20, 20};
      * auto& panel = canvas.create<UI::Panel>({
      *     .layout = {

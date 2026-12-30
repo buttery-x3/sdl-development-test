@@ -35,7 +35,7 @@ namespace UI
          * @param options Initial label settings.
          * @code
          * auto& label = panel.createChild<UI::Label>({
-         *     .text = {.value = "60 FPS", .font = AppFonts::mono(13), .colour = SDL_Color{130, 220, 150, 255}}
+         *     .text = {.value = "60 FPS", .font = Editor::Fonts::mono(13), .colour = SDL_Color{130, 220, 150, 255}}
          * });
          * @endcode
          * @throws std::runtime_error If creation of the label text fails.

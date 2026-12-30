@@ -24,7 +24,7 @@ namespace UI
      * @code
      * UI::TextOptions caption = {
      *     .value = "Delete",
-     *     .style = AppStyles::section(),
+     *     .style = Editor::Styles::section(),
      *     .colour = SDL_Color{255, 80, 80, 255}
      * };
      * @endcode

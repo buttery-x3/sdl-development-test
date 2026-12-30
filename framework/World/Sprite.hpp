@@ -16,7 +16,7 @@ namespace Framework
      * @code
      * auto& spark = world.create<Framework::Sprite>({
      *     .object = {.name = "Spark"}, .transform = {.scale = {4, 4}},
-     *     .visual = {.zIndex = 10}, .appearance = {.texture = AppTextures::spark()}
+     *     .visual = {.zIndex = 10}, .appearance = {.texture = Editor::Textures::spark()}
      * });
      * spark.setZIndex(20);
      * @endcode

@@ -38,7 +38,7 @@
 #include "framework/Scheduling/Scheduler.hpp"
 
 /// Stable application instance borrowed by SDL callbacks until shutdown.
-static App app;
+static Editor::App app;
 /// Startup settings retained for the host's per-frame clear colour.
 static Framework::AppConfig config;
 /// Unload even a partially loaded resource collection if loadResources() fails or throws.

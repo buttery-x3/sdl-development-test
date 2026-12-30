@@ -83,8 +83,8 @@ namespace Graphics
          * @return Shared font until unload, or nullptr on failure. Check SDL_GetError().
          * @warning Never close or modify the returned font. Other labels may share it.
          * @code
-         * auto* caption = AppFonts::regular(15);
-         * auto* emphasis = AppFonts::regular({.size = 15, .italic = true, .underline = true});
+         * auto* caption = Editor::Fonts::regular(15);
+         * auto* emphasis = Editor::Fonts::regular({.size = 15, .italic = true, .underline = true});
          * @endcode
          */
         TTF_Font* operator()(FontOptions options)
