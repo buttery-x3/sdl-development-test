@@ -6,6 +6,7 @@
 #pragma once
 
 #include "Styling/Styles.hpp"
+#include "../../framework/Files/OpenDialog.hpp"
 #include "../../framework/Graphics/Shapes.hpp"
 #include "../../framework/UI/Canvas.hpp"
 #include "../../framework/UI/Window.hpp"
@@ -60,6 +61,16 @@ namespace Editor
             inspect.clicked.subscribe(*this, [this](auto&) { toggle(inspector); });
             create.clicked.subscribe(*this, [this](auto&) { toggle(creator); });
             edit.clicked.subscribe(*this, [this](auto&) { toggle(editor); });
+            auto& open = addTool("Open files (test)", Symbol::Folder, true);
+            open.clicked.subscribe(*this, [this](auto&) {
+                if (!picker.open({
+                    .title = "Open files (test)",
+                    .filters = {{.name = "JSON files", .extensions = {"json"}}},
+                    .allowMultiple = true
+                }))
+                    SDL_Log("Open already pending");
+            });
+            picker.completed.subscribe(*this, &Toolbar::logFiles);
             refresh();
         }
 
@@ -73,7 +84,19 @@ namespace Editor
 
     private:
         /// Original line symbols drawn on a 24-unit grid.
-        enum class Symbol { Info, Document, Pen };
+        enum class Symbol { Info, Document, Pen, Folder };
+
+        /// @param result Temporary picker diagnostic. Leave the active scene untouched.
+        void logFiles(const Files::OpenResult& result)
+        {
+            if (result.cancelled())
+                SDL_Log("Open cancelled");
+            else if (result.failed())
+                SDL_Log("Open failed: %s", result.error().c_str());
+            else
+                for (const auto& document : result.documents())
+                    SDL_Log("Opened %s (%u bytes)", document.name.c_str(), static_cast<unsigned>(document.contents.size()));
+        }
 
         /// Non-interactive decoration. Its parent button receives all pointer input.
         class Icon : public UI::Widget
@@ -115,6 +138,14 @@ namespace Editor
                 };
                 switch (symbol)
                 {
+                    case Symbol::Folder:
+                    {
+                        const SDL_FPoint folder[]{point(2, 20), point(2, 4), point(9, 4),
+                            point(12, 7), point(20, 7), point(20, 10), point(5, 10),
+                            point(2, 20), point(19, 20), point(22, 10), point(20, 10)};
+                        Graphics::draw(Graphics::Polyline{folder, stroke, false}, renderer);
+                        break;
+                    }
                     case Symbol::Info:
                     {
                         std::array<SDL_FPoint, 32> ring;
@@ -205,5 +236,6 @@ namespace Editor
         UI::Button& inspect; ///< Reflects inspector visibility.
         UI::Button& create; ///< Reflects Create window visibility.
         UI::Button& edit; ///< Reflects Edit window visibility.
+        Files::OpenDialog picker; ///< Temporary diagnostic shared across folder clicks.
     };
 }

@@ -7,6 +7,10 @@ OUTPUT_DIRECTORY       = Docs
 INPUT                  = framework app main.cpp
 RECURSIVE              = YES
 FILE_PATTERNS          = *.hpp *.cpp
+# SDL calling conventions and Wasm export attributes are not return types.
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = SDLCALL= EMSCRIPTEN_KEEPALIVE=
 STRIP_FROM_PATH        = .
 EXTRACT_ALL            = NO
 EXTRACT_PRIVATE        = NO
