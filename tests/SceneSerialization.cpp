@@ -1,0 +1,171 @@
+/** @file Check scene documents and live world reconstruction on desktop and web. */
+#include "../framework/World/SceneSerialization.hpp"
+#include "../app/Demos/SparkDemo.hpp"
+#include <cstdio>
+#include <limits>
+
+namespace
+{
+    using namespace Framework;
+    using Codec = SceneSerialization;
+
+    /// @param passed Required invariant, including in optimised builds.
+    /// @param message Explanation of a failed check.
+    void check(bool passed, const char* message)
+    {
+        if (!passed)
+            throw std::runtime_error(message);
+    }
+
+    /// @param input Document that must be rejected.
+    /// @param path Expected error location, empty for invalid JSON syntax.
+    void reject(std::string_view input, std::string_view path)
+    {
+        try { Codec::read(input, Editor::createObjectCatalogue()); }
+        catch (const Serialization::Error& error) { return check(error.path == path, error.what()); }
+        catch (const Json::Error& error) { return check(error.path == path, error.what()); }
+        throw std::runtime_error("Accepted invalid scene at " + std::string(path));
+    }
+
+    /// Verify that external data never inherits an application's interactive preferences.
+    void defaults()
+    {
+        auto catalogue = Editor::createObjectCatalogue();
+        auto preset = catalogue.find("Sprite")->createDefinition();
+        const auto view = preset.properties();
+        const auto* options = view.get<Sprite::Options>();
+        check(options && options->object.name == "New Sprite" && options->transform.scale.x == 3 &&
+              !options->appearance.texture.id().empty(), "Editor preset changed");
+
+        auto restored = Codec::read(R"({"objects":[{"options":{},"type":"Sprite"}],
+                                       "version":1,"format":"Scene2D"})", catalogue);
+        Scene2D expected;
+        expected.add<Sprite>();
+        check(Codec::write(restored) == Codec::write(expected), "Preset leaked into scene defaults");
+        check(Codec::read(Codec::write(Scene2D{}), catalogue).empty(), "Empty scene");
+        const auto unknownAsset = Codec::read(R"({"format":"Scene2D","version":1,"objects":[
+            {"type":"Sprite","options":{"appearance":{"texture":"particles/not-installed.png"}}}]})", catalogue);
+        ResourceCollection assets;
+        unknownAsset.collectResources(assets);
+        check(assets.size() == 1 && resources().size() == 0, "Unexpected resource activation");
+        std::puts("Scene defaults, preset independence and inactive resources passed");
+    }
+
+    /// Validate both the scene envelope and nested property paths.
+    void failures()
+    {
+        reject("{", "");
+        reject("[]", "$");
+        reject(R"({"format":"Layout","version":1,"objects":[]})", "$.format");
+        reject(R"({"format":"Scene2D","objects":[]})", "$.version");
+        reject(R"({"format":"Scene2D","version":2,"objects":[]})", "$.version");
+        reject(R"({"format":"Scene2D","version":1.5,"objects":[]})", "$.version");
+        reject(R"({"format":"Scene2D","version":1,"version":1,"objects":[]})", "$.version");
+        reject(R"({"format":"Scene2D","version":1,"extra":0,"objects":[]})", "$.extra");
+        reject(R"({"format":"Scene2D","version":1})", "$.objects");
+        reject(R"({"format":"Scene2D","version":1,"objects":{}})", "$.objects");
+        const auto entries = [](std::string entry, std::string_view path) {
+            reject(R"({"format":"Scene2D","version":1,"objects":[{"type":"Sprite","options":{}},)" +
+                   entry + "]}", "$.objects[1]" + std::string(path));
+        };
+        entries("null", "");
+        entries(R"({"options":{}})", ".type");
+        entries(R"({"type":"sprite","options":{}})", ".type");
+        entries(R"({"type":"Sprite","type":"Sprite","options":{}})", ".type");
+        entries(R"({"type":"Sprite","extra":0,"options":{}})", ".extra");
+        entries(R"({"type":"Sprite"})", ".options");
+        entries(R"({"type":"Sprite","options":null})", ".options");
+        entries(R"({"type":"Sprite","options":{"transform":{"angle":1}}})", ".options.transform.angle");
+        entries(R"({"type":"Sprite","options":{"visual":{"visible":true,"visible":false}}})",
+                ".options.visual.visible");
+        entries(R"({"type":"Sprite","options":{"appearance":{"colour":{"r":256}}}})", ".options.appearance.colour.r");
+        entries(R"({"type":"Sprite","options":{"appearance":{"texture":"../bad.png"}}})", ".options.appearance.texture");
+
+        Scene2D invalid;
+        invalid.add<Sprite>({.transform = {.rotation = std::numeric_limits<double>::infinity()}});
+        try { Codec::write(invalid); }
+        catch (const Json::Error& error)
+        {
+            check(error.path == "$.objects[0].options.transform.rotation", "Write path");
+            std::puts("Scene validation and diagnostic paths passed");
+            return;
+        }
+        throw std::runtime_error("Accepted non-finite rotation");
+    }
+
+    /// @param example Spark demo generated before graphics startup.
+    void roundTrip(const std::string& example)
+    {
+        World2D preview;
+        {
+            World2D original;
+            auto scene = Codec::read(example, Editor::createObjectCatalogue());
+            auto created = scene.instantiate(original);
+            check(created.size() == 2, "Expected two demo sprites");
+            auto& first = dynamic_cast<Sprite&>(*created[0].get());
+            first.name = "Edited Spark";
+            first.transform.rotation = -45.125;
+            first.setZIndex(20);
+            original.create<Object2D>({.object = {.name = "Marker"}});
+            original.create<Object>({.object = {.name = "Hidden record"}});
+            auto& retired = original.create<Sprite>();
+            retired.destroy();
+
+            auto text = Codec::write(Scene2D::capture(original));
+            auto restored = Codec::read(text, ObjectCatalogue<World2D>::create<Object, Object2D, Sprite>());
+            check(restored.count() == 4 && Codec::write(restored) == text, "Mixed scene round trip");
+            restored.instantiate(preview);
+        }
+
+        const auto snapshot = Scene2D::capture(preview);
+        check(snapshot.count() == 4 && snapshot.at(2).typeName() == "Object2D" &&
+              snapshot.at(3).typeName() == "Object", "Mixed types and order");
+        const auto orange = snapshot.at(0).properties();
+        const auto blue = snapshot.at(1).properties();
+        const auto& a = *orange.get<Sprite::Options>();
+        const auto& b = *blue.get<Sprite::Options>();
+        check(a.object.name == "Edited Spark" && b.object.name == "Blue Spark" &&
+              a.visual.zIndex == b.visual.zIndex && a.transform.rotation == -45.125,
+              "Live edits and equal-depth order");
+        check(a.appearance.texture.id() == b.appearance.texture.id() && resources().size() == 1,
+              "Expected one shared texture");
+        std::puts("Live world to JSON to independent preview passed");
+    }
+}
+
+/// @param argc Argument count.
+/// @param argv Pass --example to print the sample document without initialising SDL.
+/// @return Zero on success.
+int main(int argc, char** argv)
+{
+    try
+    {
+        const auto example = Framework::SceneSerialization::write(
+            Editor::SparkDemo::create(1280, 720), {.pretty = true});
+        if (argc == 2 && std::string_view(argv[1]) == "--example")
+        {
+            std::puts(example.c_str());
+            return 0;
+        }
+        defaults();
+        failures();
+#ifndef __EMSCRIPTEN__
+        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
+#endif
+        if (!SDL_Init(SDL_INIT_VIDEO) || !Graphics::init({.vsync = false}))
+            throw std::runtime_error(SDL_GetError());
+        roundTrip(example);
+        Framework::resources().shutdown();
+        Graphics::shutdown();
+        SDL_Quit();
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::fprintf(stderr, "Scene check failed: %s\n", error.what());
+        Framework::resources().shutdown();
+        Graphics::shutdown();
+        SDL_Quit();
+        return 1;
+    }
+}

@@ -21,7 +21,7 @@ That distinction also works in reverse. Selecting a sprite, drawing a selection 
 | Application | Chooses what to create, retain, update, render and release. Owns application state and transitions. | Implemented |
 | World | Owns live objects, assigns runtime identities and manages their lifetimes. A 2D world also registers its visuals for rendering. | Implemented |
 | Canvas | Owns the root of a widget tree and coordinates layout, drawing, input and focus. Each widget owns its children. | Implemented |
-| Scene | Describes a world's authored objects and their initial configuration. | In-memory 2D scenes, resource discovery, instantiation and capture of objects and worlds implemented. File persistence planned. |
+| Scene | Describes a world's authored objects and their initial configuration. | Capture, JSON conversion, resource discovery and instantiation implemented for 2D. Editor file access planned. |
 | Layout | Describes a widget hierarchy and its configuration for use in a canvas or a subtree. | Future direction |
 
 ### Scenes are data
@@ -38,7 +38,7 @@ In the editor, opening another scene should replace the edited content while pre
 
 **Use versioned JSON (`.scene.json`) for scenes in both the editor and runtime applications.** Developers can construct scenes in C++, arrange them visually or generate them with external tools. A compatible application should be able to load a new scene at runtime without recompiling. The choice of scene format leaves future widget markup open.
 
-Serialize ordered object definitions through their reflected creation options. Preserve registered type and property names, authored values and resource identities. Keep conversion between scenes and JSON independent of desktop and browser file access.
+[SceneSerialization](../framework/World/SceneSerialization.hpp) converts ordered object definitions through their reflected creation options. Version 1 preserves registered type and property names, authored values and resource identities. Missing settings use the concrete C++ defaults independently of editor presets. Conversion stays separate from desktop and browser file access.
 
 Generating JSON Schema from reflection could give external tools and agents a specification that stays current with the application. A future API or MCP integration could expose selected operations such as inspecting, editing and rendering a scene.
 
@@ -86,11 +86,11 @@ The [resource manager](../framework/Resources/ResourceManager.hpp) shares loaded
 
 [App](../app/App.hpp) owns the world, catalogue, selection and [editor workspace](../app/UI/EditorWorkspace.hpp). The workspace builds the viewport, toolbar and tool windows. The [spark demo](../app/Demos/SparkDemo.hpp) supplies two editable sprites at startup. Their angles stay where the user sets them.
 
-The editor supports picking, dragging, selection outlines, read-only inspection, creation from drafts and editing reflected properties. Create and Edit share generated controls. The Create window's draft is a working copy of an [object definition](../framework/World/ObjectDefinition.hpp). Each definition owns the configuration for one concrete type and can instantiate independent objects in compatible worlds, even after the catalogue is gone. These changes currently live in memory. There is no scene file yet.
+The editor supports picking, dragging, selection outlines, read-only inspection, creation from drafts and editing reflected properties. Create and Edit share generated controls. The Create window's draft is a working copy of an [object definition](../framework/World/ObjectDefinition.hpp). Each definition owns the configuration for one concrete type and can instantiate independent objects in compatible worlds, even after the catalogue is gone. The framework can round-trip a [scene document](../examples/Sparks.scene.json). Editor changes still live in memory.
 
 ## Next goals and open decisions
 
-1. **Scene persistence.** Implement JSON serialization and add New, Open and Save to the editor. Persistent object identities, type naming across file versions and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
+1. **Scene persistence.** Add New, Open and Save to the editor. Persistent object identities, type naming across file versions and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
 2. **Animation.** Decide how to distinguish authored settings from transient playback values. Saving a preview halfway through a rotation should not silently change the intended starting angle.
 3. **Richer tools and UI.** Extend the framework with controls such as sliders, dropdowns, scrolling, multiline editing and rich text. Reuse configuration and reflection for future UI markup where practical. A layer window and particle authoring remain longer-term editor goals.
 

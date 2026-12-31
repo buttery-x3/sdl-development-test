@@ -42,6 +42,9 @@ namespace Json
         /// @return This view referring to the same container as other.
         MutableValue& operator=(const MutableValue& other) = default;
 
+        /// @return Diagnostic path from the root, including array indices.
+        std::string path() const { return location; }
+
         /**
          * @brief Add or replace a scalar member. Replacing a container is an error.
          * @tparam T String, boolean, integer up to 64 bits, float, double or nullptr.

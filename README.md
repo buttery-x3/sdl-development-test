@@ -93,6 +93,8 @@ sdl-development-test/
 ├── third_party/yyjson/      # Vendored C implementation and MIT licence
 ├── tests/Json.cpp           # Standalone wrapper checks
 ├── tests/Serialization.cpp  # Transform and sprite configuration round trips
+├── tests/SceneSerialization.cpp # Scene validation and live world round trips
+├── examples/Sparks.scene.json   # Generated version 1 scene
 ├── CMakeLists.txt           # Shared build configuration
 ├── Doxyfile                 # API documentation settings
 ├── shell.html               # Browser host
@@ -243,6 +245,17 @@ node build-web/serialization-check.js
 
 Use your configured native build directory in place of `build-codex` if different. The web command runs the same WebAssembly checks with Node.js.
 
+The separate scene checks initialise SDL to instantiate the sparks. Run the web test in a browser and look for the three passing checks on the page.
+
+```powershell
+cmake --build build-codex --target scene-check
+.\build-codex\scene-check.exe
+cmake --build build-web --target scene-check
+emrun --no_browser --port 8080 build-web/scene-check.html
+```
+
+Open http://localhost:8080/scene-check.html. On Windows, running `scene-check.exe --example` prints the [sample document](examples/Sparks.scene.json) without initialising SDL.
+
 ## Design decisions
 
 [Framework and scene editor design](Docs/design.md) explains what the application, framework and editor each own, how scenes and layouts fit together, and which capabilities are still planned.
@@ -381,6 +394,26 @@ auto text = Serialization::Json::write(options, {.pretty = true});
 ```
 
 Reading starts with C++ defaults. Omitted members keep their values. Duplicate or unknown keys, incompatible values and violations of hard limits throw with a diagnostic location. Writing includes defaults. Resource references store only assets-relative paths and remain inactive when read. This converts one configuration in memory. Capturing a world and storing a complete scene are separate operations.
+
+### Scene documents
+
+[SceneSerialization](framework/World/SceneSerialization.hpp) converts a complete scene to and from UTF-8 strings. The [spark example](examples/Sparks.scene.json) was generated from the demo at 1280 × 720. Its positions are world coordinates. The editor still constructs its startup scene in C++.
+
+```cpp
+#include "framework/World/SceneSerialization.hpp"
+#include "framework/World/Sprite.hpp"
+
+auto catalogue = Framework::ObjectCatalogue<Framework::World2D>::create<Framework::Sprite>();
+auto text = Framework::SceneSerialization::write(
+    Framework::Scene2D::capture(world), {.pretty = true});
+auto scene = Framework::SceneSerialization::read(text, catalogue);
+Framework::World2D preview;
+scene.instantiate(preview);
+```
+
+Version 1 requires `"format": "Scene2D"`, integer `"version": 1` and an ordered `objects` array. Every entry requires a case-sensitive `type` registered in the supplied catalogue and an `options` object. Register every type the application expects to load. Empty options select C++ defaults. The editor's creation presets apply only to `createDefinition()`.
+
+Read errors include a diagnostic path or syntax location. Reading validates asset IDs without opening files. Instantiation resolves assets and appends to a world. File access and swapping the active world remain separate.
 
 ### Resources and packaging
 

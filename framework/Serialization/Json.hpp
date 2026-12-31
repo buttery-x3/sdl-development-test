@@ -65,8 +65,18 @@ namespace Serialization
         static std::string write(const T& configuration, ::Json::WriteOptions options = {})
         {
             ::Json::Builder document;
-            writeGroup(Reflection::view(configuration), document.createObject(), "$");
+            write(Reflection::view(configuration), document.createObject());
             return document.write(options);
+        }
+
+        /**
+         * @brief Write a reflected group directly into a larger JSON tree.
+         * @param configuration Readable configuration borrowed during this call.
+         * @param destination Fresh empty object. Discard the document if a property fails.
+         */
+        static void write(const Reflection::Value& configuration, ::Json::MutableValue destination)
+        {
+            writeGroup(configuration, destination, destination.path());
         }
 
         /**
@@ -82,8 +92,21 @@ namespace Serialization
         {
             auto document = ::Json::Document::parse(text);
             T result{};
-            readGroup(document.root(), Reflection::view(result));
+            read(document.root(), Reflection::view(result));
             return result;
+        }
+
+        /**
+         * @brief Populate draft settings directly from a parsed subtree.
+         * @param source Object whose members override the supplied defaults.
+         * @param configuration Writable, isolated draft. Earlier assignments can have
+         * succeeded when a later property fails, so discard the draft on error.
+         */
+        static void read(const ::Json::Value& source, const Reflection::Value& configuration)
+        {
+            if (!configuration.writable())
+                throw Error(source.path(), "Expected a writable configuration");
+            readGroup(source, configuration);
         }
 
     private:

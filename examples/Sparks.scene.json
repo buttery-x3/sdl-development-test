@@ -1,0 +1,80 @@
+{
+    "format": "Scene2D",
+    "version": 1,
+    "objects": [
+        {
+            "type": "Sprite",
+            "options": {
+                "object": {
+                    "name": "Orange Spark"
+                },
+                "transform": {
+                    "position": {
+                        "x": 448.0,
+                        "y": 396.0
+                    },
+                    "scale": {
+                        "x": 4.0,
+                        "y": 4.0
+                    },
+                    "rotation": 0.0
+                },
+                "visual": {
+                    "visible": true,
+                    "hitTestable": true,
+                    "zIndex": 10
+                },
+                "appearance": {
+                    "texture": "particles/spark_2.png",
+                    "anchor": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "colour": {
+                        "r": 255,
+                        "g": 149,
+                        "b": 48,
+                        "a": 255
+                    }
+                }
+            }
+        },
+        {
+            "type": "Sprite",
+            "options": {
+                "object": {
+                    "name": "Blue Spark"
+                },
+                "transform": {
+                    "position": {
+                        "x": 832.0,
+                        "y": 396.0
+                    },
+                    "scale": {
+                        "x": 3.0,
+                        "y": 3.0
+                    },
+                    "rotation": 0.0
+                },
+                "visual": {
+                    "visible": true,
+                    "hitTestable": true,
+                    "zIndex": 20
+                },
+                "appearance": {
+                    "texture": "particles/spark_2.png",
+                    "anchor": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "colour": {
+                        "r": 64,
+                        "g": 207,
+                        "b": 255,
+                        "a": 215
+                    }
+                }
+            }
+        }
+    ]
+}

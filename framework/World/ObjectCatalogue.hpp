@@ -30,14 +30,31 @@ namespace Framework
         const Reflection::Type& objectType() const { return defaults.objectType(); }
         /// @return Configuration description, including its nested property groups.
         const Reflection::Type& optionsType() const { return defaults.optionsType(); }
-        /// @return Independent copy of the application defaults, usable after catalogue destruction.
+        /// @return Independent copy of the application's creation preset, including its asset IDs.
         ObjectDefinition<W> createDefinition() const { return defaults; }
 
+        /**
+         * @brief Start from the concrete C++ options defaults when reading external data.
+         * @return Independent settings without the application's creation preset.
+         * @throws std::logic_error If the type requires explicit initial settings.
+         */
+        ObjectDefinition<W> createDefaultDefinition() const
+        {
+            if (!makeDefault)
+                throw std::logic_error("No default configuration for " + std::string(name()));
+            return makeDefault();
+        }
+
     private:
-        /// @param initial Validated configuration to copy for each new definition.
-        explicit ObjectType(ObjectDefinition<W> initial) : defaults(std::move(initial)) {}
+        using Factory = ObjectDefinition<W> (*)(); ///< Retains the concrete type after registration.
+
+        /// @param initial Validated configuration for interactive creation.
+        /// @param factory Fresh C++ defaults, or null for preset-only types.
+        ObjectType(ObjectDefinition<W> initial, Factory factory)
+            : defaults(std::move(initial)), makeDefault(factory) {}
 
         ObjectDefinition<W> defaults; ///< Owned prototype, never exposed for editing.
+        Factory makeDefault; ///< Stateless factory independent of the preset's values.
     };
 
     /**
@@ -73,7 +90,7 @@ namespace Framework
         /**
          * @brief Validate the choice before publishing it. No world instance is needed.
          * @tparam T Concrete reflected object supported by W.
-         * @param defaults Copied into each new definition. Resource acquisition waits for world creation.
+         * @param defaults Preset copied by createDefinition(). Loading uses createDefaultDefinition().
          * @throws std::logic_error For invalid descriptions or duplicate object names.
          */
         template<std::derived_from<Object> T>
@@ -82,7 +99,10 @@ namespace Framework
             auto definition = ObjectDefinition<W>::template create<T>(defaults);
             if (find(definition.typeName()))
                 throw std::logic_error("Duplicate catalogue name: " + std::string(definition.typeName()));
-            entries.push_back(ObjectType<W>(std::move(definition)));
+            typename ObjectType<W>::Factory factory = nullptr;
+            if constexpr (std::is_default_constructible_v<typename T::Options>)
+                factory = [] { return ObjectDefinition<W>::template create<T>(); };
+            entries.push_back(ObjectType<W>(std::move(definition), factory));
         }
 
         /// @return Choices in insertion order. Adding entries preserves references but invalidates iterators.
