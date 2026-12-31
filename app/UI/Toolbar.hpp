@@ -26,6 +26,8 @@ namespace Editor
     class Toolbar : public UI::Panel
     {
     public:
+        Events::Signal<> saveRequested; ///< Ask the workspace to capture its current world.
+
         /// The workspace supplies the windows independently of the toolbar's internal button layout.
         struct Options
         {
@@ -71,6 +73,8 @@ namespace Editor
                     SDL_Log("Open already pending");
             });
             picker.completed.subscribe(*this, &Toolbar::logFiles);
+            auto& save = addTool("Save scene (test)", Symbol::Save, true);
+            save.clicked.subscribe(*this, [this](auto&) { saveRequested.emit(); });
             refresh();
         }
 
@@ -84,7 +88,7 @@ namespace Editor
 
     private:
         /// Original line symbols drawn on a 24-unit grid.
-        enum class Symbol { Info, Document, Pen, Folder };
+        enum class Symbol { Info, Document, Pen, Folder, Save };
 
         /// @param result Temporary picker diagnostic. Leave the active scene untouched.
         void logFiles(const Files::OpenResult& result)
@@ -138,6 +142,18 @@ namespace Editor
                 };
                 switch (symbol)
                 {
+                    case Symbol::Save:
+                    {
+                        const SDL_FPoint disk[]{point(3, 3), point(16, 3), point(21, 8),
+                            point(21, 21), point(3, 21)};
+                        const SDL_FPoint label[]{point(7, 21), point(7, 13), point(17, 13), point(17, 21)};
+                        Graphics::draw(Graphics::Polyline{disk, stroke, true}, renderer);
+                        Graphics::draw(Graphics::Polyline{label, stroke, false}, renderer);
+                        line(8, 3, 8, 8);
+                        line(8, 8, 15, 8);
+                        line(15, 8, 15, 3);
+                        break;
+                    }
                     case Symbol::Folder:
                     {
                         const SDL_FPoint folder[]{point(2, 20), point(2, 4), point(9, 4),

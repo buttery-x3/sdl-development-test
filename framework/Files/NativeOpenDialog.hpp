@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "../Graphics/Graphics.hpp"
+#include "NativeDialog.hpp"
 
 // Keep filter pointers valid across the native picker and copy all data before returning to SDL.
 namespace Files::Internal
@@ -14,9 +14,7 @@ namespace Files::Internal
     /// @ingroup file_access
     struct NativeOpenRequest : OpenRequest
     {
-        OpenDialog::Options options; ///< Owns the filter labels.
-        std::vector<std::string> patterns; ///< Semicolon-separated SDL extension lists.
-        std::vector<SDL_DialogFileFilter> filters; ///< Borrows stable labels and patterns.
+        NativeDialog dialog; ///< Storage borrowed by SDL until selected().
 
         /**
          * @brief Launch the native picker with the editor window as modal parent.
@@ -25,37 +23,10 @@ namespace Files::Internal
          */
         static void start(std::unique_ptr<NativeOpenRequest> request, OpenDialog::Options settings)
         {
-            request->options = std::move(settings);
-            const auto& options = request->options;
-            request->patterns.reserve(options.filters.size());
-            for (const auto& filter : options.filters)
+            const auto props = request->dialog.properties(settings.title, std::move(settings.filters), settings.allowMultiple);
+            if (!props)
             {
-                auto& pattern = request->patterns.emplace_back();
-                for (const auto& extension : filter.extensions)
-                {
-                    if (extension.empty())
-                        continue;
-                    if (!pattern.empty())
-                        pattern += ';';
-                    pattern += extension;
-                }
-                if (!pattern.empty())
-                    request->filters.push_back({filter.name.c_str(), pattern.c_str()});
-            }
-
-            const auto props = SDL_CreateProperties();
-            if (!props ||
-                !SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, Graphics::window()) ||
-                !SDL_SetBooleanProperty(props, SDL_PROP_FILE_DIALOG_MANY_BOOLEAN, options.allowMultiple) ||
-                (!options.title.empty() && !SDL_SetStringProperty(props, SDL_PROP_FILE_DIALOG_TITLE_STRING, options.title.c_str())) ||
-                (!request->filters.empty() &&
-                 (!SDL_SetPointerProperty(props, SDL_PROP_FILE_DIALOG_FILTERS_POINTER, request->filters.data()) ||
-                  !SDL_SetNumberProperty(props, SDL_PROP_FILE_DIALOG_NFILTERS_NUMBER, request->filters.size()))))
-            {
-                Error error{SDL_GetError()};
-                if (props)
-                    SDL_DestroyProperties(props);
-                request->finish(OpenResult{std::move(error)});
+                request->finish(OpenResult{Error{SDL_GetError()}});
                 return;
             }
             SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFILE, selected, request.release(), props);

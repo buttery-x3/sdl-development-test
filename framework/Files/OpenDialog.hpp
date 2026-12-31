@@ -5,10 +5,7 @@
  */
 #pragma once
 
-#include "DialogTypes.hpp"
-#include "../Async/CompletionQueue.hpp"
-#include "../Events/Signal.hpp"
-#include <memory>
+#include "DialogRequest.hpp"
 
 // The application owns the dialog. Each platform owns its outstanding callback data.
 namespace Files
@@ -60,26 +57,9 @@ namespace Files
     {
         /// @brief Own one selection until its callback hands the result to the main thread.
         /// @ingroup file_access
-        struct OpenRequest
+        struct OpenRequest : DialogRequest<OpenResult>
         {
-            using Emitter = Events::Signal<const OpenResult&>::Emitter; ///< Weak signal endpoint.
-            Async::CompletionQueue::Sender queue = Async::completions.sender(); ///< Rejects late posts after shutdown.
-            std::shared_ptr<Emitter> target; ///< Last owner releases the pending flag before emission.
             std::vector<Document> documents; ///< Files accumulated in selection order.
-
-            /**
-             * @brief Transfer the result without retaining the signal owner.
-             * @param result Owned outcome to deliver once. Queue shutdown discards it.
-             */
-            void finish(OpenResult result) noexcept
-            {
-                // A rejected post releases the endpoint too. Never fall back to inline delivery.
-                (void)queue.post([endpoint = std::move(target), result = std::move(result)]() mutable {
-                    auto notify = *endpoint;
-                    endpoint.reset();
-                    notify.emit(result);
-                });
-            }
         };
     }
 }

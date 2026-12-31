@@ -13,6 +13,8 @@
 #include "Windows/ObjectInspectorWindow.hpp"
 #include "../World/ObjectCatalogue.hpp"
 #include "../World/ObjectSelection.hpp"
+#include "../../framework/Files/SaveDialog.hpp"
+#include "../../framework/World/SceneSerialization.hpp"
 #include "../../framework/Graphics/Renderer2D.hpp"
 #include "../../framework/UI/Canvas.hpp"
 
@@ -24,7 +26,7 @@ namespace Editor
      * @ingroup app_ui
      * The windows hide on close so the toolbar can safely reopen the same instances.
      */
-    class EditorWorkspace
+    class EditorWorkspace : public Events::Subscriber
     {
     public:
         /**
@@ -53,6 +55,8 @@ namespace Editor
             editor->hide();
             creator.hide();
             toolbar = &createToolbar(creator);
+            toolbar->saveRequested.subscribe(*this, [this, &world] { saveScene(world); });
+            saveDialog.completed.subscribe(*this, &EditorWorkspace::logSave);
         }
 
         /// @return Current canvas extent. The background viewport fills the canvas.
@@ -74,6 +78,43 @@ namespace Editor
         void render() { canvas.render(Graphics::renderer()); }
 
     private:
+        /**
+         * @brief Capture once during the click so subsequent edits cannot change the saved bytes.
+         * @param world Live objects displayed by the viewport.
+         */
+        void saveScene(const Framework::World2D& world)
+        {
+            if (saveDialog.pending())
+                return;
+            try
+            {
+                const auto scene = Framework::Scene2D::capture(world);
+                auto document = Files::Document::fromText("Untitled.scene.json",
+                    Framework::SceneSerialization::write(scene, {.pretty = true}));
+                saveDialog.save(std::move(document), {
+                    .title = "Save scene",
+                    .filters = {{.name = "Scene files", .extensions = {"json"}}}
+                });
+            }
+            catch (const std::exception& error)
+            {
+                SDL_Log("Could not prepare scene for saving: %s", error.what());
+            }
+        }
+
+        /// @param result Temporary diagnostic distinguishing a confirmed write from a download request.
+        void logSave(const Files::SaveResult& result)
+        {
+            if (result.saved())
+                SDL_Log("Scene saved");
+            else if (result.downloadRequested())
+                SDL_Log("Scene download requested");
+            else if (result.cancelled())
+                SDL_Log("Save cancelled");
+            else
+                SDL_Log("Save failed: %s", result.error().c_str());
+        }
+
         /// @return Initially visible read-only window anchored at the upper right.
         ObjectInspectorWindow& createInspector()
         {
@@ -164,6 +205,7 @@ namespace Editor
         }
 
         ObjectSelection& selection; ///< Borrowed from the application.
+        Files::SaveDialog saveDialog; ///< Retains the completion signal across toolbar clicks.
         Graphics::Renderer2D renderer; ///< Outlives the viewport that borrows it.
         UI::Canvas canvas; ///< Sole owner of the widget tree.
         ObjectInspectorWindow* inspector = nullptr; ///< Read-only selection view.
