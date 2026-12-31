@@ -84,6 +84,7 @@ sdl-development-test/
 │   ├── Json/                # Shared JSON documents, builders and diagnostics
 │   ├── Reflection/          # Type descriptions, property paths and checked access
 │   ├── Resources/           # Typed resource IDs, caching and preload groups
+│   ├── Async/               # Deliver external results on the main thread
 │   ├── Scheduling/          # Frame phases and task registrations
 │   ├── Serialization/       # Reflected configuration to and from JSON
 │   ├── UI/                  # Canvas, widgets, layout and pointer events
@@ -230,6 +231,17 @@ Open http://localhost:8080/sandbox.html in a browser.
 
 The web application should be served over HTTP rather than opened directly from the filesystem.
 
+### Completion queue checks
+
+The standalone Windows check adds four test producers. The web check exercises the same delivery, scheduling and shutdown rules with single-threaded WebAssembly.
+
+```powershell
+cmake --build build-codex --target async-check
+.\build-codex\async-check.exe
+cmake --build build-web --target async-check
+node build-web/async-check.js
+```
+
 ### JSON checks
 
 The [reader](framework/Json/Document.hpp) and [builder](framework/Json/Builder.hpp) work without SDL initialisation. CMake builds yyjson separately and reuses it across C++ rebuilds. The optional checks run independently of editor startup.
@@ -297,8 +309,10 @@ CMake compiles `main.cpp` as a single translation unit. It includes the framewor
 |---|---|
 | `SDL_AppInit` | Configure the host, initialise graphics, load resources, start App and reset frame timing |
 | `SDL_AppEvent` | Handle quit, dispatch translated input and forward remaining SDL events |
-| `SDL_AppIterate` | Sample time, run scheduler phases, update, render and present |
-| `SDL_AppQuit` | Release application resources before shutting down graphics |
+| `SDL_AppIterate` | Sample time, collect completions, run scheduler phases, update, render and present |
+| `SDL_AppQuit` | Close the completion queue and release application resources before shutting down graphics |
+
+Copy a [sender](framework/Async/CompletionQueue.hpp) from `Async::completions.sender()` into each external callback. Only `sender.post(...)` is designed for use from other threads. It queues an owned callback for delivery before `BeginFrame`. Work posted during delivery waits until the next frame. Keep scheduler requests, signals and UI changes inside the delivered callback and check that the recipient still exists.
 
 [Input](framework/Input/Input.hpp) updates polling before `Editor::App::handleInput()` receives each translated event. Press and release flags survive through `EndFrame`. The app forwards input to the canvas and can check `event.handled()` before running shortcuts. Events outside this translation still reach `Editor::App::handleEvent()`.
 

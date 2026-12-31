@@ -14,6 +14,7 @@
  * - @ref core — configure the host and follow startup, events and shutdown.
  * - @ref timing — measure an interval or read frame statistics.
  * - @ref scheduling — request member callbacks at explicit frame boundaries.
+ * - @ref async — deliver external results on the application thread.
  * - @ref events — connect listeners and send synchronous notifications.
  * - @ref input — translate host input and poll physical keys.
  * - @ref json — read and construct JSON documents in memory.
@@ -35,6 +36,7 @@
 #include <type_traits>
 
 #include "app/App.hpp"
+#include "framework/Async/CompletionQueue.hpp"
 #include "framework/EngineTime.hpp"
 #include "framework/Graphics/Graphics.hpp"
 #include "framework/Input/Input.hpp"
@@ -141,7 +143,8 @@ SDL_AppResult SDL_AppEvent(void*, SDL_Event* event)
 }
 
 /**
- * @brief Sample time, update application state, clear, draw and present one frame.
+ * @brief Sample time, collect completions, update, draw and present one frame.
+ * @note Completions may request scheduled work for this frame's BeginFrame phase.
  * @note PreRender prepares the canvas lists. EndFrame runs deferred destruction
  * after presentation, so borrowed widget references may expire before the next frame.
  * @return SDL_APP_CONTINUE for another frame or SDL_APP_FAILURE on exception.
@@ -150,6 +153,7 @@ SDL_AppResult SDL_AppIterate(void*)
 {
     return guardCallback("SDL_AppIterate", [] {
         EngineTime::update();
+        Async::completions.collect();
         Scheduling::executePhase(Scheduling::Phase::BeginFrame);
         Scheduling::executePhase(Scheduling::Phase::PreUpdate);
         app.update();
@@ -176,6 +180,7 @@ SDL_AppResult SDL_AppIterate(void*)
  */
 void SDL_AppQuit(void* appstate, SDL_AppResult)
 {
+    guardCallback("SDL_AppQuit / completions", [] { Async::completions.close(); });
     if (appstate)
         guardCallback("SDL_AppQuit / shutdown", [] { app.shutdown(); });
     if (resourcesStarted)
