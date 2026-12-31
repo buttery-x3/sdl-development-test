@@ -1,8 +1,10 @@
 #include "../framework/Async/CompletionQueue.hpp"
+#include "../framework/Events/Signal.hpp"
 #include "../framework/Scheduling/Scheduler.hpp"
 
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <string>
 #ifndef __EMSCRIPTEN__
 #include <array>
@@ -92,6 +94,88 @@ static void checkLifetime()
     check(!expired.post([] {}));
 }
 
+/// Model a dialog that owns its completion signal.
+struct Dialog
+{
+    Events::Signal<const std::string&> completed; ///< Borrow the queued result during emission.
+};
+
+/// Model a window with automatically managed subscriptions.
+struct Window : Events::Subscriber
+{
+    std::string received; ///< Results delivered while this recipient exists.
+
+    /**
+     * @brief Record the result before the queued callback releases its copy.
+     * @param value Owned by the queued callback.
+     */
+    void receive(const std::string& value) { received += value; }
+};
+
+/// Queue first, subscribe second and retire either or both endpoints before delivery.
+static void checkEmitterLifetime()
+{
+    Async::CompletionQueue queue;
+    for (bool destroyDialog : {false, true})
+    {
+        for (bool destroyWindow : {false, true})
+        {
+            auto dialog = std::make_unique<Dialog>();
+            auto window = std::make_unique<Window>();
+            bool collected = false;
+            int calls = 0;
+            check(queue.sender().post([notify = dialog->completed.emitter(),
+                                       result = std::string("scene.json"), &collected] {
+                collected = true;
+                notify.emit(result);
+            }));
+            dialog->completed.subscribe(*window, &Window::receive);
+            dialog->completed.subscribe(*window, [&calls](const auto&) { ++calls; });
+            Window other;
+            dialog->completed.subscribe(other, &Window::receive);
+            if (destroyDialog)
+                dialog.reset();
+            if (destroyWindow)
+                window.reset();
+            check(!collected && calls == 0);
+            queue.collect();
+            check(collected && calls == (!destroyDialog && !destroyWindow));
+            check(other.received == (destroyDialog ? "" : "scene.json"));
+            if (window)
+                check(window->received == other.received);
+        }
+    }
+}
+
+/// Verify dispatch observes removals immediately and additions on the next emission.
+static void checkEmitterDispatch()
+{
+    auto signal = std::make_unique<Events::Signal<>>();
+    auto notify = signal->emitter();
+    std::string order;
+    Events::Connection removed, added;
+    auto first = signal->connect([&] {
+        order += 'a';
+        removed.disconnect();
+        if (!added.connected())
+            added = signal->connect([&] { order += 'c'; });
+    });
+    removed = signal->connect([] { check(false); });
+    auto second = signal->connect([&] { order += 'b'; });
+    notify.emit();
+    check(order == "ab");
+    signal->emit();
+    check(order == "ababc");
+    auto destroy = signal->connect([&] {
+        signal.reset();
+        order += 'd';
+    });
+    auto skipped = signal->connect([] { check(false); });
+    notify.emit();
+    notify.emit();
+    check(order == "ababcabcd" && !first.connected());
+}
+
 #ifndef __EMSCRIPTEN__
 /// Exercise real concurrent producers only in the standalone native test.
 static void checkProducers()
@@ -101,15 +185,17 @@ static void checkProducers()
     constexpr int count = 5000;
     std::array<std::thread, 4> producers;
     std::array<int, 4> delivered{};
+    Events::Signal<size_t, int> submitted;
+    auto connection = submitted.connect([&](size_t i, int j) {
+        check(std::this_thread::get_id() == mainThread);
+        check(delivered[i]++ == j);
+    });
     std::atomic<int> remaining{4};
     for (size_t i = 0; i < producers.size(); ++i)
     {
-        producers[i] = std::thread([&, i, sender = queue.sender()] {
+        producers[i] = std::thread([&, i, sender = queue.sender(), notify = submitted.emitter()] {
             for (int j = 0; j < count; ++j)
-                check(sender.post([&, i, j] {
-                    check(std::this_thread::get_id() == mainThread);
-                    check(delivered[i]++ == j);
-                }));
+                check(sender.post([notify, i, j] { notify.emit(i, j); }));
             --remaining;
         });
     }
@@ -129,6 +215,9 @@ int main()
 {
     checkFrames();
     checkLifetime();
+    checkEmitterLifetime();
+    checkEmitterDispatch();
+    std::puts("Signal emitter lifetime and dispatch checks passed");
 #ifndef __EMSCRIPTEN__
     checkProducers();
 #endif

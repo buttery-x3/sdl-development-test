@@ -1,5 +1,6 @@
 /** @file Check scene documents and live world reconstruction on desktop and web. */
 #include "../framework/World/SceneSerialization.hpp"
+#include "../framework/Files/DialogTypes.hpp"
 #include "../app/Demos/SparkDemo.hpp"
 #include <cstdio>
 #include <limits>
@@ -15,6 +16,48 @@ namespace
     {
         if (!passed)
             throw std::runtime_error(message);
+    }
+
+    /// @param example Real spark scene JSON to exchange as an in-memory file before SDL startup.
+    void fileTypes(const std::string& example)
+    {
+        using namespace Files;
+        FileFilter filter{.name = "Scenes", .extensions = {"json"}};
+        auto scene = Document::fromText("Sparks.scene.json", std::string(example));
+        check(scene.name.ends_with(filter.extensions.front()) && scene.text() == example,
+              "Document lost its name or temporary source text");
+        const auto restored = Codec::read(scene.text(), Editor::createObjectCatalogue());
+        check(Codec::write(restored, {.pretty = true}) == example, "Scene document round trip");
+
+        const std::string bytes("a\0\xff", 3);
+        auto binary = Document::fromText("data.bin", bytes);
+        check(binary.contents.size() == 3 && binary.contents.back() == std::byte{0xff} &&
+              binary.text() == bytes && binary.text().data() == reinterpret_cast<const char*>(binary.contents.data()),
+              "Binary bytes or borrowed view changed");
+        OpenResult opened{std::vector<Document>{std::move(scene), std::move(binary), Document::fromText("empty", {})}};
+        check(opened.opened() && !opened.failed() && !opened.cancelled() &&
+              opened.documents().size() == 3 && opened.documents().front().text() == example &&
+              opened.documents()[1].text() == bytes && opened.documents().back().text().empty(),
+              "Document order or empty file handling");
+        try
+        {
+            OpenResult empty{std::vector<Document>{}};
+            throw std::runtime_error("Accepted a successful open with no documents");
+        }
+        catch (const std::invalid_argument&) {}
+        OpenResult cancelled{Cancelled{}};
+        OpenResult failed{Files::Error{"Read failed"}};
+        check(cancelled.cancelled() && !cancelled.opened() && !cancelled.failed() &&
+              failed.failed() && failed.error() == "Read failed", "Open outcomes");
+
+        SaveResult saved{Saved{}};
+        SaveResult download{DownloadRequested{}};
+        SaveResult dismissed{Cancelled{}};
+        SaveResult error{Files::Error{"Write failed"}};
+        check(saved.saved() && !saved.downloadRequested() && download.downloadRequested() &&
+              !download.saved() && dismissed.cancelled() && !dismissed.failed() &&
+              error.failed() && error.error() == "Write failed", "Save outcomes");
+        std::puts("File documents, filters, open and save outcomes passed");
     }
 
     /// @param input Document that must be rejected.
@@ -147,6 +190,7 @@ int main(int argc, char** argv)
             std::puts(example.c_str());
             return 0;
         }
+        fileTypes(example);
         defaults();
         failures();
 #ifndef __EMSCRIPTEN__

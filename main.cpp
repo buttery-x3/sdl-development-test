@@ -17,6 +17,7 @@
  * - @ref async — deliver external results on the application thread.
  * - @ref events — connect listeners and send synchronous notifications.
  * - @ref input — translate host input and poll physical keys.
+ * - @ref file_access — work with file contents, filters and dialog outcomes.
  * - @ref json — read and construct JSON documents in memory.
  * - @ref serialization — convert reflected configurations to and from JSON.
  * - @ref reflection — discover types and access registered properties.

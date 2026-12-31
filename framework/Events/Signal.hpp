@@ -30,13 +30,62 @@ namespace Events
     template<typename... Args>
     class Signal
     {
+        struct Registry;
+
     public:
-        /// Allocate listener storage only on the first successful connection.
+        /**
+         * @brief Copyable permission to emit while the original signal exists.
+         * @ingroup events
+         * Copies can travel through a platform callback. Only emit on the
+         * application thread, where connections and signal lifetime are managed.
+         */
+        class Emitter
+        {
+        public:
+            /**
+             * @brief Notify current listeners synchronously, doing nothing if the signal expired.
+             * @param args Values or references valid throughout this call.
+             */
+            void emit(Args... args) const
+            {
+                Signal::dispatch(source, [] { return true; }, args...);
+            }
+
+        private:
+            friend class Signal;
+
+            /**
+             * @brief Observe one signal without extending its lifetime.
+             * @param registry Listener storage owned by the signal.
+             */
+            explicit Emitter(const std::shared_ptr<Registry>& registry) : source(registry) {}
+
+            std::weak_ptr<Registry> source; ///< Expires with the originating signal.
+        };
+
+        /// Allocate listener storage on the first connection or emitter request.
         Signal() = default;
         /// Prevent a second signal from sharing this listener list.
         Signal(const Signal&) = delete;
         /// Keep existing connections tied to the original signal.
         Signal& operator=(const Signal&) = delete;
+
+        /**
+         * @brief Retain the ability to emit later without capturing the signal owner.
+         * @return A weak endpoint, valid even when acquired before the first subscription.
+         * Listeners are selected at emission time. Own any deferred arguments separately.
+         * @code
+         * auto notify = completed.emitter();
+         * bool accepted = Async::completions.sender().post([notify, result] {
+         *     notify.emit(result);
+         * });
+         * @endcode
+         */
+        [[nodiscard]] Emitter emitter()
+        {
+            ensureRegistry();
+            return Emitter(registry);
+        }
 
         /**
          * @brief Register a lambda or free function. Keep the returned connection.
@@ -49,8 +98,7 @@ namespace Events
         {
             if (!callback)
                 return {};
-            if (!registry)
-                registry = std::make_shared<Registry>();
+            ensureRegistry();
 
             const auto id = registry->nextID++;
             registry->listeners.emplace(id, std::make_shared<Listener>(
@@ -127,27 +175,8 @@ namespace Events
         template<typename Predicate>
         void emitWhile(Predicate keepGoing, Args... args) const
         {
-            if (!registry)
-                return;
-
-            // A callback may destroy the signal. Avoid accessing this after dispatch starts.
-            std::weak_ptr<Registry> source = registry;
-            const auto limit = registry->nextID;
-            std::uint64_t last = 0;
-            while (auto live = source.lock())
-            {
-                // Look up the next live ID afresh. Callbacks can erase any registration.
-                auto it = live->listeners.upper_bound(last);
-                if (it == live->listeners.end() || it->first >= limit)
-                    break;
-                if (!keepGoing())
-                    break;
-                last = it->first;
-                auto listener = it->second;
-                live.reset();
-                // Keep only this listener alive if it disconnects itself mid-call.
-                listener->callback(args...);
-            }
+            if (registry)
+                dispatch(registry, keepGoing, args...);
         }
 
     private:
@@ -174,7 +203,44 @@ namespace Events
             void remove(std::uint64_t id) override { listeners.erase(id); }
         };
 
-        /// Created on first connection. Handles and dispatch observe it through weak pointers.
+        /// Give connections and emitters the same stable registry regardless of creation order.
+        void ensureRegistry()
+        {
+            if (!registry)
+                registry = std::make_shared<Registry>();
+        }
+
+        /**
+         * @brief Share ordered delivery between direct calls and retained emitters.
+         * @tparam Predicate Read-only condition checked before each call.
+         * @param source Copied weak reference so callbacks may destroy either caller.
+         * @param keepGoing Whether delivery should continue.
+         * @param args Arguments borrowed from the active emission.
+         */
+        template<typename Predicate>
+        static void dispatch(std::weak_ptr<Registry> source, Predicate&& keepGoing, Args&... args)
+        {
+            auto live = source.lock();
+            if (!live)
+                return;
+
+            const auto limit = live->nextID;
+            std::uint64_t last = 0;
+            for (; live; live = source.lock())
+            {
+                // Look up the next live ID afresh. Callbacks can erase any registration.
+                auto it = live->listeners.upper_bound(last);
+                if (it == live->listeners.end() || it->first >= limit || !keepGoing())
+                    break;
+                last = it->first;
+                auto listener = it->second;
+                // Keep only this listener alive if it disconnects itself mid-call.
+                live.reset();
+                listener->callback(args...);
+            }
+        }
+
+        /// Sole persistent owner of the listener registry. Connections and emitters observe it.
         std::shared_ptr<Registry> registry;
     };
 }
