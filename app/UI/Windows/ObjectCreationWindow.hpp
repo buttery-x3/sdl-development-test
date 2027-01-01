@@ -37,11 +37,11 @@ namespace Editor
 
         /**
          * @brief Build the chooser in catalogue order and select the first available type.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Theme supplied by the canvas.
          * @param options Catalogue, world and selection must outlive this window.
          */
-        ObjectCreationWindow(const UI::WidgetContext& context, const Options& options)
-            : Window(context, {.widget = options.widget, .layout = options.layout, .title = options.title,
+        ObjectCreationWindow(UI::ThemeHandle selected, const Options& options)
+            : Window(selected, {.widget = options.widget, .layout = options.layout, .title = options.title,
                                 .style = options.style, .behaviour = options.behaviour}),
               world(options.world), selection(options.selection),
               column(content().createChild<UI::Container>({

@@ -39,11 +39,11 @@ namespace Editor
 
         /**
          * @brief Place the caption and control side by side in the supplied row bounds.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Effective theme supplied by the parent.
          * @param options Caption and shared widget settings.
          */
-        PropertyRow(const UI::WidgetContext& context, const Options& options)
-            : Container(context, {
+        PropertyRow(UI::ThemeHandle selected, const Options& options)
+            : Container(selected, {
                   .widget = options.widget, .layout = options.layout,
                   .direction = UI::Direction::Horizontal,
                   .spacing = 8,

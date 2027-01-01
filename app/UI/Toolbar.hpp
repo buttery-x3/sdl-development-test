@@ -6,7 +6,6 @@
 #pragma once
 
 #include "Styling/Styles.hpp"
-#include "../../framework/Files/OpenDialog.hpp"
 #include "../../framework/Graphics/Shapes.hpp"
 #include "../../framework/UI/Canvas.hpp"
 #include "../../framework/UI/Window.hpp"
@@ -18,7 +17,7 @@
 namespace Editor
 {
     /**
-     * @brief App-specific controls for viewport-hosted tool windows.
+     * @brief App-specific controls for canvas-owned tool windows.
      * @ingroup app_ui
      * The workspace creates the protected windows first. Their X buttons must hide them so
      * references remain valid until the canvas and toolbar are released together.
@@ -26,6 +25,7 @@ namespace Editor
     class Toolbar : public UI::Panel
     {
     public:
+        Events::Signal<> openRequested; ///< Ask the workspace to pick a scene during this click.
         Events::Signal<> saveRequested; ///< Ask the workspace to capture its current world.
 
         /// The workspace supplies the windows independently of the toolbar's internal button layout.
@@ -36,16 +36,16 @@ namespace Editor
             UI::Canvas& canvas; ///< Owning canvas, used to raise reopened windows.
             UI::Window& creator; ///< Protected Create window retained when closed.
             UI::Window& editor; ///< Protected Edit window retained when closed.
-            UI::Window& inspector; ///< Protected, hide-on-close inspector.
+            UI::Window& inspector; ///< Protected, hide-on-close sibling.
         };
 
         /**
          * @brief Overlay a vertical strip on the full-size editor viewport.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Theme inherited by buttons and captions.
          * @param options Borrowed app controls that outlive all toolbar interactions.
          */
-        Toolbar(const UI::WidgetContext& context, const Options& options)
-            : Panel(context, options.widget, options.layout, {}, {30, 39, 53, 255}),
+        Toolbar(UI::ThemeHandle selected, const Options& options)
+            : Panel(selected, options.widget, options.layout, {}, {30, 39, 53, 255}),
               canvas(options.canvas), creator(options.creator), editor(options.editor), inspector(options.inspector),
               tools(createChild<UI::Container>({
                   .widget = {.name = "Tools"},
@@ -63,17 +63,9 @@ namespace Editor
             inspect.clicked.subscribe(*this, [this](auto&) { toggle(inspector); });
             create.clicked.subscribe(*this, [this](auto&) { toggle(creator); });
             edit.clicked.subscribe(*this, [this](auto&) { toggle(editor); });
-            auto& open = addTool("Open files (test)", Symbol::Folder, true);
-            open.clicked.subscribe(*this, [this](auto&) {
-                if (!picker.open({
-                    .title = "Open files (test)",
-                    .filters = {{.name = "JSON files", .extensions = {"json"}}},
-                    .allowMultiple = true
-                }))
-                    SDL_Log("Open already pending");
-            });
-            picker.completed.subscribe(*this, &Toolbar::logFiles);
-            auto& save = addTool("Save scene (test)", Symbol::Save, true);
+            auto& open = addTool("Open scene", Symbol::Folder, true);
+            open.clicked.subscribe(*this, [this](auto&) { openRequested.emit(); });
+            auto& save = addTool("Save scene", Symbol::Save, true);
             save.clicked.subscribe(*this, [this](auto&) { saveRequested.emit(); });
             refresh();
         }
@@ -90,18 +82,6 @@ namespace Editor
         /// Original line symbols drawn on a 24-unit grid.
         enum class Symbol { Info, Document, Pen, Folder, Save };
 
-        /// @param result Temporary picker diagnostic. Leave the active scene untouched.
-        void logFiles(const Files::OpenResult& result)
-        {
-            if (result.cancelled())
-                SDL_Log("Open cancelled");
-            else if (result.failed())
-                SDL_Log("Open failed: %s", result.error().c_str());
-            else
-                for (const auto& document : result.documents())
-                    SDL_Log("Opened %s (%u bytes)", document.name.c_str(), static_cast<unsigned>(document.contents.size()));
-        }
-
         /// Non-interactive decoration. Its parent button receives all pointer input.
         class Icon : public UI::Widget
         {
@@ -117,11 +97,11 @@ namespace Editor
 
             /**
              * @brief Centre the icon in the button without intercepting clicks.
-             * @param context Parent and effective theme supplied by the widget tree.
+             * @param selected Button theme.
              * @param options Artwork copied at construction.
              */
-            Icon(const UI::WidgetContext& context, const Options& options)
-                : Widget(context, options.widget, options.layout, {
+            Icon(UI::ThemeHandle selected, const Options& options)
+                : Widget(selected, options.widget, options.layout, {
                       .hitTestMode = UI::HitTestMode::Disabled,
                       .affectsParentSize = false
                   }),
@@ -245,13 +225,12 @@ namespace Editor
         }
 
         UI::Canvas& canvas; ///< Owner of this toolbar and its windows.
-        UI::Window& creator; ///< Hosted window retaining its draft while hidden.
-        UI::Window& editor; ///< Hosted window retained while hidden.
-        UI::Window& inspector; ///< Hosted window retained while hidden.
+        UI::Window& creator; ///< Canvas sibling retaining its draft while hidden.
+        UI::Window& editor; ///< Canvas sibling retained while hidden.
+        UI::Window& inspector; ///< Canvas sibling retained while hidden.
         UI::Container& tools; ///< Owned vertical stack.
         UI::Button& inspect; ///< Reflects inspector visibility.
         UI::Button& create; ///< Reflects Create window visibility.
         UI::Button& edit; ///< Reflects Edit window visibility.
-        Files::OpenDialog picker; ///< Temporary diagnostic shared across folder clicks.
     };
 }

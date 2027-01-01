@@ -33,11 +33,11 @@ namespace Editor
         };
 
         /**
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Canvas theme.
          * @param options Window settings and the selection observed until shutdown.
          */
-        ObjectEditorWindow(const UI::WidgetContext& context, const Options& options)
-            : Window(context, {.widget = options.widget, .layout = options.layout, .title = options.title,
+        ObjectEditorWindow(UI::ThemeHandle selected, const Options& options)
+            : Window(selected, {.widget = options.widget, .layout = options.layout, .title = options.title,
                                 .style = options.style, .behaviour = options.behaviour}),
               selection(options.selection),
               properties(content().createChild<PropertyPanel>({

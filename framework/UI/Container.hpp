@@ -38,11 +38,11 @@ namespace UI
 
         /**
          * @brief Position children before drawing or hit testing. Only children receive hits by default.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial geometry, stack direction, gaps and cross-axis default.
          */
-        Container(const WidgetContext& context, const Options& options)
-            : Widget(context, options.widget, options.layout, WidgetDefaults::forPassiveWidget(options.widget)),
+        Container(ThemeHandle selected, const Options& options)
+            : Widget(selected, options.widget, options.layout, WidgetDefaults::forPassiveWidget(options.widget)),
               direction(options.direction),
               spacing(options.spacing), childAlignment(options.childAlignment) {}
 

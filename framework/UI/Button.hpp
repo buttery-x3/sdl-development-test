@@ -45,22 +45,22 @@ namespace UI
 
         /**
          * @brief Build a button with a centred, non-interactive label.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Effective theme supplied by the parent or canvas.
          * @param options Initial button settings.
          * @throws std::runtime_error If creation of the caption fails.
          */
-        Button(const WidgetContext& context, const Options& options)
-            : Button(context, options, options.style.value_or(context.theme->button)) {}
+        Button(ThemeHandle selected, const Options& options)
+            : Button(selected, options, options.style.value_or(selected->button)) {}
 
     private:
         /**
          * @brief Apply local overrides before creating internal widgets.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Theme passed on to descendants.
          * @param options Instance settings including any text and padding overrides.
          * @param appearance Local button style or the one selected by the theme.
          */
-        Button(const WidgetContext& context, const Options& options, const ButtonStyle& appearance)
-            : Panel(context, options.widget, options.layout,
+        Button(ThemeHandle selected, const Options& options, const ButtonStyle& appearance)
+            : Panel(selected, options.widget, options.layout,
                     {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}, appearance.normal),
               style(appearance), enabled(options.enabled), selectedState(options.selected),
               label(createChild<Label>({
@@ -71,8 +71,8 @@ namespace UI
                   },
                   .text = {
                       .value = options.text.value,
-                      .style = options.text.resolve(context.theme->textDefaults(
-                          context.theme->button.textStyle, appearance.textStyle)),
+                      .style = options.text.resolve(selected->textDefaults(
+                          selected->button.textStyle, appearance.textStyle)),
                       .engine = options.text.engine
                   }
               }))

@@ -136,6 +136,47 @@ namespace
         throw std::runtime_error("Accepted non-finite rotation");
     }
 
+    /// @param example Two sprites sharing a texture, used for both replacement and append.
+    void replacement(const std::string& example)
+    {
+        World2D world;
+        const auto sparks = Codec::read(example, Editor::createObjectCatalogue());
+        const auto original = sparks.instantiate(world);
+        original.front().get()->name = "Unsaved edit";
+        const auto before = Codec::write(Scene2D::capture(world));
+
+        // The first sprite succeeds before the second resource fails to activate.
+        auto broken = sparks;
+        broken.remove(1);
+        broken.add<Sprite>({.appearance = {.texture = {"particles/not-installed.png"}}});
+        try
+        {
+            broken.replaceContents(world);
+            throw std::runtime_error("Missing texture accepted");
+        }
+        catch (const ResourceError&)
+        {
+            check(original[0].get() && original[1].get() && world.count() == 2 &&
+                  Codec::write(Scene2D::capture(world)) == before, "Failed load lost original objects");
+        }
+
+        // Leave the failed additions pending until after another replacement.
+        const auto marker = world.create<Object>().handle();
+        sparks.replaceContents(world);
+        check(!original[0].get() && !original[1].get() && !marker.get(), "Old handles still live");
+        check(world.count() == 2 && Codec::write(Scene2D::capture(world)) == Codec::write(sparks),
+              "Replacement lost scene contents or order");
+        Scheduling::executePhase(Scheduling::Phase::EndFrame);
+        check(resources().size() == 1 && world.count() == 2, "Shared texture or replacement lost during sweep");
+        const auto appended = sparks.instantiate(world);
+        check(world.count() == 4 && !marker.get() && !original[0].get() && !original[1].get(),
+              "Append or slot reuse broke replacement");
+        Scene2D{}.replaceContents(world);
+        check(world.count() == 0 && !appended[0].get() && !appended[1].get(), "Empty replacement");
+        Scheduling::executePhase(Scheduling::Phase::EndFrame);
+        std::puts("Scene replacement, rollback, shared resources, append and empty scenes passed");
+    }
+
     /// @param example Spark demo generated before graphics startup.
     void roundTrip(const std::string& example)
     {
@@ -199,6 +240,7 @@ int main(int argc, char** argv)
         if (!SDL_Init(SDL_INIT_VIDEO) || !Graphics::init({.vsync = false}))
             throw std::runtime_error(SDL_GetError());
         roundTrip(example);
+        replacement(example);
         Framework::resources().shutdown();
         Graphics::shutdown();
         SDL_Quit();

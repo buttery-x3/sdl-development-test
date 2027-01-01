@@ -86,11 +86,13 @@ The [resource manager](../framework/Resources/ResourceManager.hpp) shares loaded
 
 [App](../app/App.hpp) owns the world, catalogue, selection and [editor workspace](../app/UI/EditorWorkspace.hpp). The workspace builds the viewport, toolbar and tool windows. The [spark demo](../app/Demos/SparkDemo.hpp) supplies two editable sprites at startup. Their angles stay where the user sets them.
 
-The editor supports picking, dragging, selection outlines, read-only inspection, creation from drafts and editing reflected properties. Create and Edit share generated controls. The Create window's draft is a working copy of an [object definition](../framework/World/ObjectDefinition.hpp). Each definition owns the configuration for one concrete type and can instantiate independent objects in compatible worlds, even after the catalogue is gone. The framework can round-trip a [scene document](../examples/Sparks.scene.json). Editor changes still live in memory.
+The editor supports picking, dragging, selection outlines, read-only inspection, creation from drafts and editing reflected properties. Create and Edit share generated controls. The Create window's draft is a working copy of an [object definition](../framework/World/ObjectDefinition.hpp). Each definition owns the configuration for one concrete type and can instantiate independent objects in compatible worlds, even after the catalogue is gone.
+
+The editor opens and saves [scene documents](../examples/Sparks.scene.json) on Windows and web. Open keeps the same world and workspace. It retires previous objects only after the new scene instantiates successfully, then clears selection. The viewport and tools keep their existing references.
 
 ## Next goals and open decisions
 
-1. **Scene persistence.** Add New, Open and Save to the editor. Persistent object identities, type naming across file versions and desktop versus browser file access still need decisions. Runtime world handles are unsuitable as saved identifiers.
+1. **Scene persistence.** Add New to the editor. Persistent object identities and type naming across file versions still need decisions. Runtime world handles are unsuitable as saved identifiers.
 2. **Animation.** Decide how to distinguish authored settings from transient playback values. Saving a preview halfway through a rotation should not silently change the intended starting angle.
 3. **Richer tools and UI.** Extend the framework with controls such as sliders, dropdowns, scrolling, multiline editing and rich text. Reuse configuration and reflection for future UI markup where practical. A layer window and particle authoring remain longer-term editor goals.
 

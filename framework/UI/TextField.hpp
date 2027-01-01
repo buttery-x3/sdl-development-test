@@ -91,13 +91,13 @@ namespace UI
     protected:
         /**
          * @brief Initialise the single-line draft without calling virtual hooks during construction.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Effective widget theme.
          * @param options Widget settings and the initial text supplied by the concrete field.
          * @param ending Optional fixed suffix outside the selectable and scrolling text.
          * @throws std::runtime_error If the display or suffix cannot be created.
          */
-        TextField(const WidgetContext& context, const Options& options, std::string_view ending = {})
-            : TextField(context, options, options.style.value_or(context.theme->textInput), ending) {}
+        TextField(ThemeHandle selected, const Options& options, std::string_view ending = {})
+            : TextField(selected, options, options.style.value_or(selected->textInput), ending) {}
 
         /// @return True to outline a draft that cannot currently be submitted.
         virtual bool invalidDraft() const { return false; }
@@ -140,21 +140,21 @@ namespace UI
     private:
         /**
          * @brief Resolve widget overrides and borrow the selected font for the persistent display.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Inherited theme used for missing style fields.
          * @param options Field settings.
          * @param appearance Effective style for this instance.
          * @param ending Fixed suffix copied into a separate text object when present.
          */
-        TextField(const WidgetContext& context, const Options& options, const TextInputStyle& appearance,
+        TextField(ThemeHandle selected, const Options& options, const TextInputStyle& appearance,
                   std::string_view ending)
-            : Widget(context, options.widget, options.layout,
+            : Widget(selected, options.widget, options.layout,
                      {.focusPolicy = FocusPolicy::Interaction, .padding = appearance.padding}),
               style(appearance), policy(options.submitPolicy), value(singleLine(options.text.value)),
               cursor(static_cast<int>(value.size())), selectionAnchor(cursor),
-              display(createWidgetText(displayOptions(*context.theme, options, appearance, value), "Text field"))
+              display(createWidgetText(displayOptions(*selected, options, appearance, value), "Text field"))
         {
             if (!ending.empty())
-                suffix.emplace(createWidgetText(displayOptions(*context.theme, options, appearance, ending), "Field suffix"));
+                suffix.emplace(createWidgetText(displayOptions(*selected, options, appearance, ending), "Field suffix"));
         }
 
         /**

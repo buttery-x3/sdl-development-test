@@ -39,11 +39,11 @@ namespace Editor
 
         /**
          * @brief Give the base viewport its layout and scene, retaining the shared selection.
-         * @param context Parent and effective theme supplied by the widget tree.
+         * @param selected Effective theme supplied by the canvas or parent.
          * @param options Layout requests and borrowed services.
          */
-        EditorViewport(const UI::WidgetContext& context, const Options& options)
-            : UI::Viewport2D(context, {
+        EditorViewport(UI::ThemeHandle selected, const Options& options)
+            : UI::Viewport2D(std::move(selected), {
                   .widget = options.widget, .layout = options.layout,
                   .world = options.world, .renderer = options.renderer
               }, {.focusPolicy = UI::FocusPolicy::ClickOnly}),

@@ -161,6 +161,36 @@ namespace Framework
             return created;
         }
 
+        /**
+         * @brief Load into the same world, retiring its previous objects only after creation succeeds.
+         * @param world Stable destination borrowed by viewports and other consumers.
+         * @throws ResourceError If an asset fails to load. Other creation errors also propagate.
+         * @note instantiate() rolls back failed additions before any old objects are retired.
+         * Both sets coexist briefly. Call between updates, outside object traversal. Old handles
+         * expire immediately on retirement, with storage released at EndFrame. An empty scene
+         * clears the world. Custom constructor side effects and failures during retirement
+         * cannot be rolled back.
+         * @code
+         * scene.replaceContents(world); // Open
+         * extra.instantiate(world);     // Append
+         * @endcode
+         */
+        void replaceContents(World2D& world) const
+        {
+            std::vector<ObjectHandle<>> previous;
+            previous.reserve(world.count());
+            world.forEachObject([&previous](const Object& object) {
+                previous.push_back(object.handle());
+            });
+
+            instantiate(world);
+
+            // clear() would also retire the objects we just created.
+            for (const auto& handle : previous)
+                if (auto* object = handle.get())
+                    object->destroy();
+        }
+
     private:
         /**
          * @brief Attempt every retirement even if a custom retirement hook throws.
