@@ -18,6 +18,13 @@ namespace UI
     class Panel : public Widget
     {
     public:
+        /// @param type Preserve Widget actions for panels and their registered descendants.
+        static void reflect(Reflection::Builder<Panel>& type)
+        {
+            type.name("Panel");
+            type.base<Widget>();
+        }
+
         /// Initial geometry and fill for a panel.
         struct Options
         {

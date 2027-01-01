@@ -8,6 +8,7 @@
 #include "Layout.hpp"
 #include "Theme.hpp"
 #include "../Events/Subscriber.hpp"
+#include "../Reflection/Reflection.hpp"
 #include <optional>
 #include "Events/PointerEvent.hpp"
 #include "Events/KeyEvent.hpp"
@@ -121,6 +122,15 @@ namespace UI
     public:
         /// Only a canvas may attach widget types that require a root position.
         static constexpr bool canvasOnly = false;
+
+        /// @param type Expose whole-widget visibility changes to reflected callers.
+        static void reflect(Reflection::Builder<Widget>& type)
+        {
+            type.name("Widget");
+            type.action("show", &Widget::show);
+            type.action("hide", &Widget::hide);
+            type.action("collapse", &Widget::collapse);
+        }
 
         /// Disconnect before releasing children even if construction failed before canvas attachment.
         virtual ~Widget() { disconnectSubscriptions(); }

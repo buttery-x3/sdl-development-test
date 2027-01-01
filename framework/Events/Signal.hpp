@@ -197,6 +197,12 @@ namespace Events
             std::map<std::uint64_t, std::shared_ptr<Listener>> listeners;
 
             /**
+             * @param id Listener ID observed by one or more cancellation handles.
+             * @return Whether this listener can still receive calls.
+             */
+            bool contains(std::uint64_t id) const override { return listeners.contains(id); }
+
+            /**
              * @brief Disconnect a listener without interrupting a call already in progress.
              * @param id Key held by the disconnecting handle.
              */

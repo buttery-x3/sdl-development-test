@@ -39,6 +39,13 @@ namespace UI
     class TextField : public Widget
     {
     public:
+        /// @param type Preserve Widget actions on reflected text and number fields.
+        static void reflect(Reflection::Builder<TextField>& type)
+        {
+            type.name("TextField");
+            type.base<Widget>();
+        }
+
         /// Standard widget layout, local style overrides and editing defaults.
         struct Options
         {

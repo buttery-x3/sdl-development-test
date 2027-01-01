@@ -31,6 +31,11 @@ namespace Events
             /// Release the concrete registry through its cancellation interface.
             virtual ~Registry() = default;
             /**
+             * @param id Registration ID local to this signal.
+             * @return False once either the caller or a tracking subscriber has disconnected it.
+             */
+            virtual bool contains(std::uint64_t id) const = 0;
+            /**
              * @brief Release a listener when its connection ends.
              * @param id Registration ID local to this signal.
              */
@@ -73,8 +78,12 @@ namespace Events
             return *this;
         }
 
-        /// @return True while this handle and its signal still share a registration.
-        bool connected() const { return !registry.expired(); }
+        /// @return True while the signal exists and the listener is still registered.
+        bool connected() const
+        {
+            auto owner = registry.lock();
+            return owner && owner->contains(id);
+        }
 
         /// Cancel future calls, including a pending turn in the current emission.
         void disconnect()
@@ -87,6 +96,7 @@ namespace Events
 
     private:
         template<typename... Args> friend class Signal;
+        friend class Subscriber;
 
         /**
          * @brief Bind a cancellation handle without extending the signal's lifetime.

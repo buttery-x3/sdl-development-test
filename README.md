@@ -244,6 +244,17 @@ cmake --build build-web --target async-check
 node build-web/async-check.js
 ```
 
+### Reflected action and signal checks
+
+Run [Actions.cpp](tests/Actions.cpp) from the repository root so the native test can open Inter. The WebAssembly target embeds the font. Both exercise canvas clicks, field submission, destruction of either endpoint and application commands that remain connected after setup.
+
+```powershell
+cmake --build build-codex --target action-check
+.\build-codex\action-check.exe
+cmake --build build-web --target action-check
+node build-web/action-check.js
+```
+
 ### JSON checks
 
 The [reader](framework/Json/Document.hpp) and [builder](framework/Json/Builder.hpp) work without SDL initialisation. CMake builds yyjson separately and reuses it across C++ rebuilds. The optional checks run independently of editor startup.
@@ -358,6 +369,30 @@ The [capture mapping](framework/World/ObjectCapture.hpp) traverses reflected opt
 At startup the [reflection demo](app/Demos/ReflectionDemo.hpp) captures both sparks through base references, restores temporary edits on the original and checks the captured settings in a separate preview world. Open the browser console for the web build.
 
 [Reflection](framework/Reflection/Reflection.hpp) works with either a live object or ordinary configuration data such as `Framework::Sprite::Options`. Read properties one level at a time. Writes require exact C++ types and use registered setters where present.
+
+Use `type.action("setEnabled", &Button::setEnabled)` in a type's `reflect()` function to expose a method. For a live `UI::Button& button`, `Reflection::view(button).invoke("setEnabled", false)` runs its normal focus and styling logic. A view made through `UI::Widget&` sees only Widget's registered actions. Lookup is case-sensitive. A missing action, read-only target or argument mismatch returns false, and exceptions from the method propagate. Actions are listed separately from properties and never serialized.
+
+Register a signal with `type.signal("clicked", &Button::clicked)`. Use reflected connections when names come from data. Ordinary C++ can still use `button.clicked.subscribe(...)` directly.
+
+```cpp
+const bool bound = Reflection::subscribe(
+    Reflection::view(button), "clicked", Reflection::view(window), "hide");
+```
+
+Both endpoints must be writable and the recipient must derive publicly from `Events::Subscriber`. The action accepts either no arguments or every argument in order with matching unqualified types. A button emits the button itself. Text and number inputs emit the field itself. No value extraction occurs. Invalid bindings return false. Use `Reflection::connect()` instead for individual control and keep the returned `Events::Connection` alive. Either endpoint's destruction ends delivery even if that handle survives. Canvas cleanup disconnects retiring recipients before the deferred sweep.
+
+Use an [ActionMap](framework/Reflection/ActionMap.hpp) to supply named commands from application code. The [workspace](app/UI/EditorWorkspace.hpp) binds Open to a method and Save to a lambda borrowing the world.
+
+```cpp
+Reflection::ActionMap actions;
+actions.add("openScene", *this, &EditorWorkspace::openScene);
+actions.add("saveScene", *this, [this, &world] { saveScene(world); });
+
+if (!Reflection::subscribe(Reflection::view(*toolbar), "saveRequested", actions, "saveScene"))
+    throw std::logic_error("Cannot bind toolbar Save");
+```
+
+The map can go out of scope after binding. Listeners share the callable and disconnect when the recipient cleans up. Any extra references captured by the lambda must remain valid for every call. While the map exists, `actions.invoke("openScene")` calls the same command directly. Start browser dialogs during a user gesture.
 
 World creation options group the owned name under `.object`. Spatial drafts add `.transform`, and sprite drafts also expose `.visual` and `.appearance`. Edit the group containing a property. Drafts store texture IDs. World creation activates the live copy before publishing the object.
 

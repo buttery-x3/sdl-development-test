@@ -15,6 +15,7 @@
 #include "../World/ObjectSelection.hpp"
 #include "../../framework/Files/OpenDialog.hpp"
 #include "../../framework/Files/SaveDialog.hpp"
+#include "../../framework/Reflection/ActionMap.hpp"
 #include "../../framework/World/SceneSerialization.hpp"
 #include "../../framework/Graphics/Renderer2D.hpp"
 #include "../../framework/UI/Canvas.hpp"
@@ -56,11 +57,10 @@ namespace Editor
             editor->hide();
             creator.hide();
             toolbar = &createToolbar(creator);
-            toolbar->openRequested.subscribe(*this, &EditorWorkspace::openScene);
+            bindFileActions(world);
             openDialog.completed.subscribe(*this, [this, &world, &catalogue](const Files::OpenResult& result) {
                 loadScene(result, world, catalogue);
             });
-            toolbar->saveRequested.subscribe(*this, [this, &world] { saveScene(world); });
             saveDialog.completed.subscribe(*this, &EditorWorkspace::logSave);
         }
 
@@ -83,6 +83,24 @@ namespace Editor
         void render() { canvas.render(Graphics::renderer()); }
 
     private:
+        /**
+         * @brief Bind file requests once. The toolbar listeners keep the callbacks after setup.
+         * @param world Application-owned world borrowed by Save for the workspace lifetime.
+         * @throws std::logic_error If a required toolbar request cannot be bound.
+         */
+        void bindFileActions(Framework::World2D& world)
+        {
+            Reflection::ActionMap actions;
+            actions.add("openScene", *this, &EditorWorkspace::openScene);
+            actions.add("saveScene", *this, [this, &world] { saveScene(world); });
+
+            auto source = Reflection::view(*toolbar);
+            if (!Reflection::subscribe(source, "openRequested", actions, "openScene"))
+                throw std::logic_error("Cannot bind toolbar openRequested to openScene");
+            if (!Reflection::subscribe(source, "saveRequested", actions, "saveScene"))
+                throw std::logic_error("Cannot bind toolbar saveRequested to saveScene");
+        }
+
         /// Launch the single-file picker within the toolbar click to preserve browser user activation.
         void openScene()
         {

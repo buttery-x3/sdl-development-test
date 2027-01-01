@@ -67,6 +67,14 @@ namespace UI
         /// Windows share a canvas-wide sibling order.
         static constexpr bool canvasOnly = true;
 
+        /// @param type Expose title-bar folding separately from the inherited whole-widget collapse action.
+        static void reflect(Reflection::Builder<Window>& type)
+        {
+            type.name("Window");
+            type.base<Panel>();
+            type.action("setCollapsed", &Window::setCollapsed);
+        }
+
         /// Settings used to build the title and content panels at construction.
         struct Options
         {

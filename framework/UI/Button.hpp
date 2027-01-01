@@ -30,6 +30,16 @@ namespace UI
     class Button : public Panel
     {
     public:
+        /// @param type Expose completed clicks and the normal button state methods.
+        static void reflect(Reflection::Builder<Button>& type)
+        {
+            type.name("Button");
+            type.base<Panel>();
+            type.signal("clicked", &Button::clicked);
+            type.action("setEnabled", &Button::setEnabled);
+            type.action("setSelected", &Button::setSelected);
+        }
+
         /// Initial layout, caption and appearance.
         struct Options
         {

@@ -40,6 +40,15 @@ namespace UI
     class NumberInput : public TextField
     {
     public:
+        /// @param type Each numeric specialization sends its own field, without choosing draft or committed value.
+        static void reflect(Reflection::Builder<NumberInput>& type)
+        {
+            type.template base<TextField>();
+            type.signal("changed", &NumberInput::changed);
+            type.signal("submitted", &NumberInput::submitted);
+            type.signal("cancelled", &NumberInput::cancelled);
+        }
+
         /// Numeric configuration is independent of reflected properties.
         struct Options
         {

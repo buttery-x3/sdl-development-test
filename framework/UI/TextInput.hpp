@@ -33,6 +33,16 @@ namespace UI
     class TextInput : public TextField
     {
     public:
+        /// @param type Editing events send the field itself, including its current draft.
+        static void reflect(Reflection::Builder<TextInput>& type)
+        {
+            type.name("TextInput");
+            type.base<TextField>();
+            type.signal("changed", &TextInput::changed);
+            type.signal("submitted", &TextInput::submitted);
+            type.signal("cancelled", &TextInput::cancelled);
+        }
+
         /**
          * @brief Construct a field with the caret at the end of its initial value.
          * @param selected Effective widget theme.

@@ -25,6 +25,15 @@ namespace Editor
     class Toolbar : public UI::Panel
     {
     public:
+        /// @param type Expose file requests for binding to workspace commands.
+        static void reflect(Reflection::Builder<Toolbar>& type)
+        {
+            type.name("Toolbar");
+            type.base<UI::Panel>();
+            type.signal("openRequested", &Toolbar::openRequested);
+            type.signal("saveRequested", &Toolbar::saveRequested);
+        }
+
         Events::Signal<> openRequested; ///< Ask the workspace to pick a scene during this click.
         Events::Signal<> saveRequested; ///< Ask the workspace to capture its current world.
 
