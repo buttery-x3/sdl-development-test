@@ -18,6 +18,8 @@ namespace UI
      * @ingroup ui
      * The world and renderer must outlive this widget. No scene is cleared or presented here.
      * World drawing and the overlay are clipped together. Child widgets still follow normal canvas rules.
+     * Use createWindow() for movable windows constrained to this viewport. Their order is
+     * local to this viewport, while explicit strata still apply across the entire canvas.
      * Call Canvas::layout() before querying coordinates after layout changes. Screen positions are
      * renderer coordinates as supplied to Canvas, including its origin, not desktop coordinates.
      * @code
@@ -30,11 +32,15 @@ namespace UI
      * });
      * canvas.layout();
      * auto centre = view.worldToScreen({160, 90});
+     * auto& tools = view.createWindow<UI::Window>({.title = {.value = "Tools"}});
+     * tools.setStrata(UI::Strata::Medium);
      * @endcode
      */
     class Viewport2D : public Widget
     {
     public:
+        using Widget::createWindow;
+
         /// Standard widget layout and the two required borrowed scene services.
         struct Options
         {
@@ -47,21 +53,21 @@ namespace UI
 
         /**
          * @brief Attach a view without taking ownership of the scene or its renderer.
-         * @param selected Theme inherited by widgets in this branch.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Placement, layout and required scene references.
          */
-        Viewport2D(ThemeHandle selected, const Options& options)
-            : Viewport2D(std::move(selected), options, {}) {}
+        Viewport2D(const WidgetContext& context, const Options& options)
+            : Viewport2D(context, options, {}) {}
 
     protected:
         /**
          * @brief Supply application-specific defaults while retaining caller overrides.
-         * @param selected Effective subtree theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Layout and borrowed scene services.
          * @param defaults Policies for the derived view.
          */
-        Viewport2D(ThemeHandle selected, const Options& options, WidgetDefaults defaults)
-            : Widget(std::move(selected), options.widget, options.layout, defaults),
+        Viewport2D(const WidgetContext& context, const Options& options, WidgetDefaults defaults)
+            : Widget(context, options.widget, options.layout, defaults),
               world(options.world), renderer(options.renderer) {}
 
     public:

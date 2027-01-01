@@ -18,7 +18,7 @@
 namespace Editor
 {
     /**
-     * @brief App-specific controls for canvas-owned tool windows.
+     * @brief App-specific controls for viewport-hosted tool windows.
      * @ingroup app_ui
      * The workspace creates the protected windows first. Their X buttons must hide them so
      * references remain valid until the canvas and toolbar are released together.
@@ -36,16 +36,16 @@ namespace Editor
             UI::Canvas& canvas; ///< Owning canvas, used to raise reopened windows.
             UI::Window& creator; ///< Protected Create window retained when closed.
             UI::Window& editor; ///< Protected Edit window retained when closed.
-            UI::Window& inspector; ///< Protected, hide-on-close sibling.
+            UI::Window& inspector; ///< Protected, hide-on-close inspector.
         };
 
         /**
          * @brief Overlay a vertical strip on the full-size editor viewport.
-         * @param selected Theme inherited by buttons and captions.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Borrowed app controls that outlive all toolbar interactions.
          */
-        Toolbar(UI::ThemeHandle selected, const Options& options)
-            : Panel(selected, options.widget, options.layout, {}, {30, 39, 53, 255}),
+        Toolbar(const UI::WidgetContext& context, const Options& options)
+            : Panel(context, options.widget, options.layout, {}, {30, 39, 53, 255}),
               canvas(options.canvas), creator(options.creator), editor(options.editor), inspector(options.inspector),
               tools(createChild<UI::Container>({
                   .widget = {.name = "Tools"},
@@ -117,11 +117,11 @@ namespace Editor
 
             /**
              * @brief Centre the icon in the button without intercepting clicks.
-             * @param selected Button theme.
+             * @param context Parent and effective theme supplied by the widget tree.
              * @param options Artwork copied at construction.
              */
-            Icon(UI::ThemeHandle selected, const Options& options)
-                : Widget(selected, options.widget, options.layout, {
+            Icon(const UI::WidgetContext& context, const Options& options)
+                : Widget(context, options.widget, options.layout, {
                       .hitTestMode = UI::HitTestMode::Disabled,
                       .affectsParentSize = false
                   }),
@@ -245,9 +245,9 @@ namespace Editor
         }
 
         UI::Canvas& canvas; ///< Owner of this toolbar and its windows.
-        UI::Window& creator; ///< Canvas sibling retaining its draft while hidden.
-        UI::Window& editor; ///< Canvas sibling retained while hidden.
-        UI::Window& inspector; ///< Canvas sibling retained while hidden.
+        UI::Window& creator; ///< Hosted window retaining its draft while hidden.
+        UI::Window& editor; ///< Hosted window retained while hidden.
+        UI::Window& inspector; ///< Hosted window retained while hidden.
         UI::Container& tools; ///< Owned vertical stack.
         UI::Button& inspect; ///< Reflects inspector visibility.
         UI::Button& create; ///< Reflects Create window visibility.

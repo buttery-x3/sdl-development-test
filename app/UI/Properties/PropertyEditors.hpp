@@ -64,11 +64,11 @@ namespace Editor
 
     protected:
         /**
-         * @param theme Inherited row theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Layout, path and target for the entire lifetime of the control.
          */
-        PropertyEditor(UI::ThemeHandle theme, const Options& options)
-            : Container(theme, {.widget = options.widget, .layout = options.layout,
+        PropertyEditor(const UI::WidgetContext& context, const Options& options)
+            : Container(context, {.widget = options.widget, .layout = options.layout,
                                 .direction = UI::Direction::Horizontal, .spacing = 4,
                                 .childAlignment = UI::CrossAlignment::Middle}),
               binding(options.binding), target(options.target) {}
@@ -113,11 +113,11 @@ namespace Editor
     {
     public:
         /**
-         * @param theme Effective row theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Settings for a writable string member.
          */
-        TextPropertyEditor(UI::ThemeHandle theme, const Options& options)
-            : PropertyEditor(theme, options),
+        TextPropertyEditor(const UI::WidgetContext& context, const Options& options)
+            : PropertyEditor(context, options),
               input(createChild<UI::TextInput>({
                   .layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}},
                   .text = {.value = options.initialValue<std::string>()}
@@ -154,11 +154,11 @@ namespace Editor
     {
     public:
         /**
-         * @param theme Effective row theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Settings for a writable numeric property of type T.
          */
-        NumberPropertyEditor(UI::ThemeHandle theme, const Options& options)
-            : PropertyEditor(theme, options),
+        NumberPropertyEditor(const UI::WidgetContext& context, const Options& options)
+            : PropertyEditor(context, options),
               input(createChild<UI::NumberInput<T>>({
                   .layout = {.size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}},
                   .value = options.initialValue<T>(),
@@ -195,11 +195,11 @@ namespace Editor
     {
     public:
         /**
-         * @param theme Effective row theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Writable point member with reflected float coordinates.
          */
-        PointPropertyEditor(UI::ThemeHandle theme, const Options& options)
-            : PropertyEditor(theme, options), x(axis("X", "x", options.initial)), y(axis("Y", "y", options.initial)) {}
+        PointPropertyEditor(const UI::WidgetContext& context, const Options& options)
+            : PropertyEditor(context, options), x(axis("X", "x", options.initial)), y(axis("Y", "y", options.initial)) {}
 
         /**
          * @param value Fresh point shared by both component reads.

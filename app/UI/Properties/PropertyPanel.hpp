@@ -46,11 +46,11 @@ namespace Editor
         };
 
         /**
-         * @param selected Theme shared by the panel and generated controls.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Panel geometry and headings, copied for subsequent rebuilds.
          */
-        PropertyPanel(UI::ThemeHandle selected, const Options& options)
-            : Container(selected, {.widget = options.widget, .layout = options.layout}),
+        PropertyPanel(const UI::WidgetContext& context, const Options& options)
+            : Container(context, {.widget = options.widget, .layout = options.layout}),
               mode(options.mode), showType(options.showType), rootHeading(options.heading), emptyText(options.emptyText) {}
 
         /**

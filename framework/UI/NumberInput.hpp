@@ -54,13 +54,13 @@ namespace UI
 
         /**
          * @brief Validate settings and format the initial unfocused value.
-         * @param selected Effective widget theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @throws std::runtime_error If the field text cannot be created.
          * @param options Initial number and input behaviour.
          * @throws std::logic_error For incompatible settings or an invalid initial value.
          */
-        NumberInput(ThemeHandle selected, const Options& options)
-            : TextField(selected, {.widget = options.widget, .layout = options.layout, .text = {.value = initialText(options)},
+        NumberInput(const WidgetContext& context, const Options& options)
+            : TextField(context, {.widget = options.widget, .layout = options.layout, .text = {.value = initialText(options)},
                                    .style = options.style, .submitPolicy = options.submitPolicy}, options.suffix),
               settings(options.numeric), committed(options.value) {}
 

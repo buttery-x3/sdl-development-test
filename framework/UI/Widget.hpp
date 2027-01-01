@@ -8,6 +8,7 @@
 #include "Layout.hpp"
 #include "Theme.hpp"
 #include "../Events/Subscriber.hpp"
+#include <concepts>
 #include <optional>
 #include "Events/PointerEvent.hpp"
 #include "Events/KeyEvent.hpp"
@@ -15,7 +16,9 @@
 #include "Events/InteractionEvent.hpp"
 #include <SDL3/SDL.h>
 #include <memory>
+#include <stdexcept>
 #include <string>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -29,6 +32,26 @@
  */
 namespace UI
 {
+    class Widget;
+    class Window;
+
+    /**
+     * @brief Parent and resolved theme supplied by the widget tree during construction.
+     * @ingroup ui
+     * Forward the context to the base constructor. The base retains the parent and
+     * theme, so derived constructors can use ancestor() and theme() immediately.
+     * Do not store a reference to this temporary context.
+     * @code
+     * MyPanel(const UI::WidgetContext& context, const Options& options)
+     *     : UI::Panel(context, options) {}
+     * @endcode
+     */
+    struct WidgetContext
+    {
+        ThemeHandle theme; ///< Required immutable snapshot, including any local theme override.
+        Widget* parent = nullptr; ///< Intended owner, null for the canvas root or a standalone widget.
+    };
+
     /**
      * @brief Canvas layers in back-to-front order. Inherit resolves to the
      * nearest explicit ancestor layer, defaulting to Medium at the root.
@@ -119,14 +142,49 @@ namespace UI
     class Widget : public Events::Subscriber
     {
     public:
-        /// Only a canvas may attach widget types that require a root position.
-        static constexpr bool canvasOnly = false;
-
         /// Disconnect before releasing children even if construction failed before canvas attachment.
         virtual ~Widget() { disconnectSubscriptions(); }
 
         /// @return The theme inherited by new children, independent of local style overrides.
         const Theme& theme() const { return *activeTheme; }
+
+        /**
+         * @brief Search from the immediate parent upwards, excluding this widget.
+         * @tparam T Widget type or interface implemented by an ancestor.
+         * @return Nearest matching ancestor, or nullptr. The pointer borrows the tree.
+         * @note Available after base construction, including inside nested child constructors.
+         * An ancestor still being built exposes only its current construction type.
+         * Only use members it has already initialised. Avoid lookup during teardown.
+         * @code
+         * if (auto* window = findAncestor<UI::Window>())
+         *     window->setCollapsed(true);
+         * @endcode
+         */
+        template<typename T>
+        [[nodiscard]] T* findAncestor() const
+        {
+            for (auto* current = parent; current; current = current->parent)
+                if (auto* match = dynamic_cast<T*>(current))
+                    return match;
+            return nullptr;
+        }
+
+        /**
+         * @brief Require a particular ancestor, including during construction.
+         * @tparam T Required widget type or interface.
+         * @return Borrowed reference to the nearest match, following findAncestor() rules.
+         * @throws std::logic_error With the widget path and requested type if no ancestor matches.
+         * @code
+         * auto& viewport = ancestor<EditorViewport>();
+         * @endcode
+         */
+        template<typename T>
+        [[nodiscard]] T& ancestor() const
+        {
+            if (auto* match = findAncestor<T>())
+                return *match;
+            throw std::logic_error(debugPath() + " requires an ancestor of type " + typeid(T).name());
+        }
 
         /**
          * @brief Retire this canvas branch now and release it at EndFrame.
@@ -339,7 +397,7 @@ namespace UI
         }
 
         /**
-         * @brief Append a child in sibling order. Create windows with Canvas::create().
+         * @brief Append an ordinary child. Windows require Canvas::create() or a host's createWindow().
          * @tparam T Widget subclass constructible from its nested Options type containing WidgetOptions widget.
          * @param options Initial configuration passed to the child.
          * @return A borrowed reference to the child owned by this widget.
@@ -366,8 +424,8 @@ namespace UI
         template<typename T>
         T& createChild(typename T::Options options)
         {
-            static_assert(!T::canvasOnly, "Use Canvas::create() for top-level windows.");
-            return attach(std::make_unique<T>(childTheme(options.widget.theme), options));
+            static_assert(!std::derived_from<T, Window>, "Use Canvas::create() or a window host's createWindow().");
+            return attach(std::make_unique<T>(childContext(options.widget.theme), options));
         }
 
         /// @return Last measurement, initially zero. Stretched axes report only their minimum.
@@ -401,6 +459,24 @@ namespace UI
         }
 
     protected:
+        /**
+         * @brief Opt into window hosting by exposing this factory with a public using declaration.
+         * @tparam T Window or a derived window with a matching accessible constructor.
+         * @param options Window settings relative to this host. Strata inherit normally.
+         * @return Borrowed window owned by this host, raised only among its direct windows.
+         * @throws std::logic_error If a window or its descendant attempts to host another window.
+         * @note Host layout constrains the whole window after placement. Overflow is still
+         * clipped only by the canvas. Attachment and construction follow createChild().
+         */
+        template<typename T> requires std::derived_from<T, Window>
+        T& createWindow(typename T::Options options)
+        {
+            for (auto* owner = this; owner; owner = owner->parent)
+                if (owner->isWindow())
+                    throw std::logic_error("A window cannot host a nested window");
+            return attach(std::unique_ptr<T>(new T(childContext(options.widget.theme), options)));
+        }
+
         /// @return Canvas origin used for the latest layout, including before the first draw.
         SDL_FPoint canvasOrigin() const { return layoutOrigin; }
 
@@ -514,19 +590,19 @@ namespace UI
 
         /**
          * @brief Resolve shared caller overrides once against the concrete widget's defaults.
-         * @param selected Theme already selected by Canvas::create() or createChild() for this subtree.
+         * @param context Parent and theme resolved before descendant construction.
          * @param options Shared widget policies and diagnostic name.
          * @param layout Independent layout requests copied into the live widget.
          * @param defaults Fallback policies and style insets provided by the concrete widget.
          */
-        explicit Widget(ThemeHandle selected, const WidgetOptions& options, const LayoutOptions& layout,
+        explicit Widget(const WidgetContext& context, const WidgetOptions& options, const LayoutOptions& layout,
                         WidgetDefaults defaults = {})
             : size(layout.size), position(layout.position), padding(layout.padding),
               affectsParentSize(layout.affectsParentSize.value_or(defaults.affectsParentSize)),
               name(options.name), mode(options.hitTestMode.value_or(defaults.hitTestMode)),
               policy(options.focusPolicy.value_or(defaults.focusPolicy)),
               allowDirectDestruction(options.allowDirectDestruction.value_or(defaults.allowDirectDestruction)),
-              activeTheme(std::move(selected)), styleInsets(defaults.padding) {}
+              activeTheme(context.theme), styleInsets(defaults.padding), parent(context.parent) {}
 
         /// @return Whether this widget permits direct destroy() requests after applying defaults.
         bool allowsDirectDestruction() const { return allowDirectDestruction; }
@@ -555,6 +631,18 @@ namespace UI
                 return {};
             const auto area = parent->localBounds();
             return {area.w, area.h};
+        }
+
+        /**
+         * @param point Canvas-local pointer position, already adjusted for the canvas origin.
+         * @return Position relative to the parent's full rectangle, including any ancestor offsets.
+         */
+        SDL_FPoint parentPosition(SDL_FPoint point) const
+        {
+            if (!parent)
+                return point;
+            const auto bounds = parent->canvasBounds();
+            return {point.x - bounds.x, point.y - bounds.y};
         }
 
         /**
@@ -635,8 +723,8 @@ namespace UI
         friend class Canvas;
         friend class PointerEvent;
 
-        /// @return Whether a left press anywhere in this top-level branch should raise it.
-        virtual bool raisesOnPress() const { return false; }
+        /// @return Whether this branch is a locally ordered, host-constrained window.
+        virtual bool isWindow() const { return false; }
 
         /**
          * @brief Run this phase's virtual handler before its registered listeners.
@@ -782,9 +870,12 @@ namespace UI
         template<typename T>
         T& attach(std::unique_ptr<T> child)
         {
-            child->parent = this;
+            if (child->parent != this)
+                throw std::logic_error("Widget constructor must forward its original parent context");
             T& reference = *child;
             children.push_back(std::move(child));
+            reference.creationOrder = nextChildOrder++;
+            reference.attached = true;
             invalidateDrawOrder();
             return reference;
         }
@@ -795,14 +886,14 @@ namespace UI
          */
         virtual void invalidateDrawOrder()
         {
-            if (parent)
+            if (attached)
                 parent->invalidateDrawOrder();
         }
 
         /// Forward an input eligibility change to the owning canvas, if attached.
         virtual void releaseHiddenInput()
         {
-            if (parent)
+            if (attached)
                 parent->releaseHiddenInput();
         }
 
@@ -824,7 +915,7 @@ namespace UI
          */
         virtual bool requestFocus(Widget* target)
         {
-            return parent && parent->requestFocus(target);
+            return attached && parent->requestFocus(target);
         }
 
         /**
@@ -833,7 +924,7 @@ namespace UI
          */
         virtual bool requestSweep()
         {
-            return parent && parent->requestSweep();
+            return attached && parent->requestSweep();
         }
 
         /**
@@ -940,7 +1031,12 @@ namespace UI
 
             arrangeChildren();
             for (const auto& child : children)
+            {
+                // Constrain hosted windows after host layout without overwriting their requests.
+                if (parent && child->isWindow() && child->occupiesSlot())
+                    child->resolved.local = constrainToBounds(child->localBounds(), {resolved.local.w, resolved.local.h});
                 child->arrangeTree({resolved.canvas.x, resolved.canvas.y}, origin);
+            }
         }
 
         /**
@@ -979,7 +1075,8 @@ namespace UI
         HitTestMode mode; ///< Local policy before ancestor restrictions.
         const FocusPolicy policy; ///< Keyboard eligibility chosen during construction.
         bool focused = false; ///< Mirrors the canvas focus owner before each transition notification.
-        std::size_t rootOrder = 0; ///< Top-level creation order, unaffected by bringing windows forward.
+        std::size_t creationOrder = 0; ///< Stable position for Tab traversal within this sibling group.
+        std::size_t nextChildOrder = 0; ///< Monotonic even after removals and raising.
         const bool allowDirectDestruction; ///< Protects required children from independent removal.
         bool pendingDestruction = false; ///< Direct mark. Ancestor marks also retire this widget.
         bool hovered = false; ///< Updated before enter and leave callbacks.
@@ -993,20 +1090,20 @@ namespace UI
         /// Allocated on first interaction() access, independent of routed pointer listeners.
         std::unique_ptr<InteractionEvents> interactionListeners;
         /**
-         * @brief Select the child's theme before its constructor builds any descendants.
+         * @brief Supply the child's ancestry before its constructor builds any descendants.
          * @param requested Optional replacement for the whole subtree.
-         * @return The inherited snapshot when omitted, otherwise a new snapshot.
+         * @return This parent and the inherited or explicitly replaced theme snapshot.
          * @throws std::invalid_argument If an explicit override lacks a required font.
          */
-        ThemeHandle childTheme(const std::optional<Theme>& requested) const
+        WidgetContext childContext(const std::optional<Theme>& requested)
         {
-            return requested ? requested->snapshot() : activeTheme;
+            return {.theme = requested ? requested->snapshot() : activeTheme, .parent = this};
         }
 
         ThemeHandle activeTheme; ///< Immutable styles shared with descendants until overridden.
         Insets styleInsets; ///< Style snapshot used only for inherited padding.
-        /// Borrowed owning parent, null for a standalone widget or canvas root.
-        Widget* parent = nullptr;
+        Widget* const parent; ///< Borrowed from construction onwards, null at a tree root.
+        bool attached = false; ///< Forward canvas requests only after the parent owns this widget.
         /// Exclusively owned children in sibling order. Moving a pointer preserves its widget's address.
         std::vector<std::unique_ptr<Widget>> children;
     };

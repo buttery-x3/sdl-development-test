@@ -31,7 +31,7 @@ namespace UI
 
         /**
          * @brief Create persistent text and apply its colour without modifying the font.
-         * @param selected Effective theme supplied by the parent or canvas.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Initial label settings.
          * @code
          * auto& label = panel.createChild<UI::Label>({
@@ -40,9 +40,9 @@ namespace UI
          * @endcode
          * @throws std::runtime_error If creation of the label text fails.
          */
-        Label(ThemeHandle selected, const Options& options)
-            : Widget(selected, options.widget, options.layout, WidgetDefaults::forPassiveWidget(options.widget)),
-              text(createWidgetText(options.text.graphicsOptions(selected->label), "Label")) {}
+        Label(const WidgetContext& context, const Options& options)
+            : Widget(context, options.widget, options.layout, WidgetDefaults::forPassiveWidget(options.widget)),
+              text(createWidgetText(options.text.graphicsOptions(context.theme->label), "Label")) {}
 
         /**
          * @brief Measure the displayed text independently of the layout rectangle.

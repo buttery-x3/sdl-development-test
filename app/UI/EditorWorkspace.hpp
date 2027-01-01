@@ -38,7 +38,25 @@ namespace Editor
         EditorWorkspace(Framework::World2D& world, const ObjectCatalogue& catalogue, ObjectSelection& selection)
             : selection(selection), canvas(Theme::dark())
         {
-            auto& viewport = canvas.create<EditorViewport>({
+            // Offset the host on both axes so its local drag bounds are visible on resize.
+            auto& frame = canvas.create<UI::Panel>({
+                .widget = {.name = "Workspace", .hitTestMode = UI::HitTestMode::ChildrenOnly},
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()},
+                    .padding = UI::Padding::edges({.left = 68, .top = 12, .right = 12, .bottom = 12})
+                },
+                .background = SDL_Color{10, 14, 21, 255}
+            });
+            frame.setStrata(UI::Strata::Background);
+            auto& surface = frame.createChild<UI::Panel>({
+                .widget = {.name = "Surface", .hitTestMode = UI::HitTestMode::ChildrenOnly},
+                .layout = {
+                    .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()},
+                    .padding = UI::Padding::none()
+                },
+                .background = SDL_Color{20, 25, 35, 255}
+            });
+            viewport = &surface.createChild<EditorViewport>({
                 .widget = {.name = "Editor viewport"},
                 .layout = {
                     .size = {.width = UI::Dimension::stretch(), .height = UI::Dimension::stretch()}
@@ -47,11 +65,13 @@ namespace Editor
                 .renderer = renderer,
                 .selection = selection
             });
-            viewport.setStrata(UI::Strata::Background);
-
             inspector = &createInspector();
             editor = &createEditor();
             auto& creator = createCreator(world, catalogue);
+            // The host inherits Background. Its windows share the canvas-wide Medium layer.
+            inspector->setStrata(UI::Strata::Medium);
+            editor->setStrata(UI::Strata::Medium);
+            creator.setStrata(UI::Strata::Medium);
             editor->hide();
             creator.hide();
             toolbar = &createToolbar(creator);
@@ -59,8 +79,13 @@ namespace Editor
             saveDialog.completed.subscribe(*this, &EditorWorkspace::logSave);
         }
 
-        /// @return Current canvas extent. The background viewport fills the canvas.
-        UI::Size size() const { return canvas.size(); }
+        /// @return Arranged viewport extent for placing the initial world objects.
+        UI::Size size()
+        {
+            canvas.layout();
+            const auto area = viewport->localBounds();
+            return {area.w, area.h};
+        }
 
         /// @param event Borrowed input with consumption shared across the application.
         void handleInput(Input::Event& event) { canvas.handleInput(event); }
@@ -118,7 +143,7 @@ namespace Editor
         /// @return Initially visible read-only window anchored at the upper right.
         ObjectInspectorWindow& createInspector()
         {
-            return canvas.create<ObjectInspectorWindow>({
+            return viewport->createWindow<ObjectInspectorWindow>({
                 .widget = {.name = "Inspector"},
                 .layout = {
                     .size = {.width = UI::Dimension::fixed(264), .height = UI::Dimension::dynamic()},
@@ -142,11 +167,11 @@ namespace Editor
         /// @return Selection editor positioned beside the toolbar.
         ObjectEditorWindow& createEditor()
         {
-            return canvas.create<ObjectEditorWindow>({
+            return viewport->createWindow<ObjectEditorWindow>({
                 .widget = {.name = "Edit"},
                 .layout = {
                     .size = {.width = UI::Dimension::fixed(354), .height = UI::Dimension::dynamic()},
-                    .position = UI::Position::manual({.x = 84, .y = 24}),
+                    .position = UI::Position::manual({.x = 24, .y = 24}),
                     .padding = UI::Padding::uniform(14)
                 },
                 .title = {.value = "Edit"},
@@ -161,11 +186,11 @@ namespace Editor
         /**
          * @param world Destination for submitted drafts.
          * @param catalogue Stable list of creation choices.
-         * @return Canvas-owned creation window.
+         * @return Viewport-owned creation window.
          */
         ObjectCreationWindow& createCreator(Framework::World2D& world, const ObjectCatalogue& catalogue)
         {
-            return canvas.create<ObjectCreationWindow>({
+            return viewport->createWindow<ObjectCreationWindow>({
                 .widget = {.name = "Create"},
                 .layout = {
                     .size = {.width = UI::Dimension::fixed(354), .height = UI::Dimension::dynamic()},
@@ -183,7 +208,7 @@ namespace Editor
         }
 
         /**
-         * @param creator Canvas-owned window that retains its draft while hidden.
+         * @param creator Viewport-owned window that retains its draft while hidden.
          * @return Toolbar bound to all three protected windows.
          */
         Toolbar& createToolbar(ObjectCreationWindow& creator)
@@ -208,6 +233,7 @@ namespace Editor
         Files::SaveDialog saveDialog; ///< Retains the completion signal across toolbar clicks.
         Graphics::Renderer2D renderer; ///< Outlives the viewport that borrows it.
         UI::Canvas canvas; ///< Sole owner of the widget tree.
+        EditorViewport* viewport = nullptr; ///< Offset host of the three tool windows.
         ObjectInspectorWindow* inspector = nullptr; ///< Read-only selection view.
         ObjectEditorWindow* editor = nullptr; ///< Selection controls retained while hidden.
         Toolbar* toolbar = nullptr; ///< Displays the current visibility of all three tools.

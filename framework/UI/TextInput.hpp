@@ -35,12 +35,12 @@ namespace UI
     public:
         /**
          * @brief Construct a field with the caret at the end of its initial value.
-         * @param selected Effective widget theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @throws std::runtime_error If the field text cannot be created.
          * @param options Geometry, editing policy, appearance and initial value.
          */
-        TextInput(ThemeHandle selected, const Options& options)
-            : TextField(selected, options), originalValue(draftText()) {}
+        TextInput(const WidgetContext& context, const Options& options)
+            : TextField(context, options), originalValue(draftText()) {}
 
         Events::Signal<TextInput&> changed; ///< User edit or cancellation that restored different text.
         Events::Signal<TextInput&> submitted; ///< The current draft became the new baseline.

@@ -27,11 +27,11 @@ namespace Editor
     public:
         /**
          * @brief Keep one read-only panel for the lifetime of the window.
-         * @param selected Effective canvas theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Initial placement, title and window behaviour.
          */
-        ObjectInspectorWindow(UI::ThemeHandle selected, const Options& options)
-            : Window(selected, options),
+        ObjectInspectorWindow(const UI::WidgetContext& context, const Options& options)
+            : Window(context, options),
               properties(content().createChild<PropertyPanel>({
                   .widget = {.name = "Inspector properties", .hitTestMode = UI::HitTestMode::Disabled},
                   .layout = {

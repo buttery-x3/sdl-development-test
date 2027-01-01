@@ -48,7 +48,7 @@ namespace UI
          * @throws std::invalid_argument If the theme lacks a required font.
          */
         explicit Canvas(const Theme& selected)
-            : root(*this, selected.snapshot()),
+            : root(*this, {.theme = selected.snapshot()}),
               rebuildTask(Scheduling::registerTask(
                   {"Canvas draw order", Scheduling::Phase::PreRender},
                   this, &Canvas::ensureDrawOrder)),
@@ -145,14 +145,12 @@ namespace UI
         T& create(typename T::Options options)
         {
             // Construct here so Canvas can call Window's protected constructor.
-            auto& widget = root.attach(std::unique_ptr<T>(new T(root.childTheme(options.widget.theme), options)));
-            widget.rootOrder = nextRootOrder++;
-            return widget;
+            return root.attach(std::unique_ptr<T>(new T(root.childContext(options.widget.theme), options)));
         }
 
         /**
-         * @brief Move a root branch ahead of its siblings within each layer.
-         * @param widget Direct child of this canvas.
+         * @brief Raise a root branch or a hosted window within its own sibling group.
+         * @param widget Direct canvas child or window in this canvas. Never raises its host.
          * @return True if the order changed.
          */
         bool bringToFront(Widget& widget)
@@ -161,8 +159,8 @@ namespace UI
         }
 
         /**
-         * @brief Move a root branch behind its siblings within each layer.
-         * @param widget Direct child of this canvas.
+         * @brief Lower a root branch or a hosted window within its own sibling group.
+         * @param widget Direct canvas child or window in this canvas. Strata still take precedence.
          * @return True if the order changed.
          */
         bool sendToBack(Widget& widget)
@@ -455,8 +453,19 @@ namespace UI
                 return;
             if (widget.policy == FocusPolicy::Interaction && widget.acceptsFocus())
                 stops.push_back(&widget);
+            // Reconstruct creation order only where raising changed the sibling list.
+            if (std::ranges::is_sorted(widget.children, {}, &Widget::creationOrder))
+            {
+                for (const auto& child : widget.children)
+                    collectStops(*child, stops);
+                return;
+            }
+            std::vector<Widget*> branches;
             for (const auto& child : widget.children)
-                collectStops(*child, stops);
+                branches.push_back(child.get());
+            std::ranges::sort(branches, {}, &Widget::creationOrder);
+            for (auto* branch : branches)
+                collectStops(*branch, stops);
         }
 
         /**
@@ -466,12 +475,8 @@ namespace UI
          */
         bool advanceFocus(bool backwards)
         {
-            std::vector<Widget*> branches, stops;
-            for (const auto& child : root.children)
-                branches.push_back(child.get());
-            std::ranges::sort(branches, {}, &Widget::rootOrder);
-            for (auto* branch : branches)
-                collectStops(*branch, stops);
+            std::vector<Widget*> stops;
+            collectStops(root, stops);
             if (stops.empty())
                 return false;
             if (backwards)
@@ -694,11 +699,12 @@ namespace UI
 
             if (leftPress)
             {
-                auto* branch = target;
-                while (branch->parent != &root)
-                    branch = branch->parent;
-                if (branch->raisesOnPress())
-                    bringToFront(*branch);
+                for (auto* branch = target; branch != &root; branch = branch->parent)
+                    if (branch->isWindow())
+                    {
+                        bringToFront(*branch);
+                        break;
+                    }
             }
 
             PointerEvent event(capture, input, pointer, target, pointerPosition());
@@ -746,9 +752,9 @@ namespace UI
             /**
              * @brief Anchor the ownership tree at local coordinate zero.
              * @param owner Enclosing canvas that outlives this root.
-             * @param selected Snapshot shared by the canvas tree.
+             * @param context Parentless context carrying the canvas theme snapshot.
              */
-            Root(Canvas& owner, ThemeHandle selected) : Widget(std::move(selected), {}, {}), owner(owner) {}
+            Root(Canvas& owner, const WidgetContext& context) : Widget(context, {}, {}), owner(owner) {}
 
         private:
             /**
@@ -766,7 +772,7 @@ namespace UI
                 Widget::arrangeChildren();
                 for (const auto& child : childWidgets())
                     if (child->participatesInLayout())
-                        arrangeChild(*child, constrainToCanvas(child->localBounds(), desiredSize()));
+                        arrangeChild(*child, constrainToBounds(child->localBounds(), desiredSize()));
             }
 
             /// Supply the required draw hook without producing visible content.
@@ -815,24 +821,39 @@ namespace UI
         }
 
         /**
-         * @brief Reposition one top-level branch without changing its strata.
-         * @param widget Candidate direct child of the invisible root.
-         * @param toFront True to draw last within each layer, false to draw first.
-         * @return False for a non-root child or an unchanged order.
+         * @brief Reorder root branches or just the window positions within a nested host.
+         * @param widget Direct canvas child or hosted window belonging to this canvas.
+         * @param toFront True to draw last among peers within each layer, false to draw first.
+         * @return False for another canvas, an ineligible child or an unchanged order.
          */
         bool reorder(Widget& widget, bool toFront)
         {
-            auto& roots = root.children;
-            auto it = std::find_if(roots.begin(), roots.end(),
-                [&](const auto& child) { return child.get() == &widget; });
-            if (it == roots.end() || (toFront ? it + 1 == roots.end() : it == roots.begin()))
+            auto* host = widget.parent;
+            if (!host || (host != &root && !widget.isWindow()))
+                return false;
+            auto* owner = &widget;
+            while (owner->attached)
+                owner = owner->parent;
+            if (owner != &root)
                 return false;
 
-            // Rotate owning pointers, preserving widget addresses and other siblings' order.
-            if (toFront)
-                std::rotate(it, it + 1, roots.end());
-            else
-                std::rotate(roots.begin(), it, it + 1);
+            // Swap only eligible slots. Ordinary host children retain their positions.
+            auto& siblings = host->children;
+            auto move = [&](auto first, auto end) {
+                auto current = std::find_if(first, end, [&](const auto& item) { return item.get() == &widget; });
+                if (current == end)
+                    return false;
+                auto initial = current;
+                for (auto next = current + 1; next != end; ++next)
+                    if (host == &root || (*next)->isWindow())
+                    {
+                        std::iter_swap(current, next);
+                        current = next;
+                    }
+                return current != initial;
+            };
+            if (!(toFront ? move(siblings.begin(), siblings.end()) : move(siblings.rbegin(), siblings.rend())))
+                return false;
             invalidateDrawOrder();
             return true;
         }
@@ -900,7 +921,6 @@ namespace UI
         bool changingFocus = false; ///< Reject reentrant changes while delivering focus notifications.
         bool hostFocused = true; ///< Suspend keys while hidden or outside host keyboard focus.
         bool textActive = false; ///< SDL text entry started for the focused widget on this host.
-        std::size_t nextRootOrder = 0; ///< Stable order for traversing top-level branches on Tab.
         Internal::PointerCapture capture; ///< Borrowed drag owner and initiating mouse button.
         /// Borrowed widgets in back-to-front order, excluding invisible and pending branches after a rebuild.
         std::array<std::vector<Widget*>, layerCount> layers;

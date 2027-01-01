@@ -42,7 +42,7 @@ namespace UI
     /**
      * @brief An in-app panel with a title bar and a separate content area.
      * @ingroup ui
-     * A left press anywhere in the window raises it within its strata, even
+     * A left press anywhere in the window raises it within its host and strata, even
      * when moving is disabled. Only a direct title-bar press starts a drag.
      * setCollapsed(true) keeps the bar usable. Widget::collapse() removes the entire window from layout.
      * @code
@@ -62,11 +62,9 @@ namespace UI
     class Window : public Panel
     {
         friend class Canvas;
+        friend class Widget;
 
     public:
-        /// Windows share a canvas-wide sibling order.
-        static constexpr bool canvasOnly = true;
-
         /// Settings used to build the title and content panels at construction.
         struct Options
         {
@@ -82,33 +80,33 @@ namespace UI
     protected:
         /**
          * @brief Build a title bar and content panel whose final rectangles follow the window.
-         * @param selected Effective theme supplied by the parent or canvas.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Geometry, title and shared text resources.
          * @throws std::runtime_error If creation of title-bar text or controls fails.
          */
-        Window(ThemeHandle selected, const Options& options)
-            : Window(selected, options, options.style.value_or(selected->window)) {}
+        Window(const WidgetContext& context, const Options& options)
+            : Window(context, options, options.style.value_or(context.theme->window)) {}
 
     private:
         /**
          * @brief Apply local overrides before creating internal widgets.
-         * @param selected Theme passed on to descendants.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Instance settings including any text and padding overrides.
          * @param appearance Local window style or the one selected by the theme.
          */
-        Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance)
-            : Window(selected, options, appearance, options.title.resolve(
-                  selected->textDefaults(selected->window.titleTextStyle, appearance.titleTextStyle))) {}
+        Window(const WidgetContext& context, const Options& options, const WindowStyle& appearance)
+            : Window(context, options, appearance, options.title.resolve(
+                  context.theme->textDefaults(context.theme->window.titleTextStyle, appearance.titleTextStyle))) {}
 
         /**
          * @brief Build the title and its controls using the same resolved appearance.
-         * @param selected Theme inherited by the window's children.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Window settings and title content.
          * @param appearance Local or themed frame and control styles.
          * @param titleStyle Final title font and colour, also used by unstyled control captions.
          */
-        Window(ThemeHandle selected, const Options& options, const WindowStyle& appearance, TextStyle titleStyle)
-            : Panel(selected, options.widget, options.layout, {.padding = appearance.padding}, appearance.background),
+        Window(const WidgetContext& context, const Options& options, const WindowStyle& appearance, TextStyle titleStyle)
+            : Panel(context, options.widget, options.layout, {.padding = appearance.padding}, appearance.background),
               titleHeight(std::max(0.0f, appearance.titleHeight)),
               titleGap(appearance.titlePadding.right),
               closeBehaviour(options.behaviour.closeBehaviour),
@@ -230,8 +228,8 @@ namespace UI
         }
 
     private:
-        /// @return True so the canvas raises the whole window even for presses on controls.
-        bool raisesOnPress() const override { return true; }
+        /// @return True so the host constrains and raises this entire branch, including its controls.
+        bool isWindow() const final { return true; }
 
         /**
          * @brief Remember the point grabbed on the title bar for the entire drag.
@@ -247,7 +245,7 @@ namespace UI
         }
 
         /**
-         * @brief Keep the original grab point under the pointer wherever the canvas permits.
+         * @brief Keep the original grab point under the pointer wherever the host permits.
          * @param event Captured motion or final release in canvas coordinates.
          * @note Each axis stays at its edge until the pointer brings the grab point back in range.
          */
@@ -260,8 +258,9 @@ namespace UI
             event.consume();
             const auto extent = parentExtent();
             const auto visible = localBounds();
-            const auto area = constrainToCanvas({
-                event.canvasPosition().x - grabPoint.x, event.canvasPosition().y - grabPoint.y,
+            const auto pointer = parentPosition(event.canvasPosition());
+            const auto area = constrainToBounds({
+                pointer.x - grabPoint.x, pointer.y - grabPoint.y,
                 visible.w, visible.h
             }, extent);
 
@@ -269,7 +268,7 @@ namespace UI
             if (area.x == visible.x && area.y == visible.y)
                 return;
 
-            // Windows belong directly to the canvas, so the visible top left is the manual position.
+            // A deliberate move replaces alignment with a position relative to the host.
             position = Position::manual({.x = area.x, .y = area.y});
         }
 

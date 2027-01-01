@@ -10,7 +10,7 @@ Open Create to configure a sprite. Its anchor starts at world origin (0, 0), cur
 
 Select a spark and open Edit to change its name, position, scale, rotation, Z-index or anchor. Enter or moving focus commits a field. Escape restores the current object value. X and Y commit independently. Both sparks retain their edited angles.
 
-Shrink the host until the Inspector touches an edge, then expand it. Layout temporarily keeps top-level widgets inside the canvas and restores their requested positions as space returns. Dragging a displaced window sets a new position from where you see it. Oversized widgets start at the left or top on the affected axis. Children can extend beyond their parents, with drawing and hit testing clipped at the canvas edge.
+Drag the Inspector towards the toolbar. It stops at the viewport's left edge, 68 units from the canvas edge. Shrink the application window until the Inspector touches a viewport edge, then expand it. Layout restores the requested position as space returns. Dragging a displaced window sets a new position from where you see it. Oversized windows start at the left or top on the affected axis and can overflow the viewport. The canvas edge clips drawing and hit testing.
 
 Click a spark to inspect it. Drag it to watch its world position change. Click empty space to clear the selection.
 
@@ -230,6 +230,17 @@ emrun --no_browser --port 8080 build-web/sandbox.html
 Open http://localhost:8080/sandbox.html in a browser.
 
 The web application should be served over HTTP rather than opened directly from the filesystem.
+
+### Widget construction checks
+
+Run from the repository root so the native check can load Inter. The WebAssembly target embeds the same font. These checks exercise ancestor lookup inside nested constructors, theme overrides and cleanup after a missing required ancestor. Two overlapping viewports exercise host-relative dragging, resize constraints, local raising, global strata and stable Tab order.
+
+```powershell
+cmake --build build-codex --target widget-check
+.\build-codex\widget-check.exe
+cmake --build build-web --target widget-check
+node build-web/widget-check.js
+```
 
 ### Completion queue checks
 
@@ -469,7 +480,9 @@ if (preload.load())
 
 Preloading is optional. Discarding the scene or the returned handles leaves the live objects intact. The [render scene](framework/Graphics/RenderScene2D.hpp) refreshes its cache on creation, retirement or changed priority. Higher Z-indices draw in front, with later registrations in front on ties.
 
-The [editor viewport](app/UI/EditorViewport.hpp) stretches across the canvas in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/World/ObjectSelection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
+The [editor viewport](app/UI/EditorViewport.hpp) stretches inside the workspace margins in the background stratum. Left-click a spark to select it or click empty space to clear the [selection](app/World/ObjectSelection.hpp). Windows above the viewport receive clicks first and preserve the selection. The [base viewport](framework/UI/Viewport2D.hpp) draws the world, then the editor outlines the rotated image rectangle, including transparent pixels, inside the same clip. Hidden sprites, zero-opacity tints and sprites with `hitTestable = false` let clicks pass through.
+
+Use `viewport.createWindow<T>()` for a window owned and positioned by a viewport, or `canvas.create<T>()` for a canvas-level window. Overlap Edit and Create and click either window to raise it. For hosted windows, `canvas.bringToFront()` changes only the order among windows of that host. Strata apply across the whole canvas, so the toolbar on High stays above the tools on Medium.
 
 The [sandbox theme](app/UI/Styling/Theme.hpp) combines [reusable styles](app/UI/Styling/Styles.hpp) using the framework's [style types](framework/UI/Styles.hpp). Create each canvas with a [theme](framework/UI/Theme.hpp) after loading fonts. The label and each explicitly supplied text style require a loaded font. Omitted theme text styles use the label appearance. Close and collapse glyphs follow the resolved window title unless their own button styles specify a text style.
 

@@ -32,12 +32,12 @@ namespace UI
 
         /**
          * @brief Create a panel using the supplied fill and geometry.
-         * @param selected Effective theme supplied by the parent or canvas.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Initial panel settings.
          */
-        Panel(ThemeHandle selected, const Options& options)
-            : Panel(selected, options.widget, options.layout, {.padding = options.style.value_or(selected->panel).padding},
-                    options.background.value_or(options.style.value_or(selected->panel).background)) {}
+        Panel(const WidgetContext& context, const Options& options)
+            : Panel(context, options.widget, options.layout, {.padding = options.style.value_or(context.theme->panel).padding},
+                    options.background.value_or(options.style.value_or(context.theme->panel).background)) {}
 
         /// Current fill colour, with opacity from 0 (transparent) to 255 (opaque).
         SDL_Color background;
@@ -45,15 +45,15 @@ namespace UI
     protected:
         /**
          * @brief Forward a derived panel's own style and policies without applying panel defaults.
-         * @param selected Effective subtree theme.
+         * @param context Parent and effective theme supplied by the widget tree.
          * @param options Unmodified widget policies.
          * @param layout Layout requests forwarded from the concrete panel.
          * @param defaults Fallbacks from the concrete widget.
          * @param fill Initial background colour.
          */
-        Panel(ThemeHandle selected, const WidgetOptions& options, const LayoutOptions& layout,
+        Panel(const WidgetContext& context, const WidgetOptions& options, const LayoutOptions& layout,
               WidgetDefaults defaults, SDL_Color fill)
-            : Widget(std::move(selected), options, layout, defaults), background(fill) {}
+            : Widget(context, options, layout, defaults), background(fill) {}
 
     private:
         /**
